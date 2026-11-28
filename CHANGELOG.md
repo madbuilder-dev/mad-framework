@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.376.1] — 2026-11-28
+
+### Correções
+
+- **API REST:** criar ou editar pela API com um dado que o banco recusa (campo obrigatório vazio, valor repetido em campo único, código que não existe na tabela ligada, valor fora da regra ou do tipo da coluna) respondia `500 Server Error`. Agora responde `422`, com o campo e o que corrigir, como os erros de validação, por exemplo `"codigo": ["Esse codigo já está em uso."]`. Os outros erros seguem como antes.
+
 ## [5.376.0] — 2026-11-27
 
 ### Novidades

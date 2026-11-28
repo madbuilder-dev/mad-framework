@@ -107,6 +107,18 @@ abstract class ApiResourceController
      */
     private array $ignoredInBody = ['master' => [], 'details' => []];
 
+    /**
+     * O que o persist() está gravando agora — o registro, o corpo dele e o
+     * prefixo do erro (`itens.0.` numa linha de detalhe) — para dizer o campo
+     * quando o banco recusa (fórum #451). `null` fora de uma gravação.
+     *
+     * @var array{model: Model, data: array<string,mixed>, prefix: string}|null
+     */
+    private ?array $writing = null;
+
+    /** Chave do JSON de cada detalhe na gravação corrente (relação => chave). */
+    private array $writingListKeys = [];
+
     public function __construct()
     {
         if (empty($this->model) || !class_exists($this->model)) {
@@ -232,8 +244,37 @@ abstract class ApiResourceController
      * Cria ($id null) ou atualiza ($id) o master e sincroniza os detalhes,
      * tudo numa transação. Valida master e cada linha de detalhe ANTES de
      * escrever (ValidationException → rollback + 422).
+     *
+     * O que só o banco confere (NOT NULL, UNIQUE, chave estrangeira, CHECK,
+     * tipo e tamanho da coluna) também vira 422, com o campo (fórum #451):
+     * ver dbRefusal(). Os demais erros do banco sobem como antes (500).
      */
     protected function persist(Request $request, $id): Model
+    {
+        try {
+            return $this->persistInTransaction($request, $id);
+        } catch (QueryException $e) {
+            // Fora da transação, já desfeita: no PostgreSQL a transação que
+            // falhou não aceita mais consulta, e achar o campo pode precisar.
+            throw $this->dbRefusal($e) ?? $e;
+        } finally {
+            $this->writing         = null;
+            $this->writingListKeys = [];
+        }
+    }
+
+    /**
+     * Recusa de DADOS do banco na gravação corrente → 422 com o campo, no
+     * formato dos erros de validação; outra recusa → null (o 500 de sempre).
+     */
+    protected function dbRefusal(QueryException $e): ?ValidationException
+    {
+        $writing = $this->writing ?? ['model' => $this->newModel(), 'data' => [], 'prefix' => ''];
+
+        return ApiDbRefusal::from($e, $writing['model'], $writing['data'], $writing['prefix']);
+    }
+
+    private function persistInTransaction(Request $request, $id): Model
     {
         $this->ignoredInBody = ['master' => [], 'details' => []];
         $payload = $request->all();
@@ -290,6 +331,8 @@ abstract class ApiResourceController
             }
 
             // Escrita do master.
+            $this->writing         = ['model' => $master, 'data' => $payload, 'prefix' => ''];
+            $this->writingListKeys = $sentKeys;
             $this->beforeSave($master, $payload);
             $master->fill($payload);
             $master->save();
@@ -340,6 +383,11 @@ abstract class ApiResourceController
         $foreign = $hasMany->getForeignKeyName();
         $pk      = $related->getKeyName();
 
+        // Prefixo do erro de uma linha: a chave do JSON e a posição, como na
+        // validação (`itens.1.produto_id`).
+        $listKey  = $this->writingListKeys[$relation] ?? $relation;
+        $position = 0;
+
         $kept = [];
         foreach ($rows as $row) {
             $row = (array) $row;
@@ -349,6 +397,7 @@ abstract class ApiResourceController
                 ? ((clone $hasMany)->whereKey($existingId)->first() ?? $related->newInstance())
                 : $related->newInstance();
 
+            $this->writing = ['model' => $child, 'data' => $row, 'prefix' => $listKey . '.' . $position++ . '.'];
             $child->fill($row);
             $child->{$foreign} = $master->getKey();
             // Multiunidade: o detalhe vai para a unidade do mestre (fw#483).
@@ -369,6 +418,8 @@ abstract class ApiResourceController
         // Apaga os detalhes que não vieram no payload (respeita soft-delete).
         foreach ((clone $hasMany)->get() as $child) {
             if (!in_array($child->getKey(), $kept, false)) {
+                // Linha em uso por outro cadastro: o erro vai na lista.
+                $this->writing = ['model' => $child, 'data' => [], 'prefix' => $listKey . '.'];
                 $child->delete();
             }
         }
