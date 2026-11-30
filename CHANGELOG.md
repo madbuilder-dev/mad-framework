@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.376.2] — 2026-11-30
+
+### Correções
+
+- **App gerado:** na Central de Comando, **Vendor › Aplicar** em servidor com PHP-FPM instalava os pacotes em `public/`, fora do app, e nada mudava, sem erro. Agora instala no app, mostra a falha na tela e no log, e avisa o que sobrou em `public/` para apagar. Para receber, aplique o **Código Fonte** pela Central.
+
 ## [5.376.1] — 2026-11-28
 
 ### Correções
