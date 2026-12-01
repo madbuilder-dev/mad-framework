@@ -831,6 +831,7 @@ class MadBladeCompiler extends BladeCompiler
         $_fieldName   = self::fieldNameLiteral($tag, (string) $params);
         $_anchor      = null;   // tabela do modelo de dados (âncora do gerador)
         $_screenOnly  = null;   // 'true' | 'false' | expressão PHP
+        $_lockedTag   = [];     // readonly/disabled na tag: 'true' | expressão PHP
         $_whenUses    = [];     // campos que as condições *-when da tag usam
         // Preencher valor por condição (fill-when / fill-value / fill-overwrite).
         $_fill        = self::isFillTag($tag) ? ['when' => null, 'value' => null, 'overwrite' => false] : null;
@@ -966,6 +967,19 @@ class MadBladeCompiler extends BladeCompiler
                         $_closeActive  = true;
                     }
                     continue;
+                }
+
+                // readonly="…" / disabled="…" (e a forma `:`) no campo (fórum
+                // #461): o usuário não digita nele. O atributo segue como prop do
+                // componente; o formulário só fica sabendo, para o Salvar não
+                // avisar "Valor não gravado" de um valor que veio de fill/compute.
+                if (($key === 'readonly' || $key === 'disabled') && $_fieldName !== null
+                    && !preg_match('/\{\{|\{!!/', $val)) {
+                    if ($m[1] === ':') {
+                        $_lockedTag[] = $val;
+                    } elseif (!in_array(strtolower(trim($val)), ['false', '0', 'no', ''], true)) {
+                        $_lockedTag[] = 'true';
+                    }
                 }
 
                 // screen-only="…" / :screen-only="$expr": campo só de tela.
@@ -1196,6 +1210,11 @@ class MadBladeCompiler extends BladeCompiler
                     continue;
                 }
 
+                // `readonly` / `disabled` nu no campo (fórum #461): ver acima.
+                if (($key === 'readonly' || $key === 'disabled') && $_fieldName !== null) {
+                    $_lockedTag[] = 'true';
+                }
+
                 // `screen-only` nu num campo: campo só de tela.
                 if ($key === 'screen-only' && $_fieldName !== null) {
                     $_screenOnly = 'true';
@@ -1228,6 +1247,12 @@ class MadBladeCompiler extends BladeCompiler
         if ($_fieldName !== null && $_anchor !== null) {
             $compiled[] = '"madColumnOf"=>\\Mad\\Form\\MadFormRegistry::anchored('
                 . self::phpString($_fieldName) . ',' . $_anchor . ')';
+        }
+        if ($_fieldName !== null && $_lockedTag !== []) {
+            $call = '\\Mad\\Form\\MadFormRegistry::lockedByTag(' . self::phpString($_fieldName) . ')';
+            $compiled[] = '"madLockedTag"=>' . (in_array('true', $_lockedTag, true)
+                ? $call
+                : '(((' . implode(') || (', $_lockedTag) . ')) ? ' . $call . ' : false)');
         }
         if ($_fieldName !== null && $_screenOnly !== null && $_screenOnly !== 'false') {
             $call = '\\Mad\\Form\\MadFormRegistry::screenOnly(' . self::phpString($_fieldName) . ')';

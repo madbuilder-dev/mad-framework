@@ -3872,6 +3872,32 @@ class MadForm
     }
 
     /**
+     * O campo foi desenhado com `readonly` ou `disabled` na tag: o usuário não
+     * digita nele (fórum #461). O valor que volta do navegador é o que a tela
+     * pôs lá (`fill` de um combo, `compute`), e o Salvar não avisa "Valor não
+     * gravado" dele, como já não avisava do campo travado por
+     * `$this->form->readonly()`/`disable()`. Só tira o aviso: o que grava ou
+     * deixa de gravar não muda.
+     *
+     * @internal chamado pelo Blade compilado (MadFormRegistry::lockedByTag)
+     */
+    public function lockedByTag(string $name): void
+    {
+        if ($name === '' || $this->_openedBefore || $this->_editorScope !== null) {
+            return;
+        }
+        $this->_openDeclared();
+        $this->_known[self::DECLARED]['l'][$name] = 1;
+    }
+
+    /** O usuário não digita no campo: travado pelo código ou pela tag. */
+    private function _lockedForUser(string $name): bool
+    {
+        return !empty($this->readonly[$name]) || !empty($this->disabled[$name])
+            || isset($this->_known[self::DECLARED]['l'][$name]);
+    }
+
+    /**
      * A tag do campo traz a âncora do gerador: a plataforma o criou para uma
      * coluna da tabela `$entity` (o número dela no modelo de dados).
      *
@@ -4279,7 +4305,7 @@ class MadForm
             // Sem a âncora: só o que o usuário digitou nesta requisição, num
             // campo em que ele pode digitar e que a tela não usa.
             if (isset($this->_storedNow[$name]) || isset($this->_notStored['fields'][$name])
-                || !array_key_exists($name, $posted) || !empty($this->readonly[$name]) || !empty($this->disabled[$name])
+                || !array_key_exists($name, $posted) || $this->_lockedForUser($name)
                 || $this->_screenUses($name) !== false) {
                 continue;
             }
@@ -4339,7 +4365,7 @@ class MadForm
             // o valor que veio do navegador nesta requisição.
             if (!isset($declared[$name]) || isset($marked[$name]) || isset($this->_assignedNow[$name])
                 || str_contains($name, '__') || !array_key_exists($name, $posted)
-                || !empty($this->readonly[$name]) || !empty($this->disabled[$name])) {
+                || $this->_lockedForUser($name)) {
                 continue;
             }
             $columns ??= $this->_tableColumns($record) ?? false;

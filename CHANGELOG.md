@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.376.7] — 2026-12-01
+
+### Correções
+
+- **Formulário:** um campo somente leitura ou desabilitado que a tela preenche sozinha (por exemplo, com `fill` de um combo) e que não é coluna da tabela fazia o Salvar avisar "Valor não gravado". Agora o aviso só aparece para campo em que o usuário digita.
+
 ## [5.376.6] — 2026-12-01
 
 ### Correções

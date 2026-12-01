@@ -550,6 +550,25 @@ class MadFormRegistry
     }
 
     /**
+     * O campo tem `readonly` ou `disabled` na tag (fórum #461): o usuário não
+     * digita nele. O valor que o navegador devolve veio de `fill`/`compute`, e
+     * o Salvar não avisa "Valor não gravado" quando ele não é coluna — ver
+     * MadForm::lockedByTag().
+     *
+     * @internal chamado pelo Blade compilado (MadBladeCompiler::parseParams)
+     */
+    public static function lockedByTag(string $name): bool
+    {
+        if ($name !== '') {
+            foreach (self::screenForms() as $form) {
+                $form->lockedByTag($name);
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Campos SÓ DE TELA, pelo que o Blade diz: o atributo `screen-only` da tag
      * e os campos que uma condição `*-when` usa. O valor deles não é do
      * registro — ver MadForm::screenOnly().
