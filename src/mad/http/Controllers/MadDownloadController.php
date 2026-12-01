@@ -78,6 +78,17 @@ class MadDownloadController
         'webp' => 'image/webp',
     ];
 
+    /**
+     * MIME com que o arquivo abre NA TELA (prévia: `<iframe>` do PDF, `<img>`),
+     * ou null quando o tipo nunca abre na tela e só baixa. É a mesma lista que
+     * a rota usa — quem monta a URL de prévia ({@see mad_preview_url()}) não
+     * oferece prévia a tipo que a rota mandaria baixar.
+     */
+    public static function inlineMime(string $path): ?string
+    {
+        return self::SAFE_INLINE_MIME[strtolower(pathinfo($path, PATHINFO_EXTENSION))] ?? null;
+    }
+
     public function __invoke(Request $request): Response
     {
         $file = (string) $request->query('file', '');

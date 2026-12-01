@@ -107,8 +107,14 @@
         }
     }
 
+    // Dois endereços (fórum #460): o Baixar leva o nome e sempre baixa; a
+    // prévia vai sem o nome e abre na tela (só PDF e imagem). Com um só, o
+    // PDF da prévia era baixado em vez de aparecer no <iframe>.
+    $existingPreview = '';
     if ($existingPath) {
-        $existingUrl = mad_download_url($existingPath, $existingName ?: null, \Mad\Component\MadRenderContext::getForm()?->fileOwnerFor((string) $name, $existingPath));
+        $_owner          = \Mad\Component\MadRenderContext::getForm()?->fileOwnerFor((string) $name, $existingPath);
+        $existingUrl     = mad_download_url($existingPath, $existingName ?: null, $_owner);
+        $existingPreview = mad_preview_url($existingPath, $_owner);
     }
     $fileCfgArr = [
         'existingName'    => $existingName,
@@ -127,6 +133,10 @@
     $_compress = \Mad\Form\MadUploadRules::compressConfig($compress ?? false, ($maxDimension ?? '') !== '' ? $maxDimension : ($max_dimension ?? ''), $quality ?? '');
     if ($_compress !== null) {
         $fileCfgArr['compress'] = $_compress;
+    }
+    // Só com arquivo que abre na tela (PDF/imagem); sem ele, a configuração sai como antes.
+    if ($existingPreview !== '') {
+        $fileCfgArr['previewUrl'] = $existingPreview;
     }
     $fileCfg = json_encode($fileCfgArr);
     $_dimStyle = \Mad\Support\CssUnits::dim($width ?? '', $maxWidth ?? '', $labelGap ?? '') . \Mad\Support\CssUnits::labelStyle($labelColor ?? '', $labelSize ?? '', $labelWeight ?? '', $labelItalic ?? false);

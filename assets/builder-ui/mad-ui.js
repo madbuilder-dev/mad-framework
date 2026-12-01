@@ -7736,6 +7736,10 @@ document.addEventListener('alpine:init', () => {
             if (cfg.existingName) {
                 var name = cfg.existingName;
                 var url  = cfg.existingUrl || '';
+                // Prévia (fórum #460): o endereço que abre na tela. O
+                // `existingUrl` é o do Baixar — leva o nome e sempre baixa, e
+                // no <iframe> da prévia o PDF era baixado em vez de aparecer.
+                var view = cfg.previewUrl || '';
                 var ext  = name.split('.').pop().toLowerCase();
                 var isImg = /^(jpg|jpeg|png|gif|webp|svg|bmp)$/.test(ext);
                 var meta  = _madFileIcons[ext] || { icon: 'file', color: 'var(--mad-bg-muted, #f3f4f6)' };
@@ -7743,9 +7747,9 @@ document.addEventListener('alpine:init', () => {
                     raw: null, name: name, ext: ext,
                     isImage: isImg, isPdf: ext === 'pdf',
                     icon: meta.icon, color: meta.color,
-                    thumb: isImg && url ? url : null,
+                    thumb: isImg && (view || url) ? (view || url) : null,
                     sizeText: madT('existing_file', 'Arquivo existente'),
-                    existing: true, existingUrl: url,
+                    existing: true, existingUrl: url, previewUrl: view,
                     previewType: isImg ? 'image' : (ext === 'pdf' ? 'pdf' : 'other'),
                 };
             }
@@ -7877,6 +7881,7 @@ document.addEventListener('alpine:init', () => {
             f.raw         = null;
             f.existing    = true;
             f.existingUrl = s.url || local;
+            f.previewUrl  = s.preview || (s.url ? '' : local);
             f.name        = s.name || f.name;
             f.sizeText    = madT('existing_file', 'Arquivo existente');
             var input = this.$refs ? this.$refs.fileInput : null;
@@ -7917,7 +7922,7 @@ document.addEventListener('alpine:init', () => {
             var f   = this.file;
             var src;
             if (f.existing) {
-                src = f.existingUrl;
+                src = f.previewUrl || f.existingUrl;
             } else if (f.isImage) {
                 src = f.thumb;
             } else if (f.raw) {
@@ -7954,13 +7959,14 @@ document.addEventListener('alpine:init', () => {
                     var isImg = /^(jpg|jpeg|png|gif|webp|svg|bmp)$/.test(ext);
                     var meta  = _madFileIcons[ext] || { icon: 'file', color: 'var(--mad-bg-muted, #f3f4f6)' };
                     var url   = ef.url || ef.path;
+                    var view  = ef.preview || '';   // abre na tela (fórum #460); `url` é o Baixar
                     self.files.push({
                         raw: null, name: ef.name, ext: ext,
                         isImage: isImg, isPdf: ext === 'pdf',
                         icon: meta.icon, color: meta.color,
-                        thumb: isImg ? url : null,
+                        thumb: isImg ? (view || url) : null,
                         sizeText: madT('existing_file', 'Arquivo existente'),
-                        existing: true, existingPath: ef.path, existingUrl: url,
+                        existing: true, existingPath: ef.path, existingUrl: url, previewUrl: view,
                         previewType: isImg ? 'image' : (ext === 'pdf' ? 'pdf' : 'other'),
                     });
                     self.existingFiles.push({ path: ef.path });
@@ -8132,6 +8138,7 @@ document.addEventListener('alpine:init', () => {
                 f.existing     = true;
                 f.existingPath = s.key;
                 f.existingUrl  = s.url || local;
+                f.previewUrl   = s.preview || (s.url ? '' : local);
                 f.name         = s.name || f.name;
                 f.sizeText     = madT('existing_file', 'Arquivo existente');
                 self.existingFiles.push({ path: s.key });
@@ -8168,7 +8175,7 @@ document.addEventListener('alpine:init', () => {
         previewFile(f) {
             var src;
             if (f.existing) {
-                src = f.existingUrl || f.existingPath;
+                src = f.previewUrl || f.existingUrl || f.existingPath;
             } else if (f.isImage) {
                 src = f.thumb;
             } else if (f.isPdf && f.raw) {

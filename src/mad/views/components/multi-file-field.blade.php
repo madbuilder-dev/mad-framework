@@ -42,7 +42,9 @@
             $bn = basename($p);
             $displayName = preg_match('/^[a-f0-9]{13,16}_(.+)$/i', $bn, $m) ? $m[1] : $bn;
             $url = mad_download_url($p, $displayName);
-            $existingFiles[] = ['name' => $displayName, 'path' => $p, 'url' => $url];
+            // `preview` (fórum #460): sem o nome, abre na tela (PDF/imagem); o
+            // `url` leva o nome e é o Baixar.
+            $existingFiles[] = ['name' => $displayName, 'path' => $p, 'url' => $url, 'preview' => mad_preview_url($p)];
         }
     }
 
@@ -82,7 +84,7 @@
                         $bn = basename($p);
                         $nm = preg_match('/^[a-f0-9]{13,16}_(.+)$/i', $bn, $m) ? $m[1] : $bn;
                     }
-                    $existingFiles[] = ['name' => $nm, 'path' => $p, 'url' => mad_download_url($p, $nm)];
+                    $existingFiles[] = ['name' => $nm, 'path' => $p, 'url' => mad_download_url($p, $nm), 'preview' => mad_preview_url($p)];
                 }
                 // O que este campo está MOSTRANDO: o Salvar só apaga o anexo
                 // que consta aqui e que o usuário removeu. No redesenho só vale

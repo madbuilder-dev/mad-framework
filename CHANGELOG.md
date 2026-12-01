@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.376.6] — 2026-12-01
+
+### Correções
+
+- **Upload:** no campo de arquivo e no de vários arquivos, "Visualizar" de um PDF já gravado baixava o arquivo em vez de abrir a prévia na tela. Agora o PDF abre na janela de prévia; "Baixar" continua baixando.
+
 ## [5.376.5] — 2026-12-01
 
 ### Correções

@@ -83,6 +83,30 @@ if (!function_exists('mad_download_url')) {
     }
 }
 
+if (!function_exists('mad_preview_url')) {
+    /**
+     * URL para VER o arquivo na tela — a prévia dos campos de arquivo (fórum
+     * #460): o PDF no `<iframe>` da janela de prévia, a imagem no `<img>`.
+     *
+     * É a URL de download SEM o nome de exibição: nome na URL é a ordem
+     * "baixe" (attachment), e o `<iframe>` baixava o PDF em vez de mostrá-lo.
+     * Só PDF e imagem (png, jpg, gif, webp) ganham prévia, os tipos que a rota
+     * serve na tela com moldura só do próprio app; qualquer outro devolve ''
+     * e fica só o Baixar. Assinada como o download, com o mesmo `$owner`.
+     *
+     * @param string      $path  Path relativo persistido pelo campo
+     * @param object|null $owner Registro (Eloquent) dono do arquivo
+     */
+    function mad_preview_url(string $path, ?object $owner = null): string
+    {
+        if ($path === '' || \Mad\Http\Controllers\MadDownloadController::inlineMime($path) === null) {
+            return '';
+        }
+
+        return mad_download_url($path, null, $owner);
+    }
+}
+
 if (!function_exists('mad_public_url')) {
     /**
      * Endereço PÚBLICO (sem login, fixo) de um arquivo gravado por um campo de
