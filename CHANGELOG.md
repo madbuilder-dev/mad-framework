@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.376.4] — 2026-12-01
+
+### Correções
+
+- **Permissões:** uma tela de módulo fora do plano que também estava num grupo sem módulo dava acesso negado com a mensagem genérica. Agora o aviso diz que a tela é de um módulo fora do plano, e o diagnóstico do Teste Online aponta o módulo que falta na licença.
+
 ## [5.376.3] — 2026-12-01
 
 ### Correções
