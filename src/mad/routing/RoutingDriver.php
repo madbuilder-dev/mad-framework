@@ -217,9 +217,20 @@ class RoutingDriver
         $appBase    = self::appBase();
         $scriptBase = self::basePath();
 
+        // Página de boas-vindas: para onde vai a gaveta/janela que É a tela
+        // inicial ao fechar (fórum #464) — voltar para a tela inicial a reabria.
+        $blankUrl = '';
+        try {
+            $blankUrl = MadRoutes::urlFor('EmptyPage');
+        } catch (\Throwable) {
+            $blankUrl = '';
+        }
+
         return '<script>window.MadShell=window.MadShell||{};'
              . 'window.MadShell.routingDriver="web";'
-             . 'window.MadShell.appBase=' . json_encode($appBase) . ';</script>'
+             . 'window.MadShell.appBase=' . json_encode($appBase) . ';'
+             . ($blankUrl !== '' ? 'window.MadShell.blankUrl=' . json_encode($blankUrl, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES) . ';' : '')
+             . '</script>'
              . '<script src="' . htmlspecialchars(
                  \Mad\Support\MadFramework::asset($scriptBase . '/lib/mad/mad-web-routing.js'),
                  ENT_QUOTES

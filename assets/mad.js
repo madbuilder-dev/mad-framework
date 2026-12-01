@@ -1724,7 +1724,7 @@ const Mad = {
             if (window.location.pathname !== path || this._navBusy > 0) return;
             if (this._leavingAt && Date.now() < this._leavingAt + 5000) return;
             if (host && (!host.isConnected || !this._routeLayerEmpty(host))) return;
-            this._routeLayerBack(back);
+            this._routeLayerBack(back, path);
         }, 0);
         return true;
     },
@@ -1742,9 +1742,13 @@ const Mad = {
      *      entrada da camada (o voltar do navegador não reabre a gaveta);
      *   3. a tela inicial (o link do logo do casco), idem;
      *   4. sem nada disso, a base do app (carga completa).
+     * Destino que é a PRÓPRIA rota da camada (`path`) é pulado: a gaveta que é
+     * a tela inicial (fórum #464) voltava para si mesma e reabria sem parar,
+     * prendendo o usuário. No lugar da tela inicial vai a página de
+     * boas-vindas (`MadShell.blankUrl`), que nunca é camada.
      * Devolve o caminho tomado: 'back' | 'open' | 'reload'.
      */
-    _routeLayerBack(back) {
+    _routeLayerBack(back, path) {
         if (this._canGoBack()) {
             // A camada já fechou (e já perguntou, se era o caso): o voltar não
             // pergunta de novo pela gaveta que ainda some na transição (fw#639).
@@ -1755,10 +1759,12 @@ const Mad = {
         let url = '';
         if (back && (back.url || back.class)) {
             url = back.url || this._classMethodUrl(back.class, back.method || 'show', {});
+            if (this._isLayerRoute(url, path)) url = '';
         }
         if (!url) {
             const home = document.querySelector('a.mad-header-home[href]');
             url = home ? home.getAttribute('href') : '';
+            if (this._isLayerRoute(url, path)) url = this._blankUrl();
         }
         if (!url) {
             window.location.replace(this._appBase() || '/app');
@@ -1770,6 +1776,21 @@ const Mad = {
         try { history.replaceState({ url, madDepth: depth }, '', browserUrl); } catch (e) { /* URL de outra origem */ }
         this.navigate(url, null, { history: true });
         return 'open';
+    },
+
+    /** `url` leva à mesma rota da camada que fechou (só o caminho conta)? */
+    _isLayerRoute(url, path) {
+        if (!url || !path) return false;
+        let p = '';
+        try { p = new URL(this._withAppBase(url), 'http://mad.local').pathname; } catch (e) { return false; }
+        const trim = (s) => (s.length > 1 ? s.replace(/\/+$/, '') : s);
+        return trim(p) === trim(String(path));
+    },
+
+    /** Página de boas-vindas do app (assada no casco); a rota genérica se faltar. */
+    _blankUrl() {
+        const b = window.MadShell && window.MadShell.blankUrl;
+        return b ? this._withAppBase(String(b)) : this._classMethodUrl('EmptyPage', 'show', {});
     },
 
 

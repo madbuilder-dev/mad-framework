@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.376.8] — 2026-12-01
+
+### Correções
+
+- **Menu:** quem não tinha Tela inicial e tinha uma tela de gaveta ou janela como primeira do menu ficava preso nela: ao fechar no X, no Esc ou no Cancelar, ela abria de novo. Agora a tela inicial é a primeira do menu que abre como página.
+- **Layout:** a gaveta ou janela escolhida como Tela inicial do usuário ou do perfil, ao fechar, leva à página de boas-vindas em vez de abrir de novo.
+
 ## [5.376.7] — 2026-12-01
 
 ### Correções
