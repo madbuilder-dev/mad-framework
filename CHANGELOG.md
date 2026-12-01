@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.376.5] — 2026-12-01
+
+### Correções
+
+- **App gerado:** em servidor que bloqueia a função `putenv` do PHP (padrão do aaPanel), `MAD_REST_DRIVER_ENABLED=true` no `.env` não ligava o Driver REST, e o Database Manager respondia "Driver REST desligado (HTTP 404)". Agora o driver liga. Depois de atualizar, rode `php artisan optimize:clear` no servidor.
+
 ## [5.376.4] — 2026-12-01
 
 ### Correções

@@ -66,7 +66,7 @@ class RestDriverInstallCommand extends Command
         if (! RestDriver::enabled()) {
             $this->newLine();
             $this->warn('O driver está DESABILITADO. Habilite no app do cliente:');
-            $this->line('  MAD_REST_DRIVER_ENABLED=true   (no .env)  — e rode `php artisan config:clear`');
+            $this->line('  MAD_REST_DRIVER_ENABLED=true   (no .env)  — e rode `php artisan optimize:clear` (config e rotas em cache)');
         }
 
         return self::SUCCESS;

@@ -3,6 +3,7 @@
 namespace Mad\Rest;
 
 use Mad\Security\StoredSecret;
+use Mad\Support\MadEnv;
 
 /**
  * Armazena as chaves de pareamento do Driver REST FORA do código e do config
@@ -38,14 +39,16 @@ class RestDriverKeyStore
     /** @return array<string,mixed>|null Chave provinda do env (MadCloud), se houver. */
     private function envKey(): ?array
     {
-        $keyId = getenv('MAD_REST_DRIVER_KEY_ID') ?: null;
-        $secret = getenv('MAD_REST_DRIVER_SECRET') ?: null;
-        if (! is_string($keyId) || ! is_string($secret) || $keyId === '' || $secret === '') {
+        // MadEnv e não getenv(): sem `putenv` (aaPanel) o .env só chega a
+        // $_ENV/$_SERVER (fórum #459). Fora do config, então nada de env().
+        $keyId = MadEnv::get('MAD_REST_DRIVER_KEY_ID');
+        $secret = MadEnv::get('MAD_REST_DRIVER_SECRET');
+        if ($keyId === null || $secret === null) {
             return null;
         }
-        $readOnlyEnv = getenv('MAD_REST_DRIVER_READONLY');
+        $readOnlyEnv = MadEnv::get('MAD_REST_DRIVER_READONLY');
         $readOnly = ! ($readOnlyEnv === 'false' || $readOnlyEnv === '0'); // default true
-        $connection = getenv('MAD_REST_DRIVER_CONNECTION') ?: null;
+        $connection = MadEnv::get('MAD_REST_DRIVER_CONNECTION');
 
         return ['key_id' => $keyId, 'entry' => [
             'secret' => $secret,
