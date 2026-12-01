@@ -15120,11 +15120,20 @@ document.addEventListener('alpine:init', () => {
                     .filter(f => (String(f).indexOf('{') !== -1 || _isChain(f)) && _dataKey(f) === f);
             },
 
+            // Colunas que so o servidor formata: transformador de classe, midia
+            // e icone. A linha do banco traz o `__fmt` pronto; a criada/editada
+            // aqui pede o dela no mesmo round-trip (forum #457) — sem isso a
+            // celula mostrava o valor cru ("A" em vez de "Ativo").
+            _fmtCols() {
+                return (this.columns || []).filter(c => c && c.srvFmt).map(c => c.field);
+            },
+
             // Pede ao servidor os valores de apresentacao de UMA linha.
             // Resposta assincrona: op `df_display`, casada por __id.
             _resolveDisplay(row) {
                 const cols = this._displayCols();
-                if (!cols.length || !row) return;
+                const fmt  = this._fmtCols();
+                if ((!cols.length && !fmt.length) || !row) return;
 
                 const w = this._getComponentWrapper();
                 if (!w || typeof MadWire === 'undefined') return;
@@ -15135,6 +15144,8 @@ document.addEventListener('alpine:init', () => {
                 // deixa a celula VAZIA em vez de apenas desatualizada — foi
                 // exatamente o que a 5.68.0 fez na edicao em mode="drawer".
                 cols.forEach(f => { delete row[f]; });
+                // Formatado de um valor que pode ter mudado: o cru ate a resposta.
+                if (fmt.length) delete row.__fmt;
 
                 try {
                     MadWire.call(w, '_madDfResolveDisplay', [{

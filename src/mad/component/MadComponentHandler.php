@@ -614,7 +614,14 @@ class MadComponentHandler
                 // célula continua vazia, sem erro nenhum.
                 MadFormRegistry::fromRequest();
 
-                $values   = MadFormRegistry::resolveDetailDisplay($detail, $row);
+                $values = MadFormRegistry::resolveDetailDisplay($detail, $row);
+                // Coluna com transformador de classe / mídia / ícone (fórum #457):
+                // só o servidor formata. O transformador é o que a tela declarou
+                // (estado cifrado); do navegador vem só o detail e a linha.
+                $fmt = MadFormRegistry::resolveDetailFormat($detail, array_merge($row, $values));
+                if ($fmt) {
+                    $values['__fmt'] = $fmt;
+                }
                 $response = (new MadResponse())->dfDisplay($detail, $rowId, $values);
 
                 return [

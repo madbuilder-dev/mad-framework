@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.376.3] — 2026-12-01
+
+### Correções
+
+- **Detalhe:** numa coluna com transformador do projeto (como "Status ativo ou inativo") ou de mídia, a linha recém-adicionada ou editada no Detail Form mostrava o valor gravado ("A") em vez do transformado ("Ativo") até salvar e reabrir. Agora mostra o valor transformado logo ao adicionar ou editar.
+
 ## [5.376.2] — 2026-11-30
 
 ### Correções

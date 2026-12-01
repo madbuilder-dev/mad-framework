@@ -1295,6 +1295,121 @@ class MadFormRegistry
         return $out;
     }
 
+    // ── Transformador da coluna na linha do navegador (fórum #457) ───────────
+
+    /**
+     * Chaves do `<mad-col>` que decidem o que a célula mostra (o que o
+     * GridColumn::renderValue lê). Só elas vão para o estado cifrado: filtro,
+     * edição, total e agrupamento não pintam célula, e o popover de filtro
+     * seria renderizado de novo a cada pedido.
+     */
+    private const DETAIL_FMT_KEYS = [
+        'field', 'label', 'renderType', 'badgeMap', 'moneyPrefix', 'numberDecimals',
+        'numberDecimalsAuto', 'dateFormat', 'transform', 'mediaCaption',
+    ];
+
+    /**
+     * Config da coluna que o servidor formata (transformador de classe, mídia
+     * ou ícone), reduzida ao que pinta a célula — ou `null` quando ela não vai
+     * para o estado: transformador que não é texto (closure não atravessa o
+     * request) fica com o valor cru na linha nova, como antes.
+     *
+     * @param  array<string,mixed> $c config do `<mad-col>` (colConfigs)
+     * @return array<string,mixed>|null
+     */
+    public static function detailFormatConfig(array $c): ?array
+    {
+        if (array_key_exists('transform', $c) && $c['transform'] !== null && !is_string($c['transform'])) {
+            return null;
+        }
+        $cfg = array_intersect_key($c, array_flip(self::DETAIL_FMT_KEYS));
+        if ((string) ($cfg['field'] ?? '') === '') {
+            return null;
+        }
+
+        return $cfg;
+    }
+
+    /**
+     * Colunas de um detail-form que só o servidor formata, indexadas pelo
+     * `field`. Vão no estado cifrado: no pedido da linha nova o navegador diz
+     * só QUAL detail e a linha — o transformador é sempre o que a tela
+     * declarou, nunca um nome vindo do request.
+     *
+     * @param array<string, array<string,mixed>> $cfgs field => config reduzida
+     */
+    public static function registerDetailFormatColumns(string $name, array $cfgs): void
+    {
+        if (!$name || !$cfgs || !isset(self::$detailForms[$name])) {
+            return;
+        }
+        self::$detailForms[$name]['fmt'] = $cfgs;
+    }
+
+    /**
+     * Célula de coluna formatada no servidor, pronta para `x-html`: o
+     * renderValue já escapa o que não é html/mídia. Transformador que lança
+     * não derruba o formulário: cai no valor cru, escapado. O log diz a coluna
+     * e onde o erro nasceu — não a mensagem, que pode trazer dado da linha.
+     */
+    public static function formatDetailCell(\Mad\Grid\GridColumn $col, array $row): string
+    {
+        $raw = $row[\Mad\Grid\GridRenderHelpers::rowDataKey($col->field)] ?? ($row[$col->field] ?? '');
+        try {
+            return $col->renderValue($raw, $row);
+        } catch (\Throwable $e) {
+            error_log('[mad-detail-form] transform da coluna "' . $col->field . '" lançou '
+                . get_class($e) . ' em ' . basename($e->getFile()) . ':' . $e->getLine()
+                . ' — exibindo valor cru.');
+
+            return htmlspecialchars(is_scalar($raw) ? (string) $raw : '', ENT_QUOTES);
+        }
+    }
+
+    /**
+     * `__fmt` de UMA linha criada ou editada no navegador: o mesmo valor que a
+     * linha carregada do banco já traz pronto (detail-form.blade.php). Sem
+     * isto a coluna com transformador de classe mostrava o valor cru ("A" em
+     * vez de "Ativo") até salvar e reabrir.
+     *
+     * ⚠️ A `$row` vem do CLIENTE: só alimenta o transformador que a tela
+     * declarou (lido do estado cifrado) e o retorno é para pintar célula.
+     *
+     * @param  array<string,mixed> $row linha crua do cliente (com os valores de apresentação já resolvidos)
+     * @return array<string,string> field => HTML da célula
+     */
+    public static function resolveDetailFormat(string $name, array $row): array
+    {
+        $cfgs = self::$detailForms[$name]['fmt'] ?? null;
+        if (!is_array($cfgs) || !$cfgs) {
+            return [];
+        }
+        // Metadado do Alpine (`__id`, `__fmt`, `__hl`…) não é dado da linha.
+        $row = array_filter($row, fn ($k) => !str_starts_with((string) $k, '__'), ARRAY_FILTER_USE_KEY);
+
+        $out = [];
+        foreach ($cfgs as $cfg) {
+            if (!is_array($cfg)) {
+                continue;
+            }
+            $cfg = self::detailFormatConfig($cfg);
+            if ($cfg === null) {
+                continue;
+            }
+            try {
+                $col = \Mad\Grid\MadDataGrid::_colFromConfig($cfg, false);
+            } catch (\Throwable $e) {
+                continue;
+            }
+            if (!$col->hasTransform && $col->mediaFormat === '' && $col->iconFormat === '') {
+                continue;
+            }
+            $out[$col->field] = self::formatDetailCell($col, $row);
+        }
+
+        return $out;
+    }
+
     // ── Field-list registry ──────────────────────────────────────────────────
 
     /**

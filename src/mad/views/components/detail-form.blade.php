@@ -153,33 +153,31 @@
     //
     // Chave `__fmt`: o prefixo `__` é descartado no save (MadForm::_saveDetailRows
     // e ::_persistDetailInstance pulam `__*`), então não vira coluna nem faz
-    // linha vazia parecer preenchida. A linha EDITADA no navegador é remontada
-    // pelo `formData` e perde o `__fmt` — cai no valor cru, que é melhor que
-    // exibir um formatado obsoleto.
-    $_dfFmtCols = array_values(array_filter(
+    // linha vazia parecer preenchida. A linha CRIADA ou EDITADA no navegador não
+    // tem `__fmt` (a editada é remontada pelo `formData`): o mesmo pedido que
+    // resolve a coluna de relacionamento traz o `__fmt` dela (fórum #457,
+    // MadFormRegistry::resolveDetailFormat) — até a resposta, o valor cru.
+    $_dfFmtCols = array_filter(
         $columns,
         fn($c) => $c->hasTransform || $c->mediaFormat !== '' || $c->iconFormat !== ''
-    ));
+    );
+    // Config das colunas acima, só o que pinta a célula: vai no estado cifrado
+    // para o pedido da linha nova refazer a MESMA formatação.
+    $_dfFmtCfgs   = [];
+    $_dfColCfgSeq = array_values($colConfigs);   // mesmo índice de $columns
+    foreach (array_keys($_dfFmtCols) as $_dfCi) {
+        $_dfCfg = is_array($_dfColCfgSeq[$_dfCi] ?? null) ? \Mad\Form\MadFormRegistry::detailFormatConfig($_dfColCfgSeq[$_dfCi]) : null;
+        if ($_dfCfg !== null) $_dfFmtCfgs[$columns[$_dfCi]->field] = $_dfCfg;
+    }
+    unset($_dfCi, $_dfCfg, $_dfColCfgSeq);
     if ($_dfFmtCols) {
         foreach ($normalizedRows as $_dfI => $_dfRow) {
             $_dfFmt = [];
             foreach ($_dfFmtCols as $_dfCol) {
-                $_dfKey = \Mad\Grid\GridRenderHelpers::rowDataKey($_dfCol->field);
-                $_dfRaw = $_dfRow[$_dfKey] ?? ($_dfRow[$_dfCol->field] ?? '');
-                try {
-                    // renderValue já escapa (htmlspecialchars) o que não é html/mídia
-                    // — por isso a célula desse ramo usa x-html.
-                    $_dfFmt[$_dfCol->field] = $_dfCol->renderValue($_dfRaw, $_dfRow);
-                } catch (\Throwable $e) {
-                    // Transformer do dev que lança não pode derrubar o formulário
-                    // inteiro: degrada pro valor cru (mesma política do PDV).
-                    error_log('[mad-detail-form] transform da coluna "' . $_dfCol->field
-                        . '" lançou: ' . $e->getMessage() . ' — exibindo valor cru.');
-                    $_dfFmt[$_dfCol->field] = htmlspecialchars(
-                        is_scalar($_dfRaw) ? (string) $_dfRaw : '',
-                        ENT_QUOTES
-                    );
-                }
+                // renderValue já escapa (htmlspecialchars) o que não é html/mídia
+                // — por isso a célula desse ramo usa x-html. Transformer do dev
+                // que lança não derruba o formulário: cai no valor cru.
+                $_dfFmt[$_dfCol->field] = \Mad\Form\MadFormRegistry::formatDetailCell($_dfCol, $_dfRow);
             }
             $normalizedRows[$_dfI]['__fmt'] = $_dfFmt;
         }
@@ -244,6 +242,9 @@
             // Fórmula do rodapé (`total-formula`) vai pela config, não inline no
             // x-text: o texto do dev pode ter aspas. O rodapé chama pelo índice.
             'totalFormula' => $c->totalFormula !== '' ? $c->totalFormula : null,
+            // Formatada no servidor (transformador de classe, mídia, ícone): a
+            // linha criada/editada no navegador pede o `__fmt` dela (fórum #457).
+            'srvFmt'   => isset($_dfFmtCfgs[$c->field]) ? true : null,
         ], fn($v) => $v !== null), $columns),
         'perPage'   => $perPage,
         'beforeAdd'    => $beforeAdd ?: null,
@@ -256,6 +257,7 @@
         'label'    => $c->label,
         'evaluate' => $c->evaluate ?: null,
     ], $columns), $model, $foreignKey, $database);
+    \Mad\Form\MadFormRegistry::registerDetailFormatColumns($name, $_dfFmtCfgs);
 
     // ── Form fields: renderiza os componentes Blade do fieldSlot ────────────
     // O fieldSlot vem como string crua com tags Blade (<mad-input-field>, etc.)
