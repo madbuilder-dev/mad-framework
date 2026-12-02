@@ -430,14 +430,20 @@
     $_dfFormulas = [];
     $_dfCombos   = [];
     $_dfMasks    = [];
+    $_dfSessionFills = [];
     foreach (\Mad\Form\MadFormRegistry::getFields() as $_dfFn => $_dfFp) {
         if (in_array($_dfFn, $_dfFieldsBefore, true)) {
             continue;
         }
         $_dfEditor[] = (string) $_dfFn;
         if (is_array($_dfFp['formula'] ?? null)
-            && \Mad\Form\ComboFieldRef::uses((string) ($_dfFp['formula']['compute'] ?? $_dfFp['formula']['fillValue'] ?? ''))) {
+            && (\Mad\Form\ComboFieldRef::uses((string) ($_dfFp['formula']['compute'] ?? $_dfFp['formula']['fillValue'] ?? ''))
+                || isset($_dfFp['formula']['fillSession']))) {
             $_dfFormulas[$_dfFn] = array_intersect_key($_dfFp, array_flip(['type', 'display_mask', 'formula']));
+        }
+        // Valor da sessão no "Preencher valor quando" (fórum #468): o Salvar decide em cada linha.
+        if (isset($_dfFp['formula']['fillSession'])) {
+            $_dfSessionFills[$_dfFn] = $_dfFp['formula'];
         }
         if (($__dfSrc = \Mad\Form\MadFormRegistry::comboSource((string) $_dfFn)) !== null) {
             $_dfCombos[$_dfFn] = $__dfSrc;
@@ -508,6 +514,10 @@
     }
     \Mad\Form\MadFormRegistry::registerDetailEditorFields($name, $_dfEditor);
     \Mad\Form\MadFormRegistry::registerDetailFormulas($name, $_dfFormulas, $_dfCombos, $_dfMasks);
+    if ($_dfSessionFills) {
+        \Mad\Component\MadRenderContext::getForm()?->declareDetailSessionFills($name, $_dfSessionFills, $normalizedRows);
+    }
+    unset($_dfSessionFills);
 
     // Colunas da linha que este detail não mostra: o formulário anota como
     // estavam no banco — o Salvar não regrava a que ninguém mexeu. No detail

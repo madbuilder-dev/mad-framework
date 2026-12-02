@@ -241,12 +241,21 @@ class MadFormRegistry
      *
      * @internal chamado pelo Blade compilado (MadBlade::parseParams)
      *
-     * @param array{compute?: string, fillWhen?: string, fillValue?: string, fillOverwrite?: bool} $meta
+     * @param array{compute?: string, fillWhen?: string, fillValue?: string, fillSession?: string, fillOverwrite?: bool} $meta
      */
     public static function formula(string $name, array $meta): bool
     {
         if ($name !== '' && $meta !== []) {
             self::$pendingFormulas[$name] = $meta;
+            // Valor da sessão (fórum #468): também no estado cifrado do
+            // FORMULÁRIO da tela, que toda ação traz — o token o navegador
+            // poderia deixar de mandar. O campo do editor de um Detail Form é
+            // da linha: vai pelo detail-form (declareDetailSessionFills).
+            if (isset($meta['fillSession']) && self::$editorDepth === 0) {
+                foreach (self::screenForms() as $form) {
+                    $form->declareSessionFill($name, $meta);
+                }
+            }
         }
 
         return true;

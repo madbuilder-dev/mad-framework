@@ -720,6 +720,9 @@ class MadForm
      */
     private function _applyDateFormulas(string $tokenField = '__mad_form'): void
     {
+        // Valor da sessão no "Preencher valor quando" (fórum #468): antes, para
+        // a regra das contas de data já ler o valor decidido.
+        $this->_applySessionFills($tokenField);
         if ($this->_dateFormulasDone) {
             return;
         }
@@ -785,6 +788,291 @@ class MadForm
         if ($changed) {
             $this->_dataCache = null;
         }
+    }
+
+    /** O valor da sessão do "Preencher valor quando" já foi decidido nesta requisição (fórum #468). */
+    private bool $_sessionFillsDone = false;
+
+    /**
+     * Fórum #468 — o campo `$name` preenche, quando a regra passa a valer, com
+     * um valor da SESSÃO do usuário logado (`fill-value="session('userid')"`).
+     * Vai no estado cifrado do formulário: o Salvar decide o valor no servidor
+     * mesmo que o navegador não mande o token da tela.
+     *
+     * @internal chamado pelo Blade compilado (MadFormRegistry::formula)
+     *
+     * @param array{fillWhen?: string, fillSession?: string, fillOverwrite?: bool} $meta
+     */
+    public function declareSessionFill(string $name, array $meta): void
+    {
+        $meta = self::_sessionFillMeta($meta);
+        if ($name === '' || $meta === null || $this->_openedBefore || $this->_editorScope !== null) {
+            return;
+        }
+        $this->_openDeclared();
+        $this->_known[self::DECLARED]['sf'][$name] = $meta;
+    }
+
+    /**
+     * Fórum #468 — os campos do editor do `<mad-detail-form>` `$name` que
+     * preenchem com um valor da sessão, e — no render que carregou o registro
+     * (`fill($registro)` nesta requisição) — como cada linha estava: a base
+     * contra a qual o Salvar confere o que volta. No redesenho depois de uma
+     * ação as linhas são as que o navegador mandou, e a base fica a de antes.
+     *
+     * @internal chamado pela view do detail-form
+     *
+     * @param array<string, array<string, mixed>> $fills campo do editor => fórmula
+     * @param array<int|string, mixed>            $rows  as linhas desenhadas
+     */
+    public function declareDetailSessionFills(string $name, array $fills, array $rows): void
+    {
+        if ($name === '' || $this->_openedBefore) {
+            return;
+        }
+        $metas = [];
+        foreach ($fills as $field => $meta) {
+            if (is_array($meta) && ($m = self::_sessionFillMeta($meta)) !== null) {
+                $metas[(string) $field] = $m;
+            }
+        }
+        if ($metas === []) {
+            return;
+        }
+        $this->_openDeclared();
+        $entry = is_array($this->_known[self::DECLARED]['sd'][$name] ?? null) ? $this->_known[self::DECLARED]['sd'][$name] : [];
+        $entry['f'] = $metas;
+        if ($this->_sourceRecord !== null) {
+            $cols = array_keys($metas);
+            foreach ($metas as $m) {
+                array_push($cols, ...SessionFill::ruleFields($m['fillWhen']));
+            }
+            $cols = array_values(array_unique($cols));
+            $pk   = $this->_detailRowKey($name);
+            $base = [];
+            foreach ($rows as $row) {
+                $row = is_object($row) ? (array) $row : $row;
+                $key = is_array($row) ? ($row[$pk] ?? null) : null;
+                if (!is_scalar($key) || (string) $key === '') {
+                    continue;
+                }
+                foreach ($cols as $col) {
+                    if (array_key_exists($col, $row)) {
+                        $base[(string) $key][$col] = self::_fingerprint($row[$col]);
+                    }
+                }
+            }
+            $entry['b'] = $base;
+        }
+        $this->_known[self::DECLARED]['sd'][$name] = $entry;
+    }
+
+    /** @return array{fillWhen: string, fillSession: string, fillOverwrite: bool}|null */
+    private static function _sessionFillMeta(array $meta): ?array
+    {
+        $when = trim((string) ($meta['fillWhen'] ?? ''));
+        $key  = (string) ($meta['fillSession'] ?? '');
+        if ($when === '' || $key === '') {
+            return null;
+        }
+
+        return ['fillWhen' => $when, 'fillSession' => $key, 'fillOverwrite' => !empty($meta['fillOverwrite'])];
+    }
+
+    /** Chave das linhas do detalhe `$name` (a do Model dele, ou `id`). */
+    private function _detailRowKey(string $name): string
+    {
+        $pk = $this->_known[self::DECLARED]['d'][$name]['pk'] ?? null;
+
+        return is_string($pk) && $pk !== '' ? $pk : 'id';
+    }
+
+    /**
+     * Fórum #468 — "Preencher valor quando" com um valor da SESSÃO: o Salvar
+     * decide o valor no servidor ({@see SessionFill::decide()}). O que o
+     * navegador mandou no campo não conta: com a regra valendo, grava o valor
+     * da sessão de quem salva, ou mantém o que o registro tinha quando a tela
+     * abriu (voltou igual e o preenchimento não o trocaria). Regra sem valer:
+     * o campo fica como veio. Campo que não veio no POST não é tocado.
+     *
+     * Os campos vêm do estado cifrado do formulário (e, numa tela aberta antes
+     * desta versão, do token da tela) — nunca do navegador.
+     */
+    private function _applySessionFills(string $tokenField = '__mad_form'): void
+    {
+        // Ação do editor de um detail-form em escopo: os campos do editor estão
+        // por cima dos da tela — não são os valores do registro principal.
+        if ($this->_sessionFillsDone || $this->_detailScope !== null) {
+            return;
+        }
+        $this->_sessionFillsDone = true;
+
+        $fills = [];
+        foreach ((array) ($this->_known[self::DECLARED]['sf'] ?? []) as $name => $meta) {
+            if (is_array($meta) && ($m = self::_sessionFillMeta($meta)) !== null) {
+                $fills[(string) $name] = $m;
+            }
+        }
+        $token  = $_REQUEST[$tokenField] ?? '';
+        $schema = is_string($token) && $token !== '' ? MadFormRegistry::decode($token) : [];
+        foreach ($schema as $name => $props) {
+            $f = is_array($props) ? ($props['formula'] ?? null) : null;
+            if (is_array($f) && !isset($fills[(string) $name]) && ($m = self::_sessionFillMeta($f)) !== null) {
+                $fills[(string) $name] = $m;
+            }
+        }
+        if ($fills === []) {
+            return;
+        }
+
+        $values  = $this->fields;
+        $changed = false;
+        foreach ($fills as $name => $f) {
+            if (!array_key_exists($name, $this->fields) || !(is_scalar($this->fields[$name]) || $this->fields[$name] === null)) {
+                continue;
+            }
+            $cur      = $this->fields[$name];
+            $asOpened = $cur !== null && (string) $cur !== '' && $this->_sameAsLoaded($name, $cur);
+            $value    = SessionFill::decide($f, $cur, $values, $asOpened, $asOpened && $this->_ruleAsLoaded($f['fillWhen']));
+            if ($value === null || $value === (string) ($cur ?? '')) {
+                continue;
+            }
+            $this->fields[$name] = $value;
+            $values[$name]       = $value;
+            $changed             = true;
+        }
+        if ($changed) {
+            $this->_dataCache = null;
+        }
+    }
+
+    /**
+     * O valor `$value` do campo `$name` é o que o `fill($registro)` trouxe do
+     * banco — e o Salvar é desse registro (a chave que a tela manda é a dele).
+     */
+    private function _sameAsLoaded(string $name, mixed $value): bool
+    {
+        $print = $this->_known[self::LOADED]['k'][$name] ?? null;
+        if (!is_string($print)) {
+            return false;
+        }
+        $ref = (string) ($this->_known[self::LOADED]['p'] ?? '');
+        $pos = strrpos($ref, '#');
+        $id  = $this->fields['id'] ?? null;
+        if ($pos !== false && is_scalar($id) && (string) $id !== '' && (string) $id !== substr($ref, $pos + 1)) {
+            return false;
+        }
+
+        return self::_matchesPrint($print, $value);
+    }
+
+    /** Os campos que a regra lê voltaram todos como o registro estava ao abrir (a regra não PASSOU a valer). */
+    private function _ruleAsLoaded(string $when): bool
+    {
+        foreach (SessionFill::ruleFields($when) as $field) {
+            if (!array_key_exists($field, $this->fields) || !$this->_sameAsLoaded($field, $this->fields[$field])) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * O valor que voltou do navegador (texto) é o da impressão digital
+     * `$print`, anotada com o tipo do banco (5, '5', null, true).
+     */
+    private static function _matchesPrint(mixed $print, mixed $value): bool
+    {
+        if (!is_string($print) || !(is_scalar($value) || $value === null)) {
+            return false;
+        }
+        $s     = $value === null ? '' : (string) $value;
+        $forms = [$value, $s];
+        if ($s === '') {
+            $forms[] = null;
+        }
+        if (preg_match('/^-?\d{1,18}$/', $s)) {
+            $forms[] = (int) $s;
+        }
+        if ($s === '1' || $s === '0') {
+            $forms[] = $s === '1';
+        }
+        foreach ($forms as $form) {
+            if (self::_fingerprint($form) === $print) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Fórum #468 — o valor da sessão nas LINHAS de um `<mad-detail-form>`,
+     * como no formulário ({@see _applySessionFills()}): a base de cada linha é
+     * como ela estava quando a tela abriu ({@see declareDetailSessionFills()});
+     * linha nova (ou carregada depois, por uma ação) não tem base.
+     *
+     * @param array<int|string, mixed> $rows
+     * @return array<int|string, mixed>
+     */
+    private function _rowsWithSessionFills(string $name, array $rows): array
+    {
+        $entry = is_array($this->_known[self::DECLARED]['sd'][$name] ?? null) ? $this->_known[self::DECLARED]['sd'][$name] : [];
+        $fills = [];
+        foreach ((array) ($entry['f'] ?? []) as $field => $meta) {
+            if (is_array($meta) && ($m = self::_sessionFillMeta($meta)) !== null) {
+                $fills[(string) $field] = $m;
+            }
+        }
+        $cfg = MadFormRegistry::detailFormulas($name);
+        foreach ((is_array($cfg['t'] ?? null) ? $cfg['t'] : []) as $field => $props) {
+            $f = is_array($props) ? ($props['formula'] ?? null) : null;
+            if (is_array($f) && !isset($fills[(string) $field]) && ($m = self::_sessionFillMeta($f)) !== null) {
+                $fills[(string) $field] = $m;
+            }
+        }
+        if ($fills === [] || $rows === []) {
+            return $rows;
+        }
+
+        $base  = is_array($entry['b'] ?? null) ? $entry['b'] : [];
+        $pk    = $this->_detailRowKey($name);
+        $outer = array_filter($this->fields, static fn ($v) => is_scalar($v) || $v === null);
+        foreach ($rows as $i => $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $key     = $row[$pk] ?? null;
+            $rowBase = is_scalar($key) && (string) $key !== '' && is_array($base[(string) $key] ?? null) ? $base[(string) $key] : null;
+            $values  = $row + $outer;
+            foreach ($fills as $field => $f) {
+                if (!array_key_exists($field, $row) || !(is_scalar($row[$field]) || $row[$field] === null)) {
+                    continue;
+                }
+                $cur      = $row[$field];
+                $asOpened = $rowBase !== null && $cur !== null && (string) $cur !== ''
+                    && self::_matchesPrint($rowBase[$field] ?? null, $cur);
+                $ruleAs = $asOpened;
+                foreach ($asOpened ? SessionFill::ruleFields($f['fillWhen']) : [] as $used) {
+                    $same = array_key_exists($used, $row)
+                        ? self::_matchesPrint($rowBase[$used] ?? null, $row[$used])
+                        : array_key_exists($used, $this->fields) && $this->_sameAsLoaded($used, $this->fields[$used]);
+                    if (!$same) {
+                        $ruleAs = false;
+                        break;
+                    }
+                }
+                $value = SessionFill::decide($f, $cur, $values, $asOpened, $ruleAs);
+                if ($value === null || $value === (string) ($cur ?? '')) {
+                    continue;
+                }
+                $rows[$i][$field] = $value;
+                $values[$field]   = $value;
+            }
+        }
+
+        return $rows;
     }
 
     /** O {@see getData()} sem contar como leitura da tela — o que o próprio formulário lê para gravar. */
@@ -8516,6 +8804,9 @@ class MadForm
     {
         $this->_usedNow[$field] = true;
         $this->_verifyBrowserChoices($field);
+        // Valor da sessão (fórum #468): o código que grava com get() também
+        // lê o valor decidido no servidor, não o que o navegador mandou.
+        $this->_applySessionFills();
         // Campo do mestre ligado por relação (`peca->estoque_atual`) num registro
         // que já existe: o valor vem da relação (só exibição; o Salvar não grava,
         // ver _isRelationPathField). Fórum #291 r4.
@@ -9037,6 +9328,8 @@ class MadForm
      */
     private function _rowsWithFormulas(string $name, array $rows): array
     {
+        // Valor da sessão nas linhas (fórum #468): antes das contas, que leem a linha.
+        $rows = $this->_rowsWithSessionFills($name, $rows);
         $cfg = MadFormRegistry::detailFormulas($name);
         $targets = is_array($cfg['t'] ?? null) ? $cfg['t'] : [];
         if ($targets === [] || $rows === []) {

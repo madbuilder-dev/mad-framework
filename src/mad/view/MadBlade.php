@@ -1274,10 +1274,17 @@ class MadBladeCompiler extends BladeCompiler
                     $_whenUses[$_used] = true;
                 }
             }
+            // Valor da sessão do usuário logado (fórum #468): o navegador recebe o
+            // valor já resolvido, como texto, e o Salvar decide no servidor — o
+            // que o navegador manda nesse campo não conta (Mad\Form\SessionFill).
+            if (($_fillSession = \Mad\Form\SessionFill::key($_fill['value'])) !== null) {
+                $rawPhpAttrs[] = '\\Mad\\Form\\SessionFill::attr(' . self::phpString($_fillSession) . ')';
+                $_dateFormula = ['fillWhen' => $_fill['when'], 'fillSession' => $_fillSession, 'fillOverwrite' => $_fill['overwrite']];
+            }
             // Só com função de data (com ou sem `{combo->campo}` nos argumentos): o
             // valor que só copia texto (`{campo}`, `{combo->campo}`) o navegador preenche
             // e o servidor não confere — ele conta número e data, não texto.
-            if (\Mad\Form\DateFormula::uses($_fill['value'])) {
+            elseif (\Mad\Form\DateFormula::uses($_fill['value'])) {
                 $_dateFormula = ['fillWhen' => $_fill['when'], 'fillValue' => $_fill['value'], 'fillOverwrite' => $_fill['overwrite']];
             }
         }

@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.377.0] — 2026-12-02
+
+### Novidades
+
+- **Formulário:** o "Preencher valor quando" pode preencher com um dado do usuário logado, como em `fill-value="session('userid')"`. Ao salvar, o valor gravado é sempre o da sessão de quem salvou (ou o que o registro já tinha), nunca o enviado pela tela. Vale também no `<mad-detail-form>`.
+
 ## [5.376.8] — 2026-12-01
 
 ### Correções

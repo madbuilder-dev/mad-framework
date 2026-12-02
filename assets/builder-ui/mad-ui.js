@@ -4679,6 +4679,9 @@ document.addEventListener('alpine:initialized', function () { _madComputeMountOr
    `{campo}` (número, ou duração "01:30") ou número. Passa da meia-noite. Campo
    vazio = não preenche. Só esses argumentos: outra coisa invalida o valor.
    O `+` continua juntando texto ({a} + {b} = "14:3030").
+   `session('chave')` (fórum #468) é o valor da sessão do usuário logado: o
+   servidor o resolve e manda como texto em `data-mad-fill-text` (não é
+   expressão), e no Salvar ele mesmo decide o valor (Mad\Form\SessionFill).
 
    QUANDO preenche: no instante em que a regra PASSA a valer por uma mudança
    feita na tela. Fica de fora, de propósito:
@@ -5257,7 +5260,11 @@ var _madFill = (function () {
     function mount(el, whenExpr, valueExpr, opts) {
         opts = opts || {};
         var when = window._madWhen.compile(whenExpr);
-        var value = compileValue(valueExpr);
+        // Valor da sessão do usuário (fórum #468): o servidor já resolveu e
+        // mandou como TEXTO (`data-mad-fill-text`) — não é expressão, então
+        // aspas e chaves num nome são só texto.
+        var fixedText = (opts.text === null || opts.text === undefined) ? null : String(opts.text);
+        var value = fixedText !== null ? function () { return fixedText; } : compileValue(valueExpr);
         if (!when) { warn('[mad-fill] regra inválida em fill-when:', whenExpr); return null; }
         if (!value) { warn('[mad-fill] valor inválido em fill-value:', valueExpr); return null; }
 
@@ -5281,7 +5288,7 @@ var _madFill = (function () {
         // Registro ainda chegando = "esperando" (relPending): nada é escrito, e o
         // `mad:relvals` do combo tenta de novo (retryRel).
         var rel = window._madRel || null;
-        var relCombos = rel ? rel.combos(valueExpr) : [];
+        var relCombos = (rel && fixedText === null) ? rel.combos(valueExpr) : [];
         g.rel = function (c, f) {
             var r = rel ? rel.read(scope, c, f, el) : { value: '', pending: false };
             if (r.pending) g.relPending = true;
@@ -5461,6 +5468,7 @@ function _madFillAttach(el, expression, onCleanup) {
 
     var inst = _madFill.mount(el, expression, el.getAttribute('data-mad-fill-value'), {
         overwrite: el.hasAttribute('data-mad-fill-overwrite'),
+        text: el.hasAttribute('data-mad-fill-text') ? el.getAttribute('data-mad-fill-text') : null,
     });
     if (!inst) return;
     owner._madFillEl = el;
