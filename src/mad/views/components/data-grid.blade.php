@@ -337,9 +337,12 @@
                         <div class="mad-dg-gv-empty">{{ mad_t('mad.gridview.none') }}</div>
                         @endif
                     @endforeach
-                    <form class="mad-dg-gv-form" x-show="gvForm" @submit.prevent="gvSave()" novalidate>
+                    {{-- Bloco, não <form>: a listagem pode morar dentro do formulário de outra
+                         tela (<mad-transporter>), e <form> dentro de <form> o navegador descarta:
+                         o Salvar daqui enviava o formulário de fora (fórum #471). --}}
+                    <div class="mad-dg-gv-form" role="form" x-show="gvForm">
                         <label class="mad-dg-gv-field"><span>{{ mad_t('mad.gridview.name') }}</span>
-                            <input class="mad-input mad-input-sm mad-dg-gv-name" maxlength="120" autocomplete="off" x-model="gvName" placeholder="{{ mad_t('mad.gridview.name_placeholder') }}">
+                            <input class="mad-input mad-input-sm mad-dg-gv-name" maxlength="120" autocomplete="off" x-model="gvName" @keydown.enter.prevent="gvSave()" placeholder="{{ mad_t('mad.gridview.name_placeholder') }}">
                         </label>
                         @if($_gv['canShare'])
                         <label class="mad-dg-gv-check"><input type="checkbox" x-model="gvShare"><span>{{ mad_t('mad.gridview.share') }}</span></label>
@@ -348,9 +351,9 @@
                         <div class="mad-dg-gv-err" x-show="gvError !== ''" x-text="gvError"></div>
                         <div class="mad-dg-gv-form-row">
                             <button type="button" class="mad-btn mad-btn-ghost mad-btn-sm" @click="gvForm=false">{{ mad_t('mad.gridview.cancel') }}</button>
-                            <button type="submit" class="mad-btn mad-btn-primary mad-btn-sm">{{ mad_t('mad.gridview.save') }}</button>
+                            <button type="button" class="mad-btn mad-btn-primary mad-btn-sm" @click="gvSave()">{{ mad_t('mad.gridview.save') }}</button>
                         </div>
-                    </form>
+                    </div>
                     <button type="button" class="mad-dg-gv-item mad-dg-gv-new" x-show="!gvForm" @click="gvOpenForm(@js($_gv['name'] ?? ''))">
                         <i data-lucide="plus"></i><span>{{ mad_t('mad.gridview.save_current') }}</span>
                     </button>
@@ -410,7 +413,7 @@
             </div>
             @endif
             @if($hasChooser)
-            <button class="mad-btn mad-btn-ghost mad-btn-sm mad-dg-col-chooser-btn"
+            <button type="button" class="mad-btn mad-btn-ghost mad-btn-sm mad-dg-col-chooser-btn"
                     @click.stop="colChooserOpen=!colChooserOpen; colChooserOpen && $nextTick(() => { const p = $refs.colChooserPanel; if (p && p.parentElement) p.style.top = Math.max(0, $el.getBoundingClientRect().bottom - p.parentElement.getBoundingClientRect().top + 4) + 'px'; })"
                     title="{{ __('grid.choose_columns') }}">
                 <i data-lucide="columns-2" style="width:14px;height:14px;"></i>
@@ -618,11 +621,11 @@
         <span class="mad-dg-filter-pill">
             {{ $af['label'] }}: <strong>{{ $af['display'] }}</strong>
             @if($af['type'] === 'col')
-            <button class="mad-dg-filter-pill-x" mad:click="onClearColFilter('{{ $af['token'] }}')" title="{{ __('grid.remove') }}">
+            <button type="button" class="mad-dg-filter-pill-x" mad:click="onClearColFilter('{{ $af['token'] }}')" title="{{ __('grid.remove') }}">
                 <i data-lucide="x" style="width:10px;height:10px;"></i>
             </button>
             @else
-            <button class="mad-dg-filter-pill-x" mad:click="onClearFilter('{{ $af['field'] }}')" title="{{ __('grid.remove') }}">
+            <button type="button" class="mad-dg-filter-pill-x" mad:click="onClearFilter('{{ $af['field'] }}')" title="{{ __('grid.remove') }}">
                 <i data-lucide="x" style="width:10px;height:10px;"></i>
             </button>
             @endif
@@ -667,7 +670,7 @@
             {{ __('grid.clear_filters') }}
         </button>
         @elseif(!empty($activeFilters) || !empty($cfChips))
-        <button class="mad-btn mad-btn-ghost mad-btn-sm mad-dg-clear-all" mad:click="onClearAllFilters">
+        <button type="button" class="mad-btn mad-btn-ghost mad-btn-sm mad-dg-clear-all" mad:click="onClearAllFilters">
             {{ __('grid.clear_filters') }}
         </button>
         @endif
@@ -743,7 +746,7 @@
                          aparecia em lugar nenhum — a barra só o mostra sem ações. --}}
                     <th class="mad-dg-th mad-dg-th-actions" style="width:90px;">
                         @if($columnChooser && $hasChoosable)
-                        <button class="mad-btn mad-btn-ghost mad-btn-sm mad-dg-col-chooser-btn"
+                        <button type="button" class="mad-btn mad-btn-ghost mad-btn-sm mad-dg-col-chooser-btn"
                                 @click.stop="colChooserOpen=!colChooserOpen; colChooserOpen && $nextTick(() => { const p = $refs.colChooserPanel; if (p && p.parentElement) p.style.top = Math.max(0, $el.getBoundingClientRect().bottom - p.parentElement.getBoundingClientRect().top + 4) + 'px'; })"
                                 title="{{ __('grid.choose_columns') }}">
                             <i data-lucide="columns-2" style="width:14px;height:14px;"></i>
@@ -797,7 +800,7 @@
                                  da borda do título, sem ocupar largura da coluna. --}}
                             <div class="mad-dg-th-icons">
                             @if($col->sortable)
-                            <button class="mad-dg-sort-btn{{ $isSorted ? ' mad-dg-sort-'.$sortDir : '' }}"
+                            <button type="button" class="mad-dg-sort-btn{{ $isSorted ? ' mad-dg-sort-'.$sortDir : '' }}"
                                     mad:click="onSort('{{ $col->field }}')"
                                     data-sort-field="{{ $col->field }}"
                                     title="{{ $isSorted && (!empty($gridWindow['sortWithinGroup']) || !empty($sortWithinGroup)) ? __('grid.sort_within_group', ['name' => $col->label]) : __('grid.sort_by', ['name' => $col->label]) }}">
@@ -863,7 +866,7 @@
                                          this.open = false;
                                      }
                                  }">
-                                <button class="mad-dg-filter-btn{{ $isActive ? ' mad-dg-filter-active' : '' }}"
+                                <button type="button" class="mad-dg-filter-btn{{ $isActive ? ' mad-dg-filter-active' : '' }}"
                                         @click.stop="open ? open=false : openPopover()"
                                         title="{{ __('grid.filter_by', ['name' => $col->label]) }}">
                                     <i data-lucide="{{ $isActive ? 'filter-x' : 'filter' }}"
@@ -918,33 +921,33 @@
 
                                     @elseif($tfKind === 'date')
                                     <input type="date" class="mad-input mad-dg-filter-input" x-model="fv"
-                                           @keydown.enter="apply()">
+                                           @keydown.enter.prevent="apply()">
 
                                     @elseif($tfKind === 'date-range')
                                     <div class="mad-dg-filter-range">
                                         <input type="date" class="mad-input" x-model="fa"
-                                               aria-label="{{ __('grid.filter_from') }}" @keydown.enter="apply()">
+                                               aria-label="{{ __('grid.filter_from') }}" @keydown.enter.prevent="apply()">
                                         <span class="mad-dg-filter-range-sep">–</span>
                                         <input type="date" class="mad-input" x-model="fb"
-                                               aria-label="{{ __('grid.filter_to') }}" @keydown.enter="apply()">
+                                               aria-label="{{ __('grid.filter_to') }}" @keydown.enter.prevent="apply()">
                                     </div>
 
                                     @elseif($tfKind === 'number')
                                     <input type="number" class="mad-input mad-dg-filter-input" x-model="fv"
-                                           placeholder="{{ $tfPh }}" @keydown.enter="apply()">
+                                           placeholder="{{ $tfPh }}" @keydown.enter.prevent="apply()">
 
                                     @elseif($tfKind === 'number-range')
                                     <div class="mad-dg-filter-range">
                                         <input type="number" class="mad-input" x-model="fa"
-                                               placeholder="{{ __('grid.filter_min') }}" @keydown.enter="apply()">
+                                               placeholder="{{ __('grid.filter_min') }}" @keydown.enter.prevent="apply()">
                                         <span class="mad-dg-filter-range-sep">–</span>
                                         <input type="number" class="mad-input" x-model="fb"
-                                               placeholder="{{ __('grid.filter_max') }}" @keydown.enter="apply()">
+                                               placeholder="{{ __('grid.filter_max') }}" @keydown.enter.prevent="apply()">
                                     </div>
 
                                     @else
                                     <input type="text" class="mad-input mad-dg-filter-input" x-model="fv"
-                                           placeholder="{{ $tfPh }}" @keydown.enter="apply()">
+                                           placeholder="{{ $tfPh }}" @keydown.enter.prevent="apply()">
                                     @endif
 
                                     <div class="mad-dg-filter-btns">
@@ -977,7 +980,7 @@
                                          if (target) target.dispatchEvent(new CustomEvent('mad-dg-filter', { bubbles: true, detail }));
                                      }
                                  }">
-                                <button class="mad-dg-filter-btn{{ $isActive ? ' mad-dg-filter-active' : '' }}"
+                                <button type="button" class="mad-dg-filter-btn{{ $isActive ? ' mad-dg-filter-active' : '' }}"
                                         @click.stop="open ? open=false : openPopover()"
                                         title="{{ __('grid.filter_by', ['name' => $col->label]) }}">
                                     <i data-lucide="{{ $isActive ? 'filter-x' : 'filter' }}"
@@ -1003,14 +1006,14 @@
                                     @elseif($col->filterType === 'date')
                                     <input type="date" class="mad-input mad-dg-filter-input"
                                            x-model="fv"
-                                           @keydown.enter="open=false; applyFilter({field:'{{ $col->field }}',value:fv})">
+                                           @keydown.enter.prevent="open=false; applyFilter({field:'{{ $col->field }}',value:fv})">
 
                                     @else
                                     <input type="text"
                                            class="mad-input mad-dg-filter-input"
                                            placeholder="{{ __('grid.filter_placeholder') }}"
                                            x-model="fv"
-                                           @keydown.enter="open=false; applyFilter({field:'{{ $col->field }}',value:fv})">
+                                           @keydown.enter.prevent="open=false; applyFilter({field:'{{ $col->field }}',value:fv})">
                                     @endif
 
                                     <div class="mad-dg-filter-btns">
@@ -1100,7 +1103,7 @@
                                          this.open = false;
                                      }
                                  }">
-                                <button class="mad-dg-filter-btn{{ $cfActive ? ' mad-dg-filter-active' : '' }}"
+                                <button type="button" class="mad-dg-filter-btn{{ $cfActive ? ' mad-dg-filter-active' : '' }}"
                                         @click.stop="open ? open=false : openPopover()"
                                         title="{{ __('grid.filter_by', ['name' => $cfLabel]) }}">
                                     <i data-lucide="{{ $cfActive ? 'filter-x' : 'filter' }}"
@@ -1119,7 +1122,7 @@
                                                class="mad-input mad-dg-filter-input"
                                                placeholder="{{ __('grid.filter_placeholder_named', ['name' => $cfLabel]) }}"
                                                x-model="filter_value"
-                                               @keydown.enter="apply()">
+                                               @keydown.enter.prevent="apply()">
                                     @endif
 
                                     <div class="mad-dg-filter-btns">
@@ -1172,7 +1175,7 @@
                                          this.open = false;
                                      }
                                  }">
-                                <button class="mad-dg-filter-btn{{ $isActive ? ' mad-dg-filter-active' : '' }}"
+                                <button type="button" class="mad-dg-filter-btn{{ $isActive ? ' mad-dg-filter-active' : '' }}"
                                         @click.stop="open ? open=false : openPopover()"
                                         title="{{ __('grid.filter_by', ['name' => $fpLabel]) }}">
                                     <i data-lucide="{{ $isActive ? 'filter-x' : 'filter' }}"
@@ -1192,7 +1195,7 @@
                                            class="mad-input mad-dg-filter-input"
                                            placeholder="{{ __('grid.filter_placeholder_named', ['name' => $fpLabel]) }}"
                                            x-model="filter_value"
-                                           @keydown.enter="apply()">
+                                           @keydown.enter.prevent="apply()">
                                     @endif
 
                                     {{-- Seletor de operador (opcional) --}}
@@ -1236,7 +1239,7 @@
                     @if($hasActions && $actionSide === 'right')
                     <th class="mad-dg-th mad-dg-th-actions" style="width:90px;">
                         @if($columnChooser && $hasChoosable)
-                        <button class="mad-btn mad-btn-ghost mad-btn-sm mad-dg-col-chooser-btn"
+                        <button type="button" class="mad-btn mad-btn-ghost mad-btn-sm mad-dg-col-chooser-btn"
                                 @click.stop="colChooserOpen=!colChooserOpen; colChooserOpen && $nextTick(() => { const p = $refs.colChooserPanel; if (p && p.parentElement) p.style.top = Math.max(0, $el.getBoundingClientRect().bottom - p.parentElement.getBoundingClientRect().top + 4) + 'px'; })"
                                 title="{{ __('grid.choose_columns') }}">
                             <i data-lucide="columns-2" style="width:14px;height:14px;"></i>

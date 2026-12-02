@@ -2591,6 +2591,57 @@ const MadWire = (() => {
         await _submitForm(form);
     });
 
+    // <form> que mora dentro de outro <form>: a barra de filtros de uma tela
+    // embutida (<mad-transporter>), o formulário aberto na linha da listagem.
+    // O `submit` dele não passa do <form> de fora, e o listener acima nunca o
+    // via: aqui, na descida, ele é atendido no próprio formulário (fórum #471).
+    document.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (!form || !form.dataset || !form.dataset.madSubmit || !_getWrapper(form)) return;
+        if (!form.parentElement || !form.parentElement.closest('form')) return;
+        form.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            _submitForm(form);
+        }, { once: true });
+    }, true);
+
+    // ── Tela embutida dentro do formulário de outra (fórum #471) ─────────────
+    // Para o navegador, o campo e o botão soltos de uma tela embutida são do
+    // <form> em volta: o Enter na busca da listagem, ou um <button> sem `type`,
+    // enviava o formulário da tela de fora — gravava o registro e fechava a
+    // gaveta. O mesmo vale para os campos da própria listagem (busca, célula em
+    // edição, colunas) quando ela está dentro de um <mad-form>.
+    const _GRID_FIELDS = '.mad-dg-search, .mad-dg-cell-input, .mad-dg-inline-input, .mad-dg-select, .mad-dg-col-chooser-check, .mad-dg-gv-form input';
+
+    /** `el` é de outra tela, e só está em `form` porque ela foi embutida ali? */
+    function _borrowed(el, form) {
+        return !!form && _closestAcross(el, '[mad-component]') !== _closestAcross(form, '[mad-component]');
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        const el = e.target;
+        const form = el && el.tagName === 'INPUT' ? el.form : null;
+        if (!form || /^(submit|image|button|reset)$/i.test(el.type || '')) return;
+        if (_borrowed(el, form) || el.matches(_GRID_FIELDS)) {
+            // `form=""` tira o campo do <form> sem mexer no resto do Enter: o
+            // `change`, o `search` e o que a tela ouve continuam acontecendo.
+            el.setAttribute('form', '');
+            return;
+        }
+        // Enter num campo do próprio formulário aperta o PRIMEIRO botão de envio
+        // dele: um botão sem `type` da tela embutida não pode ser esse.
+        Array.from(form.elements).forEach((b) => {
+            if (b.tagName === 'BUTTON' && !b.hasAttribute('type') && _borrowed(b, form)) b.type = 'button';
+        });
+    }, true);
+
+    document.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+        if (btn && btn.form && !btn.hasAttribute('type') && _borrowed(btn, btn.form)) btn.type = 'button';
+    }, true);
+
     // Envia um formulário MAD: o <form data-mad-submit> (listener acima) e o
     // formulário do <mad-db-blocks> (botão e Enter, ver _submitBlockForm).
     async function _submitForm(form) {

@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.377.1] — 2026-12-02
+
+### Correções
+
+- **Listagem (grid):** numa listagem embutida com `<mad-transporter>` dentro de um formulário, clicar no funil da coluna ou em "Escolher colunas" salvava o registro e fechava a gaveta. Agora só age na listagem.
+- **Listagem (grid):** Enter na busca, na célula em edição ou na barra de filtros da listagem, o botão Aplicar e o "Salvar visão" também não salvam mais o formulário em volta. O Salvar e o Enter nos campos do formulário continuam iguais.
+
 ## [5.377.0] — 2026-12-02
 
 ### Novidades

@@ -1174,6 +1174,19 @@ const Mad = {
     },
 
     /**
+     * Troca o conteúdo de `el` pelo HTML de uma tela. Dentro de um <form>, o
+     * `innerHTML` direto descarta o <form> da tela que chega: os campos e o
+     * "Aplicar" da barra de filtros dela viravam do formulário de fora (fórum
+     * #471). Montado à parte, o <form> de dentro entra inteiro.
+     */
+    _fill(el, html) {
+        if (!el.closest || !el.closest('form')) { el.innerHTML = html; return; }
+        const box = document.createElement(el.tagName === 'FORM' ? 'div' : el.tagName);
+        box.innerHTML = html;
+        el.replaceChildren(...box.childNodes);
+    },
+
+    /**
      * GET estático (sem body). Usa para carregar pedaços sem dados de form.
      */
     async get(classMethod, params = {}, target = null, friendlyUrl = null) {
@@ -1219,7 +1232,7 @@ const Mad = {
                 if (el) {
                     // Recarga no lugar (energize do transporter): aba e rolagem ficam.
                     const ui = this.captureUiState(el);
-                    el.innerHTML = text;
+                    this._fill(el, text);
                     this._reinit(el);
                     this.restoreUiState(el, ui);
                 }
