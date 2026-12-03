@@ -10138,9 +10138,13 @@ document.addEventListener('alpine:init', () => {
     // clique fora devolvem o que ele tinha ao abrir. Antes ficava, viajava em
     // toda requisição da tela e a listagem passava a filtrar por ele sozinha.
     // Aplicar (submit do formulário, inclusive Enter num campo) mantém.
+    // Abrir põe o cursor no campo, em toda abertura (fórum #475): só aqui, nunca
+    // no redesenho da tela. O foco da ABERTURA DA TELA (`autofocus`) não entra em
+    // balão fechado — ver Mad._madFocusField.
     Alpine.data('madDashPop', (extra = {}) => ({
         open: false,
         _popSnap: null,
+        _popTurn: 0,
         _popForm: null,
         _onPopSubmit: null,
         ...extra,
@@ -10158,6 +10162,10 @@ document.addEventListener('alpine:init', () => {
                     if (this._popSnap) { this._popPut(this._popSnap); this._popSnap = null; }
                 });
             }
+            // "+ filtro": escolher o tipo troca o campo à vista — o cursor vai junto.
+            if (host && host.addEventListener) {
+                host.addEventListener('click', (ev) => { if (ev.target.closest('.mad-dashf-pop-type-btn')) this._popFocus(); });
+            }
             const form = host && host.closest ? host.closest('form') : null;
             if (!form) return;
             this._popForm = form;
@@ -10172,6 +10180,59 @@ document.addEventListener('alpine:init', () => {
         show() {
             this._popSnap = this._popTake(this._popPanel());
             this.open = true;
+            this._popFocus();
+        },
+        /**
+         * Cursor no campo do balão, com o texto que já está nele selecionado (como
+         * chegar de Tab): digitar troca. Espera o x-show mostrar o balão. Desiste
+         * se o balão fechou, se outra abertura começou ou se o usuário já levou o
+         * cursor a outro lugar. `preventScroll`: abrir não rola a página.
+         */
+        _popFocus() {
+            const turn = ++this._popTurn;
+            const from = document.activeElement;
+            let tries = 0;
+            const attempt = () => {
+                if (!this.open || turn !== this._popTurn) return;
+                const now = document.activeElement;
+                if (now && now !== from && now !== document.body) return;
+                const el = this._popField(this._popPanel());
+                if (!el) { if (tries++ < 25) setTimeout(attempt, 16); return; }
+                // Celular: o teclado subiria por cima do calendário e da lista, que
+                // ali se usam com o dedo. Só o campo de digitar o chama.
+                if (el.matches('select, .mad-date-input, .mad-colorfield-input, [type="time"], [type="color"]')
+                    && window.matchMedia && window.matchMedia('(hover:none) and (pointer:coarse)').matches) return;
+                el.focus({ preventScroll: true });
+                if (el.tagName === 'INPUT' && !/^(checkbox|radio)$/.test(el.type)) madSelectAll(el);
+            };
+            setTimeout(attempt, 0);
+        },
+        /**
+         * Controle do balão que recebe o cursor, ou null se nenhum está à vista.
+         * No "+ filtro" só vale o campo do tipo escolhido: logo depois da troca o
+         * do tipo anterior ainda pode estar à vista (Firefox), e some com o cursor.
+         * No MAD Select é o controle FECHADO (digitar ou ↓ abre a lista); na
+         * seleção múltipla, cujo controle não recebe foco, o <select> escondido —
+         * a caixa de busca dela abriria a lista. Período: o campo só abre o
+         * calendário, não há onde digitar — fica sem cursor.
+         */
+        _popField(panel) {
+            const type = 'tipo' in this
+                ? Array.from(panel.querySelectorAll('[data-mad-filter-type]')).find((b) => b.getAttribute('data-mad-filter-type') === this.tipo)
+                : null;
+            const seen = (el) => !el.disabled && el.type !== 'hidden' && el.getClientRects().length > 0;
+            const list = Array.from((type || panel).querySelectorAll('input, select, textarea, [contenteditable="true"]'));
+            for (const el of list) {
+                if (el._madSelect) {
+                    const ctl = el._madSelect.control;
+                    if (el.disabled || !ctl || !ctl.getClientRects().length) continue;
+                    return ctl.hasAttribute('tabindex') ? ctl : el;
+                }
+                if (el.closest('.mad-sel') || !seen(el)) continue;
+                // Opções: a marcada, como no Tab.
+                return (el.type === 'radio' && list.find((r) => r.name === el.name && r.checked && seen(r))) || el;
+            }
+            return null;
         },
         /** Fecha sem aplicar: os campos voltam ao valor da abertura. `focus` devolve o foco ao botão do filtro. */
         cancel(focus) {

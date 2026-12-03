@@ -71,8 +71,12 @@
                 <button type="button" class="mad-dashf-chip-add" x-ref="trigger" @click="toggle()"
                         aria-haspopup="true" :aria-expanded="open ? 'true' : 'false'">+ {{ mad_t('mad.dashf.add_filter') }}</button>
 
+                {{-- Enter num campo (fórum #475): o navegador "clica" no 1º botão de enviar do
+                     formulário, que é do balão de OUTRO filtro. Esse clique (detail 0, cursor
+                     ainda no campo) não é clique fora: contado como fora, desfazia o texto
+                     digitado antes do envio e o filtro ia vazio. --}}
                 <div class="mad-dashf-pop" x-show="open" x-cloak
-                     @click.outside.capture="if (!$event.target.closest('.mad-sel-dropdown') && !$refs.trigger.contains($event.target)) cancel()" @keydown.escape.window="if (open) cancel(true)">
+                     @click.outside.capture="if (($event.detail || !$el.contains(document.activeElement)) && !$event.target.closest('.mad-sel-dropdown') && !$refs.trigger.contains($event.target)) cancel()" @keydown.escape.window="if (open) cancel(true)">
                     <div class="mad-dashf-pop-head">
                         <span>{{ mad_t('mad.dashf.add_filter') }}</span>
                         <button type="button" class="mad-dashf-pop-close" @click="cancel()" aria-label="{{ mad_t('mad.btn.close') }}">×</button>
@@ -89,7 +93,7 @@
 
                     @foreach ($regularFields as $f)
                         @php $tname = $safeType($f['attrs']['name'] ?? ''); @endphp
-                        <div x-show="tipo === '{{ $tname }}'" @if (!$loop->first) x-cloak @endif>
+                        <div x-show="tipo === '{{ $tname }}'" data-mad-filter-type="{{ $tname }}" @if (!$loop->first) x-cloak @endif>
                             {!! MadBlade::renderString(base64_decode($f['raw_html_b64']), $__madScope) !!}
                         </div>
                     @endforeach

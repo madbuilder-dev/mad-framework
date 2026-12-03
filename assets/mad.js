@@ -3855,6 +3855,10 @@ const Mad = {
             // Select que ainda vai virar MAD Select: espera, senão o foco fica no nativo.
             const ready = el && el.getClientRects().length > 0
                 && !(typeof _MAD_SEL_SELECTOR === 'string' && el.matches(_MAD_SEL_SELECTOR));
+            // Filtro no balão fechado da Barra ou do "+ filtro": quem põe o cursor
+            // é o balão, ao abrir (madDashPop). Esperar daqui punha o cursor só se
+            // o usuário abrisse aquele filtro logo depois da tela (fórum #475).
+            if (!el && this._madInClosedFilter(name, scope)) return;
             if (!ready && tries++ < 40) { setTimeout(attempt, 50); return; }
             if (el) el.focus();
         };
@@ -3869,11 +3873,7 @@ const Mad = {
      * ÚLTIMO da página — a camada de cima entra por último no DOM.
      */
     _madFocusTarget(name, scope = null) {
-        const safe = CSS.escape ? CSS.escape(name) : String(name).replace(/"/g, '\\"');
-        const named = `[name="${safe}"], [name="${safe}[]"]`;
-        const sel = `${named}, [data-mad-field="${safe}"]`;
-        const inside = this._scopeNodes(sel, scope);
-        const pool = inside.length ? inside : [...document.querySelectorAll(sel)].reverse();
+        const [pool, named] = this._madFocusPool(name, scope);
         // O controle que tem o `name` antes do invólucro do campo.
         pool.sort((a, b) => b.matches(named) - a.matches(named));
         for (const node of pool) {
@@ -3881,6 +3881,24 @@ const Mad = {
             if (el) return el;
         }
         return null;
+    },
+
+    /** Nós do campo `name` na ordem de procura, e o seletor dos que têm o `name`. */
+    _madFocusPool(name, scope) {
+        const safe = CSS.escape ? CSS.escape(name) : String(name).replace(/"/g, '\\"');
+        const named = `[name="${safe}"], [name="${safe}[]"]`;
+        const sel = `${named}, [data-mad-field="${safe}"]`;
+        const inside = this._scopeNodes(sel, scope);
+        return [inside.length ? inside : [...document.querySelectorAll(sel)].reverse(), named];
+    },
+
+    /** O campo `name` só existe dentro de balão de filtro que está fechado? */
+    _madInClosedFilter(name, scope) {
+        const [pool] = this._madFocusPool(name, scope);
+        return pool.length > 0 && pool.every((n) => {
+            const pop = n.closest('.mad-dashf-pop');
+            return !!pop && !pop.getClientRects().length;
+        });
     },
 
     /**

@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.378.6] — 2026-12-03
+
+### Correções
+
+- **Listagem:** nos filtros dos estilos Barra e Chips, abrir um filtro não punha o cursor no campo: era preciso clicar nele para digitar. Só o primeiro, com `autofocus`, às vezes pegava o cursor, e uma vez só. Agora texto, número e data abrem prontos para digitar, em toda abertura. Nas listas, é só digitar para abrir e procurar. No celular, o teclado só sobe sozinho nos campos de texto e número.
+- **Listagem:** no estilo Barra, digitar num filtro que não é o primeiro e apertar Enter aplicava o filtro vazio, e o texto sumia. Agora o Enter aplica o que foi digitado.
+
 ## [5.378.5] — 2026-12-03
 
 ### Correções

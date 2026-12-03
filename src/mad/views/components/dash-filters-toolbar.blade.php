@@ -93,8 +93,12 @@
                     {{-- multi: largura FIXA — o campo cresce ao mostrar os nomes
                          escolhidos quando a lista fecha, e o popover alargando
                          movia o botão Aplicar para fora do clique. --}}
+                    {{-- Enter num campo (fórum #475): o navegador "clica" no 1º botão de enviar do
+                         formulário, que é do balão de OUTRO filtro. Esse clique (detail 0, cursor
+                         ainda no campo) não é clique fora: contado como fora, desfazia o texto
+                         digitado antes do envio e o filtro ia vazio. --}}
                     <div class="mad-dashf-pop" x-show="open" x-cloak @if ($isMulti) style="width:340px;max-width:calc(100vw - 32px)" @endif
-                         @click.outside.capture="if (!$event.target.closest('.mad-sel-dropdown') && !$refs.trigger.contains($event.target)) cancel()" @keydown.escape.window="if (open) cancel(true)">
+                         @click.outside.capture="if (($event.detail || !$el.contains(document.activeElement)) && !$event.target.closest('.mad-sel-dropdown') && !$refs.trigger.contains($event.target)) cancel()" @keydown.escape.window="if (open) cancel(true)">
                         <div class="mad-dashf-pop-head">
                             <span>{{ mad_t('mad.dashf.filter_by', ['label' => mb_strtolower($label)]) }}</span>
                             <button type="button" class="mad-dashf-pop-close" @click="cancel()" aria-label="{{ mad_t('mad.btn.close') }}">×</button>
