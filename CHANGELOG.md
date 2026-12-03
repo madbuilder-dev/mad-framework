@@ -12,6 +12,21 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.378.1] — 2026-12-03
+
+### Correções
+
+- **Cobrança:** no cartão do Mercado Pago, o número de parcelas escolhido era ignorado e a cobrança saía sempre em 1x. Agora vai a quantidade escolhida, com a bandeira e o documento do titular (fórum #470).
+- **Cobrança:** ao trocar de provedor de pagamento com assinaturas ativas, o app usava no provedor novo o cadastro e os cartões do antigo, e o pagamento falhava. Agora cada provedor usa só os seus; o cliente cadastra o cartão de novo (fórum #470).
+- **Cobrança:** Minha conta › Pagamento mostra à parte os cartões do provedor anterior, só para remover.
+- **Cobrança:** Pix ou boleto antigo pago depois de o cliente gerar outra cobrança, ou depois da troca de provedor, não era encontrado. Agora baixa a fatura; se ela já estava paga, vira crédito.
+- **Cobrança:** o aviso do provedor que chegava depois de a tela confirmar o mesmo pagamento dava ao cliente um crédito no valor da fatura. Isso não acontece mais.
+
+### Atenção
+
+- **Cobrança:** confira em Assinaturas o número "Pagamentos a conciliar": pagamentos comuns podem ter gerado crédito indevido, e a atualização não desfaz os antigos.
+- **Cobrança:** ao trocar de provedor, mantenha as credenciais e o webhook do antigo até os Pix e boletos dele vencerem.
+
 ## [5.378.0] — 2026-12-02
 
 ### Novidades
