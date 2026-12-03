@@ -9,6 +9,7 @@ use Mad\Http\MadRequest;
 use Mad\Http\MadResponse;
 use Mad\Http\MadStateCrypt;
 use Mad\Ui\MadAction;
+use Mad\Ui\MadDbErrorMessage;
 use Mad\Ui\MadErrorPage;
 use Mad\Ui\MadErrorRenderer;
 use Mad\View\MadBlade;
@@ -908,6 +909,16 @@ abstract class MadComponent
      */
     protected function _renderError(\Throwable $e): void
     {
+        // Conta do Teste Online sem espaço e a tela grava ao abrir (um registro
+        // de acesso, por exemplo): a página diz o motivo, com o debug ligado ou
+        // não — a tela rica mostraria um erro de SQL que não é defeito do código.
+        if (MadDbErrorMessage::isStorageFull($e)) {
+            MadErrorPage::report($e, MadErrorPage::errorId($e), ['component' => static::class]);
+            echo MadErrorPage::storageFull();
+
+            return;
+        }
+
         // PRODUÇÃO (app.debug desligado): o usuário final recebe a tela mínima
         // traduzida com um código de erro, e o detalhe vai para o log.
         //

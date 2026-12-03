@@ -242,6 +242,24 @@ class MadErrorPage
             HTML, 'internal');
     }
 
+    /** Conta do Teste Online sem espaço: a tela tentou gravar ao abrir ({@see \Mad\Support\MadStorageSpace}). */
+    public static function storageFull(): string
+    {
+        $title = self::esc(\Mad\Support\MadStorageSpace::title());
+        $body  = self::esc(\Mad\Support\MadStorageSpace::recordMessage());
+        $retry = self::esc(self::t('mad.error_page_retry', 'Tentar de novo'));
+        $home  = self::esc(self::t('mad.forbidden_home', 'Ir para o início'));
+        $url   = self::esc(self::homeUrl());
+
+        return self::card('database', '#d97706', $title, $body, <<<HTML
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+                <button type="button" onclick="location.reload()"
+                        class="mad-btn mad-btn-primary">{$retry}</button>
+                <a href="{$url}" class="mad-btn mad-btn-secondary">{$home}</a>
+            </div>
+            HTML, 'internal');
+    }
+
     /**
      * Recusa de acesso (403), versão do usuário final.
      *

@@ -115,7 +115,7 @@
         'camera'          => $camera,
         'madChangeAction' => $madChangeAction,
         'storage'         => $storage,
-    ]);
+    ] + ($storage !== '' ? \Mad\Support\MadStorageSpace::fieldConfig() : []));
     $_dimStyle = \Mad\Support\CssUnits::dim($width ?? '', $maxWidth ?? '', $labelGap ?? '') . \Mad\Support\CssUnits::labelStyle($labelColor ?? '', $labelSize ?? '', $labelWeight ?? '', $labelItalic ?? false);
 @endphp
 @php $__rm = \Mad\Form\ReadMode::mode($__env); @endphp

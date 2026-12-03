@@ -12,6 +12,16 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.378.4] — 2026-12-03
+
+### Correções
+
+- **Perfil:** a foto que não chegava ao servidor (acima do limite de envio ou com o envio interrompido) não era gravada, e a tela dizia "Registro salvo". Agora o erro aparece no campo e nada é salvo.
+- **Upload:** o mesmo vale para a tela que chama `$this->form->validate()` e grava o arquivo no próprio código: o Salvar para com o erro no campo, em vez de salvar sem o arquivo.
+- **Comunicação:** a mensagem do chat saía sem o anexo quando ele não chegava ao servidor. Agora ela não é enviada, e o aviso diz o motivo.
+- **Importação de dados:** o modelo de importação era salvo com o CSV antigo quando o novo não chegava ao servidor. Agora o erro aparece no campo.
+- **Cobrança:** ao anexar a nota fiscal de uma fatura, o aviso pedia "PDF ou XML" mesmo quando o arquivo passava do limite de envio. Agora diz o motivo certo.
+
 ## [5.378.3] — 2026-12-03
 
 ### Correções

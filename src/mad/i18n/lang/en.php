@@ -394,6 +394,15 @@ return [
             'upload_public_kind' => 'The file :file was not saved: only images (PNG, JPG, GIF, WebP), PDF and JSON can have a public address, for security reasons.',
             'upload_public_json' => 'The file :file was not saved: its content is not valid JSON.',
             'upload_public_json_max' => 'The file :file is :size; a JSON file with a public address can be up to :max.',
+            'upload_pick_again' => 'The file :file was not sent. Choose the file again.',
+        ],
+
+        // Test Online account without space (Mad\Support\MadStorageSpace): the server
+        // stops new records and files; viewing, editing and deleting still work.
+        'storage' => [
+            'full_title'  => 'Test Online storage is full',
+            'full_record' => 'The Test Online storage of this account is full and nothing was saved. Viewing, editing and deleting still work. To save again, free up space in the Test Online panel.',
+            'full_file'   => 'The Test Online storage of this account is full and the file :file was not saved. Editing and deleting still work. To upload again, free up space in the Test Online panel.',
         ],
 
         // Save from a stale screen: rows (field list / detail form) and attachments

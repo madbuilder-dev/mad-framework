@@ -6,6 +6,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Mad\Form\MadUniqueViolation;
 use Mad\Form\MadValidator;
+use Mad\Support\MadStorageSpace;
 
 /**
  * MadDbErrorMessage — o que dizer ao USUÁRIO quando o banco recusa uma gravação.
@@ -23,6 +24,7 @@ use Mad\Form\MadValidator;
  *   valor em outro formato→ "O valor do campo Data não está no formato esperado."
  *   banco ocupado         → "O sistema está ocupado no momento…"
  *   banco fora do ar      → "Não foi possível acessar o banco de dados agora…"
+ *   Teste Online sem espaço → "O espaço do Teste Online desta conta está cheio e nada foi gravado…"
  *
  * O NOME DO CAMPO só aparece quando a tela tem um campo para a coluna (o rótulo
  * vem do formulário). Coluna que a tela não tem não é citada — nome de coluna é
@@ -42,6 +44,8 @@ final class MadDbErrorMessage
     public const INVALID     = 'invalid';
     public const BUSY        = 'busy';
     public const UNAVAILABLE = 'unavailable';
+    /** Conta do Teste Online sem espaço: o banco recusa registro e tabela novos ({@see \Mad\Support\MadStorageSpace}). */
+    public const STORAGE_FULL = 'storage_full';
 
     /**
      * Frase para o usuário, ou null quando o erro não é uma recusa conhecida
@@ -78,8 +82,22 @@ final class MadDbErrorMessage
                 : self::app('mad.db_invalid', 'Um dos valores informados não está no formato esperado. Confira os campos e tente de novo.'),
             self::BUSY        => self::app('mad.db_busy', 'O sistema está ocupado no momento. Aguarde alguns segundos e tente de novo.'),
             self::UNAVAILABLE => self::app('mad.db_unavailable', 'Não foi possível acessar o banco de dados agora. Tente de novo em instantes; se continuar, avise o administrador.'),
+            self::STORAGE_FULL => MadStorageSpace::recordMessage(),
             default           => null,
         };
+    }
+
+    /** A recusa é da conta do Teste Online sem espaço? Nunca lança. */
+    public static function isStorageFull(\Throwable $e): bool
+    {
+        if (! MadStorageSpace::full()) {
+            return false;
+        }
+        try {
+            return (self::classify($e)['kind'] ?? null) === self::STORAGE_FULL;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /** "Registro não encontrado." */
@@ -106,6 +124,11 @@ final class MadDbErrorMessage
         $message = $driver->getMessage();
         $lower   = strtolower($message);
         $sql     = $db instanceof QueryException ? strtolower(ltrim((string) $db->getSql())) : '';
+
+        // ── conta do Teste Online sem espaço ────────────────────────────
+        if (MadStorageSpace::deniedByDatabase($state, $code, $message)) {
+            return ['kind' => self::STORAGE_FULL, 'columns' => []];
+        }
 
         // ── valor repetido ──────────────────────────────────────────────
         if ($db instanceof UniqueConstraintViolationException

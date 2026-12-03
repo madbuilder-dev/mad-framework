@@ -99,18 +99,22 @@
         // conferido só pelo que a tag declarou.
         'browserAccept'   => $accept,
         'browserMaxBytes' => $maxBytes,
+        // Manda o arquivo mesmo sem `storage` (a tela é que grava): o limite de
+        // envio do servidor vale para o arquivo recusado no navegador.
+        'sendsFile'       => true,
     ]);
 
     $_jsonConfig = json_encode([
         'name'            => $name,
         'preview'         => $previewUrl,
         'maxBytes'        => $maxBytes,
+        'serverMax'       => \Mad\Form\MadUploadRules::serverFileBytes(),
         'maxSizeLabel'    => $maxSize,
         'accept'          => $accept,
         'madChangeAction' => $madChangeAction,
         'removable'       => $removable,
         'storage'         => $storage,
-    ]);
+    ] + \Mad\Support\MadStorageSpace::fieldConfig());
     $_dimStyle = \Mad\Support\CssUnits::dim($width ?? '', $maxWidth ?? '', $labelGap ?? '') . \Mad\Support\CssUnits::labelStyle($labelColor ?? '', $labelSize ?? '', $labelWeight ?? '', $labelItalic ?? false);
 @endphp
 @php $__rm = \Mad\Form\ReadMode::mode($__env); @endphp

@@ -66,6 +66,13 @@ final class MadUserError
 
         $code = self::log($e, $context);
 
+        // Conta do Teste Online sem espaço: vale também para a tela que tem a
+        // própria frase ("Não foi possível salvar") — ela não diria o motivo
+        // nem o que fazer, e o aviso não revela nada do projeto.
+        if (MadDbErrorMessage::isStorageFull($e)) {
+            return \Mad\Support\MadStorageSpace::recordMessage();
+        }
+
         // Recusa conhecida do banco que o próprio usuário resolve (duplicado,
         // obrigatório, em uso, texto grande…): a frase diz o que corrigir e não
         // é caso de suporte — segue sem código, e o aviso continua um toast.

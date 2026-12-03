@@ -387,6 +387,15 @@ return [
             'upload_public_kind' => 'El archivo :file no se guardó: solo imágenes (PNG, JPG, GIF, WebP), PDF y JSON pueden tener dirección pública, por seguridad.',
             'upload_public_json' => 'El archivo :file no se guardó: el contenido no es un JSON válido.',
             'upload_public_json_max' => 'El archivo :file tiene :size; un JSON con dirección pública puede tener hasta :max.',
+            'upload_pick_again' => 'El archivo :file no se envió. Elija el archivo de nuevo.',
+        ],
+
+        // Cuenta de la Prueba Online sin espacio (Mad\Support\MadStorageSpace): el
+        // servidor detiene registros y archivos nuevos; consultar, editar y eliminar siguen.
+        'storage' => [
+            'full_title'  => 'Espacio de la Prueba Online lleno',
+            'full_record' => 'El espacio de la Prueba Online de esta cuenta está lleno y no se guardó nada. Consultar, editar y eliminar siguen funcionando. Para volver a guardar, libere espacio en el panel de la Prueba Online.',
+            'full_file'   => 'El espacio de la Prueba Online de esta cuenta está lleno y el archivo :file no se guardó. Editar y eliminar siguen funcionando. Para volver a enviar, libere espacio en el panel de la Prueba Online.',
         ],
 
         // Guardar desde una pantalla desactualizada: las líneas (lista de ítems /

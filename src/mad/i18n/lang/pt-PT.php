@@ -35,6 +35,14 @@ return [
             'upload_public_kind' => 'O ficheiro :file não foi guardado: só imagens (PNG, JPG, GIF, WebP), PDF e JSON podem ter endereço público, por segurança.',
             'upload_public_json' => 'O ficheiro :file não foi guardado: o conteúdo não é um JSON válido.',
             'upload_public_json_max' => 'O ficheiro :file tem :size; um JSON com endereço público pode ter até :max.',
+            'upload_pick_again' => 'O ficheiro :file não foi enviado. Escolha o ficheiro de novo.',
+        ],
+
+        // Conta do Teste Online sem espaço (Mad\Support\MadStorageSpace).
+        'storage' => [
+            'full_title'  => 'Espaço do Teste Online cheio',
+            'full_record' => 'O espaço do Teste Online desta conta está cheio e nada foi gravado. Consultar, editar e eliminar continuam a funcionar. Para voltar a gravar, liberte espaço no painel do Teste Online.',
+            'full_file'   => 'O espaço do Teste Online desta conta está cheio e o ficheiro :file não foi guardado. Editar e eliminar continuam a funcionar. Para voltar a enviar, liberte espaço no painel do Teste Online.',
         ],
 
         'btn' => [

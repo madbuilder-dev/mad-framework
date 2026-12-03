@@ -121,10 +121,21 @@ class MadComponentHandler
      * diálogo de erro — e o `_exception` do desenvolvedor leva o `error_id`.
      *
      * @param array<string,mixed> $post $_POST do request wire (contexto)
-     * @return array{error:string,error_id?:string,_exception?:array<string,mixed>}
+     * @return array{error:string,error_id?:string,title?:string,warning?:bool,_exception?:array<string,mixed>}
      */
     public static function exceptionPayload(\Throwable $e, array $post = [], ?string $errorId = null): array
     {
+        // Conta do Teste Online sem espaço: o banco recusou o registro novo. Não
+        // é defeito da tela — nem o modal do desenvolvedor, nem o código de
+        // suporte ajudam. O aviso diz o que aconteceu e o que fazer.
+        if (\Mad\Ui\MadDbErrorMessage::isStorageFull($e)) {
+            return [
+                'error'   => \Mad\Support\MadStorageSpace::recordMessage(),
+                'title'   => \Mad\Support\MadStorageSpace::title(),
+                'warning' => true,
+            ];
+        }
+
         if (!self::_debugEnabled()) {
             if ($errorId !== null && $errorId !== '') {
                 $title = mad_t('mad.error.title');
@@ -692,7 +703,7 @@ class MadComponentHandler
                 foreach (\Mad\Form\MadUploadRules::entries($fileData) as $_sent) {
                     $_problem = \Mad\Form\MadUploadRules::phpProblem($_sent['error'], $_sent['name']);
                     if ($_problem !== null) {
-                        return ['error' => $_problem, 'title' => \Mad\Form\MadUploadRules::oversizedTitle(), 'warning' => true];
+                        return ['error' => $_problem, 'title' => \Mad\Form\MadUploadRules::refusedTitle(), 'warning' => true];
                     }
                 }
                 $scratch  = \Mad\Service\MadScratchStorage::disk();

@@ -6780,12 +6780,16 @@ function _madUploadAcceptLabel(accept) {
 }
 
 // Por que este arquivo não entra no campo — ou '' quando entra.
-// rules: { accept, maxBytes, serverMax, stored } (stored = o campo grava o
-// arquivo no servidor: as extensões bloqueadas valem).
+// rules: { accept, maxBytes, serverMax, serverFull, stored } (stored = o campo
+// grava o arquivo no servidor: as extensões bloqueadas valem; serverFull = o
+// aviso do servidor que não recebe arquivo nenhum agora, com `:file` no nome).
 function _madUploadProblem(file, rules) {
     rules = rules || {};
     var name = (file && file.name) || madT('upload_file', 'arquivo');
     var ext  = _madUploadExt(name);
+    if (rules.serverFull) {
+        return String(rules.serverFull).split(':file').join(name);
+    }
     if (rules.stored && ext && _MAD_UPLOAD_BLOCKED.indexOf(ext) !== -1) {
         return madT('upload_blocked', 'O arquivo ":name" não pode ser enviado: arquivos .:ext não são aceitos por segurança.', { name: name, ext: ext });
     }
@@ -6899,7 +6903,7 @@ function _madWillCompress(cfg, file) {
 // a próxima escolha, e o Salvar leva `__mad_file_refused[campo]` (nome,
 // tamanho e tipo do arquivo): o servidor confere com as PRÓPRIAS regras e
 // recusa o Salvar com o erro no campo (MadUploadRules::check).
-function _madUploadRefused(root, name, file, problem) {
+function _madUploadRefused(root, name, file, problem, full) {
     _madUploadWarn(problem);
     if (!root || !name || typeof root.querySelector !== 'function' || !root.classList) return;
     var slot = _madUploadSlot(root, name);
@@ -6921,7 +6925,11 @@ function _madUploadRefused(root, name, file, problem) {
         mark.setAttribute('data-mad-refused', '');
         root.appendChild(mark);
     }
-    mark.value = JSON.stringify({ name: String((file && file.name) || ''), size: Number(file && file.size) || 0, type: String((file && file.type) || '') });
+    var info = { name: String((file && file.name) || ''), size: Number(file && file.size) || 0, type: String((file && file.type) || '') };
+    // Recusado por falta de espaço no servidor: se o espaço voltar antes do
+    // Salvar, o servidor pede o arquivo de novo em vez de salvar sem ele.
+    if (full) info.full = 1;
+    mark.value = JSON.stringify(info);
 }
 
 // O campo recebeu outro arquivo (ou foi esvaziado): sai o aviso do recusado.
@@ -7832,7 +7840,7 @@ document.addEventListener('alpine:init', () => {
                 } else {
                     f.sizeText = keep;
                 }
-                var problem = _madUploadProblem(f.raw, { accept: cfg.accept, maxBytes: cfg.maxBytes, serverMax: cfg.serverMax, stored: cfg.stored });
+                var problem = _madUploadProblem(f.raw, { accept: cfg.accept, maxBytes: cfg.maxBytes, serverMax: cfg.serverMax, serverFull: cfg.serverFull, stored: cfg.stored });
                 if (problem) {
                     if (f.thumb && typeof URL !== 'undefined') { try { URL.revokeObjectURL(f.thumb); } catch (e) {} }
                     self.file = null;
@@ -7851,10 +7859,10 @@ document.addEventListener('alpine:init', () => {
             // `shrink` (fw#630): a foto vai ser comprimida — o tamanho é
             // conferido depois, na versão reduzida (_compress).
             var problem = _madUploadProblem(f, shrink
-                ? { accept: cfg.accept, stored: cfg.stored }
-                : { accept: cfg.accept, maxBytes: cfg.maxBytes, serverMax: cfg.serverMax, stored: cfg.stored });
+                ? { accept: cfg.accept, serverFull: cfg.serverFull, stored: cfg.stored }
+                : { accept: cfg.accept, maxBytes: cfg.maxBytes, serverMax: cfg.serverMax, serverFull: cfg.serverFull, stored: cfg.stored });
             if (!problem) return false;
-            _madUploadRefused(this.$root || this.$el, this.fieldName, f, problem);
+            _madUploadRefused(this.$root || this.$el, this.fieldName, f, problem, !!cfg.serverFull);
             if (input) {
                 input.value = '';
                 var previous = this.file && !this.file.existing ? this.file.raw : null;
@@ -8029,14 +8037,14 @@ document.addEventListener('alpine:init', () => {
             var added = false;
             var left  = [];   // o que ficou de fora, com o motivo
             var over  = 0;    // quantos passaram do Máximo de arquivos
-            var rules = { accept: cfg.accept, maxBytes: this.maxSize > 0 ? this.maxSize * 1024 : 0, serverMax: cfg.serverMax, stored: cfg.stored };
+            var rules = { accept: cfg.accept, maxBytes: this.maxSize > 0 ? this.maxSize * 1024 : 0, serverMax: cfg.serverMax, serverFull: cfg.serverFull, stored: cfg.stored };
             var shrink = [];   // fotos que serão comprimidas (prop `compress`)
             Array.from(list).forEach(f => {
                 // Com `compress`, o tamanho da foto é conferido depois de
                 // reduzida (_compress): a de 6 MB num campo de 2 MB entra se
                 // ficar menor. Tipo e extensão bloqueada valem já.
                 var willShrink = _madWillCompress(cfg, f);
-                var problem = _madUploadProblem(f, willShrink ? { accept: rules.accept, stored: rules.stored } : rules);
+                var problem = _madUploadProblem(f, willShrink ? { accept: rules.accept, serverFull: rules.serverFull, stored: rules.stored } : rules);
                 if (problem) { left.push(problem); return; }
                 if (this.maxFiles > 0 && this.files.length >= this.maxFiles) { over++; return; }
                 var info = _madFileInfo(f);
@@ -17194,9 +17202,11 @@ document.addEventListener('alpine:init', () => {
             // Tipos aceitos (`image/*`, `image/png`, `.png`) e Tamanho máximo,
             // pela mesma regra do servidor (MadUploadRules::check) e do campo
             // Imagem: o arquivo recusado não fica no <input> que vai no Salvar.
-            var problem = _madUploadProblem(file, { accept: this._accept, maxBytes: this._maxBytes, stored: !!cfg.storage });
+            // O campo manda o arquivo no Salvar com ou sem `storage`: o limite de
+            // envio do servidor vale sempre.
+            var problem = _madUploadProblem(file, { accept: this._accept, maxBytes: this._maxBytes, serverMax: cfg.serverMax, serverFull: cfg.serverFull, stored: !!cfg.storage });
             if (problem) {
-                _madUploadRefused(this.$root || this.$el, this._name, file, problem);
+                _madUploadRefused(this.$root || this.$el, this._name, file, problem, !!cfg.serverFull);
                 e.target.value = '';
                 return;
             }
@@ -17286,9 +17296,9 @@ document.addEventListener('alpine:init', () => {
         _processFile(file) {
             // Tipos aceitos (`image/*`, `image/png`, `.png`) e Tamanho máximo do
             // campo; com storage, também o limite do servidor.
-            const problem = _madUploadProblem(file, { accept: this._accept, maxBytes: this._maxSize, serverMax: cfg.serverMax, stored: !!cfg.storage });
+            const problem = _madUploadProblem(file, { accept: this._accept, maxBytes: this._maxSize, serverMax: cfg.serverMax, serverFull: cfg.serverFull, stored: !!cfg.storage });
             if (problem) {
-                _madUploadRefused(this.$root || this.$el, this._name, file, problem);
+                _madUploadRefused(this.$root || this.$el, this._name, file, problem, !!cfg.serverFull);
                 return false;
             }
             _madUploadCleared(this.$root || this.$el, this._name);

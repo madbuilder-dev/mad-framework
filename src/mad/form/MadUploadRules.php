@@ -2,6 +2,8 @@
 
 namespace Mad\Form;
 
+use Mad\Support\MadStorageSpace;
+
 /**
  * Regras dos campos de upload que valem no SERVIDOR.
  *
@@ -451,7 +453,7 @@ final class MadUploadRules
             // (fw#297): sem isto o Salvar gravava o resto e a tela dizia
             // "salvo", com o arquivo antigo no lugar.
             [$refuseMax, $refuseAccept] = self::browserRules($props);
-            if ($sent === 0 && ($problem = self::refusedInBrowser($name, $refuseMax, $refuseAccept, $storage !== '')) !== null) {
+            if ($sent === 0 && ($problem = self::refusedInBrowser($name, $refuseMax, $refuseAccept, self::sendsFile($props))) !== null) {
                 $errors[$name] = $problem;
                 continue;
             }
@@ -555,6 +557,12 @@ final class MadUploadRules
     {
         $file = self::shortName($fileName);
 
+        // Conta do Teste Online sem espaço: o servidor recusa todo arquivo com
+        // um limite de 1 byte. O motivo é o espaço, não o tamanho do arquivo.
+        if (in_array($error, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) && MadStorageSpace::full()) {
+            return MadStorageSpace::fileMessage($file);
+        }
+
         return match ($error) {
             UPLOAD_ERR_OK, UPLOAD_ERR_NO_FILE => null,
             UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => self::text(
@@ -576,10 +584,16 @@ final class MadUploadRules
     }
 
     /**
-     * Só os arquivos que o navegador recusou (`__mad_file_refused`), para quem
-     * valida sem passar pelo Salvar do formulário — a tela que grava o arquivo
-     * à mão depois do `validate()`. Campo que mandou arquivo novo não conta: o
-     * arquivo que chegou é que vale (e o Salvar o confere).
+     * Os arquivos que não chegaram, para quem valida sem passar pelo Salvar do
+     * formulário — a tela que grava o arquivo à mão depois do `validate()`:
+     *
+     *  - o que o navegador recusou e tirou do envio (`__mad_file_refused`);
+     *  - o que o PHP não recebeu (acima do limite do servidor, envio
+     *    interrompido, conta do Teste Online sem espaço). A tela lia o arquivo
+     *    de `$_FILES`, não achava nada e respondia "salvo".
+     *
+     * Campo que mandou arquivo novo inteiro não conta: o arquivo que chegou é
+     * que vale (e o Salvar o confere).
      *
      * @param array<string,mixed> $schema campos do formulário (nome => props)
      * @return array<string,string>
@@ -592,13 +606,20 @@ final class MadUploadRules
             if (!is_array($props) || !in_array((string) ($props['type'] ?? ''), self::UPLOAD_TYPES, true)) {
                 continue;
             }
+            $arrived = false;
             foreach (self::entries($_FILES[$name] ?? null) as $file) {
-                if ((int) $file['error'] !== UPLOAD_ERR_NO_FILE) {
+                $problem = self::phpProblem((int) $file['error'], (string) $file['name']);
+                if ($problem !== null) {
+                    $errors[$name] = $problem;
                     continue 2;
                 }
+                $arrived = $arrived || (int) $file['error'] !== UPLOAD_ERR_NO_FILE;
+            }
+            if ($arrived) {
+                continue;
             }
             [$max, $accept] = self::browserRules($props);
-            $problem = self::refusedInBrowser($name, $max, $accept, (string) ($props['storage'] ?? '') !== '');
+            $problem = self::refusedInBrowser($name, $max, $accept, self::sendsFile($props));
             if ($problem !== null) {
                 $errors[$name] = $problem;
             }
@@ -634,6 +655,18 @@ final class MadUploadRules
     }
 
     /**
+     * O campo manda um ARQUIVO no Salvar (e o limite de envio do servidor vale)?
+     * Sim com `storage`; a foto de perfil (`<mad-avatar-field>`) manda sempre,
+     * mesmo quando é a tela que grava. A Imagem sem `storage` vai como texto.
+     *
+     * @param array<string,mixed> $props
+     */
+    private static function sendsFile(array $props): bool
+    {
+        return (string) ($props['storage'] ?? '') !== '' || !empty($props['sendsFile']);
+    }
+
+    /**
      * O arquivo que o navegador recusou neste campo (`__mad_file_refused[campo]`:
      * nome, tamanho e tipo, em JSON) — conferido aqui pelas regras do campo,
      * não pela mensagem do navegador. Null quando não houve recusa, ou quando
@@ -657,9 +690,19 @@ final class MadUploadRules
             'size'     => max(0, (int) ($info['size'] ?? 0)),
         ];
 
+        if ($stored && MadStorageSpace::full()) {
+            return MadStorageSpace::fileMessage(self::shortName($file['name']));
+        }
+
         $problem = self::fileProblem($file, $max, $accept, $stored);
         if ($problem === null && $stored && ($limit = self::serverFileBytes()) > 0 && $file['size'] > $limit) {
             $problem = self::phpProblem(UPLOAD_ERR_INI_SIZE, $file['name']);
+        }
+        // A tela foi aberta com a conta do Teste Online sem espaço, e o espaço
+        // voltou depois: o arquivo passaria, mas o navegador já o tinha tirado
+        // do envio. Sem isto o Salvar respondia "salvo" sem ele.
+        if ($problem === null && !empty($info['full'])) {
+            $problem = self::text('form.upload_pick_again', ['file' => self::shortName($file['name'])], 'O arquivo :file não foi enviado. Escolha o arquivo de novo.');
         }
 
         return $problem;
@@ -909,6 +952,12 @@ final class MadUploadRules
             ['size' => self::human($sent, true), 'max' => self::human($max)],
             'O envio tem :size e o servidor aceita até :max de uma vez. Nada foi salvo: envie arquivos menores ou em menos arquivos por vez.',
         );
+    }
+
+    /** Título do aviso de UM arquivo que o servidor não recebeu. */
+    public static function refusedTitle(): string
+    {
+        return MadStorageSpace::full() ? MadStorageSpace::title() : self::oversizedTitle();
     }
 
     /** Título do aviso de envio recusado pelo servidor. */

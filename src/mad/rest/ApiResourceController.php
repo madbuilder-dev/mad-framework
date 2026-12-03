@@ -11,6 +11,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Mad\Support\MadStorageSpace;
+use Mad\Ui\MadDbErrorMessage;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * ApiResourceController — base REST/CRUD para models Eloquent.
@@ -254,6 +257,11 @@ abstract class ApiResourceController
         try {
             return $this->persistInTransaction($request, $id);
         } catch (QueryException $e) {
+            // Conta do Teste Online sem espaço: 507 com o motivo, e não o erro
+            // de SQL num 500. Não é dado inválido (422): repetir depois resolve.
+            if (MadDbErrorMessage::isStorageFull($e)) {
+                throw new HttpException(507, MadStorageSpace::recordMessage(), $e);
+            }
             // Fora da transação, já desfeita: no PostgreSQL a transação que
             // falhou não aceita mais consulta, e achar o campo pode precisar.
             throw $this->dbRefusal($e) ?? $e;

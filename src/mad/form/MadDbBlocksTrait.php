@@ -63,7 +63,7 @@ trait MadDbBlocksTrait
         // diz o arquivo e o limite.
         $refused = self::_blockRefusedFile($cfg);
         if ($refused !== null) {
-            return MadMessage::warning(MadUploadRules::oversizedTitle(), $refused)
+            return MadMessage::warning(MadUploadRules::refusedTitle(), $refused)
                 ->fieldError((string) $cfg['fileField'], $refused);
         }
 

@@ -117,7 +117,7 @@
         'accept'          => (string) $accept,
         'serverMax'       => \Mad\Form\MadUploadRules::serverFileBytes(),
         'stored'          => $storage !== '',
-    ];
+    ] + \Mad\Support\MadStorageSpace::fieldConfig();
     // `compress` (fw#630): a foto é reduzida no navegador antes do envio
     // (`max-dimension` px, `quality` 0 a 1). O EXIF (data, GPS) não vai junto.
     // Sem a prop, a configuração sai sem chave nova.
