@@ -20,7 +20,8 @@ use Mad\Database\DataScope;
  *    do usuário (diretos + os dos papéis e da unidade, mesma regra das
  *    permissões — PermissionResolver) está em `visible-groups`;
  *  - grupo pelo CÓDIGO (o do Studio › Grupos de permissão); grupo sem código
- *    casa pelo nome. Sem diferenciar maiúsculas;
+ *    no Studio casa pelo NOME, que é o que o Studio grava dele ({@see byName()}:
+ *    no app todo grupo tem código, criado do nome). Sem diferenciar maiúsculas;
  *  - o administrador dono (login `admin`, grupo 1 — OwnerAdmin) sempre vê;
  *  - sem sessão, ou grupo/login que não existe mais (renomeado, apagado):
  *    NEGA. Nada aqui lança nem escreve o nome do grupo/usuário em mensagem.
@@ -79,22 +80,117 @@ final class VisibleFor
         }
         $mine = self::groupsOf($uid);
         foreach ($groups as $wanted) {
-            $wanted = mb_strtolower(trim((string) $wanted));
+            $text   = trim((string) $wanted);
+            $wanted = mb_strtolower($text);
             if ($wanted === '') {
                 continue;
             }
             foreach ($mine as $g) {
-                // Pelo código; grupo sem código casa pelo nome.
+                // Pelo código; grupo sem código (linha antiga) casa pelo nome, a
+                // não ser que o texto seja o código de outro: o código vence.
                 $hit = $g['code'] !== ''
                     ? mb_strtolower($g['code']) === $wanted
-                    : mb_strtolower($g['name']) === $wanted;
-                if ($hit) {
+                    : mb_strtolower($g['name']) === $wanted && ! self::isCode($wanted);
+                if ($hit || self::byName($text, $g)) {
                     return true;
                 }
             }
         }
 
         return false;
+    }
+
+    /** Começo do uuid dos grupos que vêm do Studio ("MADB" em hex, gravado pelo seeder do projeto). */
+    private const STUDIO_UUID = '4d414442-';
+
+    /**
+     * O texto é o NOME deste grupo, e o grupo tem código?
+     *
+     * O Studio grava o nome de grupo sem código. No app ele tem um — criado do
+     * nome ao salvar, o de antes de ser renomeado, o do módulo de mesmo nome ou
+     * um digitado na tela Grupos —, e só pelo código quem era do grupo não via o
+     * bloco (fórum #472). O nome vale, menos quando pode ser de outra coisa:
+     *  - texto que é o código de ALGUM grupo (também na lixeira) vale só como
+     *    código: nome igual ao código de outro não passa;
+     *  - texto com cara de código (só minúsculas, números, `-`, `_` e `.`) só
+     *    casa o nome se o código do grupo for o que o app cria desse nome: um
+     *    código que não existe mais não cai num grupo qualquer de mesmo nome;
+     *  - dois grupos com o mesmo nome: só o do Studio; sem a marca dele, o mais
+     *    antigo, que é o que o seeder do projeto adota.
+     * Erro ao ler os grupos: nega.
+     *
+     * @param array{id: int, name: string, code: string} $group
+     */
+    private static function byName(string $text, array $group): bool
+    {
+        $wanted = mb_strtolower($text);
+        if ($group['code'] === '' || mb_strtolower($group['name']) !== $wanted) {
+            return false;
+        }
+        if (preg_match('/^[a-z0-9_.-]+$/', $text) === 1) {
+            $slug = trim((string) preg_replace('/[^a-z0-9]+/', '-', $wanted), '-');
+            if ($slug === '' || preg_match('/^' . preg_quote($slug, '/') . '(-\d+)?$/', mb_strtolower($group['code'])) !== 1) {
+                return false;
+            }
+        }
+
+        if (self::isCode($wanted)) {
+            return false;
+        }
+        $owners = DataScope::memo('visible-for.owners', 'all', static fn (): array => self::owners());
+
+        return ($owners[$wanted] ?? 0) === $group['id'];
+    }
+
+    /** O texto (minúsculo) é o código de algum grupo, também na lixeira? Não deu para ler = sim (nega). */
+    private static function isCode(string $wanted): bool
+    {
+        $codes = DataScope::memo('visible-for.codes', 'all', static function (): ?array {
+            try {
+                $group = new \App\Models\Iam\Group();
+                // Banco antigo, sem a coluna: ninguém tem código.
+                if (! \Illuminate\Support\Facades\Schema::connection($group->getConnectionName())->hasColumn($group->getTable(), 'code')) {
+                    return [];
+                }
+                $out = [];
+                foreach (\App\Models\Iam\Group::query()->withoutGlobalScopes()->pluck('code') as $code) {
+                    $out[mb_strtolower(trim((string) $code))] = true;
+                }
+
+                return $out;
+            } catch (\Throwable) {
+                return null;
+            }
+        });
+
+        return $codes === null || isset($codes[$wanted]);
+    }
+
+    /**
+     * O grupo dono de cada nome (minúsculo). Não deu para ler = nenhum (nega).
+     *
+     * @return array<string, int>
+     */
+    private static function owners(): array
+    {
+        foreach ([['id', 'name', 'uuid'], ['id', 'name']] as $cols) {
+            try {
+                $owners = $studio = [];
+                foreach (\App\Models\Iam\Group::query()->orderBy('id')->get($cols) as $g) {
+                    $name = mb_strtolower(trim((string) ($g->name ?? '')));
+                    $owners[$name] ??= (int) $g->id;
+                    if (str_starts_with(strtolower((string) ($g->uuid ?? '')), self::STUDIO_UUID)) {
+                        $studio[$name] ??= (int) $g->id;
+                    }
+                }
+
+                return $studio + $owners;
+            } catch (\Throwable) {
+                // banco antigo sem a coluna `uuid`: tenta só id e nome
+            }
+        }
+
+        return [];
     }
 
     /**

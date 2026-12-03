@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.378.3] — 2026-12-03
+
+### Correções
+
+- **Permissões:** "Visível para" escondia a aba, seção, grade ou campo de quem era do grupo quando o grupo de permissão não tinha código no Studio. Agora quem é do grupo vê e grava; não precisa mexer nas telas já salvas.
+- **Permissões:** no "Visível para", um grupo sem código cujo nome é igual ao código de outro grupo não vê mais os blocos do outro: vale o código exato.
+
 ## [5.378.2] — 2026-12-03
 
 ### Melhorias
