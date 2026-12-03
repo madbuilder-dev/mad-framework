@@ -5856,7 +5856,7 @@ window.addEventListener('popstate', (e) => {
             // Link de MENU (rail, submenu, menu superior, mega-menu) → aba nova
             // quando as abas estao ligadas. Fora do menu, generator="mad" segue
             // navegando na tela/aba corrente.
-            var fromMenu = !!a.closest('.container-submenu, .container-menu, .notch-topmenu, .notch-megamenu, .builder-menu, [data-mad-tab]')
+            var fromMenu = !!a.closest('.container-submenu, .container-menu, .notch-topmenu, .notch-megamenu, .builder-menu, [data-mad-tab], [data-mad-nav]')
                 || /[?&]mad_open_tab=1(&|$)/.test(href);   // dica legada emitida pelo menu builder
             if (!isDispatcher && typeof M.navigate === 'function') {
                 M.navigate(href, null, { tab: fromMenu });
@@ -5875,3 +5875,217 @@ window.addEventListener('popstate', (e) => {
         }
     });
 })();
+
+// ── MadShell v1: API da casca por regiões ──────────────────────── [mad-shell:start]
+// Contrato público (casca por regiões, contrato v1) para o tema que troca
+// partes da casca: gaveta do menu, painel das ações do topo, tela ativa,
+// eventos, item ativo, contador e navegação. Marcação reconhecida:
+//   [data-mad-nav]            contêiner da navegação do tema (links abrem como
+//                             aba, item ativo marcado, gaveta fecha ao escolher)
+//   [data-mad-nav-toggle]     botão que abre/fecha a gaveta do menu
+//   [data-mad-actions-toggle] botão que abre/fecha o painel das ações do topo
+// As chaves de configuração que outros scripts gravam em window.MadShell
+// (routingDriver, appBase, blankUrl, language, onClearDOM, onBeforeLoad,
+// onAfterLoad) não são tocadas: só as funções abaixo são (re)postas.
+(function (w) {
+    'use strict';
+    var d = w.document;
+    if (!d) return;
+    var VERSION = 1;
+    var listeners = {};
+    var current = null;
+    var MOBILE = '(max-width: 992px)';
+
+    function emit(ev, detail) {
+        (listeners[ev] || []).slice().forEach(function (fn) {
+            try { fn(detail); } catch (e) { if (w.console) w.console.error('[MadShell] ' + ev, e); }
+        });
+    }
+    function on(ev, fn) {
+        if (typeof fn !== 'function') return function () {};
+        (listeners[ev] = listeners[ev] || []).push(fn);
+        return function () {
+            var l = listeners[ev] || [];
+            var i = l.indexOf(fn);
+            if (i >= 0) l.splice(i, 1);
+        };
+    }
+    function mobile() {
+        try { return !!(w.matchMedia && w.matchMedia(MOBILE).matches); } catch (e) { return false; }
+    }
+    /** O <body> diz quais regiões o tema trocou nesta página (data-mad-regions). */
+    function themed(name) {
+        var r = ' ' + ((d.body && d.body.getAttribute('data-mad-regions')) || '') + ' ';
+        // Região do tema que deu erro: a padrão está no lugar, e é ela que abre.
+        return r.indexOf(' ' + name + ' ') >= 0 && !d.querySelector('[data-mad-region-fallback="' + name + '"]');
+    }
+    function each(sel, fn) { Array.prototype.forEach.call(d.querySelectorAll(sel), fn); }
+
+    // Gaveta (nav) e painel das ações (actions). Na casca padrão delega ao ☰ e
+    // ao ⋮ do Notch, que só existem no celular; com a navigation / topbar-actions
+    // do tema, a classe body.mad-nav-open / body.mad-actions-open é do tema.
+    function panel(kind) {
+        var notchSel = kind === 'nav' ? '.toggle-menu' : '.toggle-top-menu';
+        var bodyCls = kind === 'nav' ? 'mad-nav-open' : 'mad-actions-open';
+        var toggleSel = kind === 'nav' ? '[data-mad-nav-toggle]' : '[data-mad-actions-toggle]';
+        function notch() {
+            // A parte que o ☰/⋮ abre é do tema: a raiz da topbar-actions padrão
+            // é o próprio painel (.header-track) que o ⋮ mostra.
+            if (themed(kind === 'nav' ? 'navigation' : 'topbar-actions')) return null;
+            return d.querySelector(notchSel);
+        }
+        function isOpen() {
+            var b = notch();
+            if (b) return b.getAttribute('aria-expanded') === 'true';
+            return !!d.body && d.body.classList.contains(bodyCls);
+        }
+        function set(open) {
+            open = !!open;
+            if (isOpen() === open) return;
+            var b = notch();
+            if (b) {
+                // O ☰/⋮ do Notch só existe abaixo de 992 px; no desktop o menu e
+                // as ações já estão à vista e o clique esconderia as ações.
+                if (!mobile()) return;
+                b.click();
+            } else if (d.body) {
+                d.body.classList.toggle(bodyCls, open);
+            }
+            each(toggleSel, function (t) { t.setAttribute('aria-expanded', String(open)); });
+            emit(kind, { open: open });
+        }
+        return {
+            open: function () { set(true); },
+            close: function () { set(false); },
+            toggle: function () { set(!isOpen()); },
+            isOpen: isOpen,
+        };
+    }
+
+    function labelOf(root) {
+        var el = root && root.querySelector ? root.querySelector('.mad-page-title, [data-mad-tab-label], h1') : null;
+        return el ? String(el.getAttribute('data-mad-tab-label') || el.textContent || '').trim() : '';
+    }
+    function screen() {
+        if (current) return { url: current.url, cls: current.cls, label: current.label };
+        var main = d.getElementById('mad_content') || d.getElementById('mad_main');
+        return { url: w.location.pathname + w.location.search, cls: null, label: labelOf(main) || d.title || '' };
+    }
+    function path(u) {
+        try {
+            var x = new URL(String(u), d.baseURI);
+            if (x.origin !== w.location.origin) return null;
+            return x.pathname.replace(/\/+$/, '') || '/';
+        } catch (e) { return null; }
+    }
+    function markActive(root) {
+        var here = path(screen().url || '');
+        var scope = root && root.querySelectorAll ? root : d;
+        var navs = scope.matches && scope.matches('[data-mad-nav]') ? [scope] : scope.querySelectorAll('[data-mad-nav]');
+        Array.prototype.forEach.call(navs, function (nav) {
+            Array.prototype.forEach.call(nav.querySelectorAll('a[href]'), function (a) {
+                var hit = here !== null && path(a.getAttribute('href')) === here;
+                a.classList.toggle('is-active', hit);
+                if (hit) a.setAttribute('aria-current', 'page');
+                else if (a.getAttribute('aria-current') === 'page') a.removeAttribute('aria-current');
+            });
+        });
+    }
+    function badge(key, value) {
+        if (w.Mad && typeof w.Mad.menuBadge === 'function') return w.Mad.menuBadge(key, value);
+        // Sem o script do Notch: o mesmo desenho dele (span.mad-menu-badge no item).
+        var show = !(value === null || value === undefined || value === false || value === '' || value === 0 || value === '0');
+        each('[data-mad-menu-item]', function (el) {
+            if (el.getAttribute('data-mad-menu-item') !== String(key)) return;
+            var span = el.querySelector(':scope > .mad-menu-badge');
+            if (!show) { if (span) span.remove(); return; }
+            if (!span) {
+                span = d.createElement('span');
+                span.className = 'mad-menu-badge';
+                span.setAttribute('data-mad-menu-badge', String(key));
+                el.appendChild(span);
+            }
+            span.textContent = String(value);
+        });
+        var m = {};
+        m[key] = show ? String(value) : null;
+        emit('badges', m);
+    }
+    function go(url) {
+        if (!url) return;
+        var M = w.Mad;
+        var dispatcher = /[?&]class=/.test(url) || String(url).indexOf('index.php') >= 0;
+        if (M && !dispatcher && typeof M.navigate === 'function') return M.navigate(url, null, { tab: true });
+        if (M && typeof M.load === 'function') return M.load(url);
+        w.location.href = url;
+    }
+
+    var api = {
+        version: VERSION,
+        nav: panel('nav'),
+        actions: panel('actions'),
+        screen: screen,
+        on: on,
+        markActive: markActive,
+        badge: badge,
+        go: go,
+    };
+    /** @internal Nomes da API (o teste trava a lista contra as chaves de configuração). */
+    var API_KEYS = ['version', 'nav', 'actions', 'screen', 'on', 'markActive', 'badge', 'go'];
+    function attach() {
+        var s = w.MadShell = w.MadShell || {};
+        if (s.version === VERSION && s.go === go) return;
+        API_KEYS.forEach(function (k) { s[k] = api[k]; });
+    }
+    attach();
+
+    function onScreen(detail, root) {
+        var dt = detail || {};
+        current = {
+            url: dt.url || (w.location.pathname + w.location.search),
+            cls: dt.cls || null,
+            label: dt.label || labelOf(root) || d.title || '',
+        };
+        markActive();
+        emit('navigate', screen());
+    }
+    w.addEventListener('mad:navigated', function (e) { onScreen(e.detail, e.detail && e.detail.el); });
+    w.addEventListener('mad:tab-activated', function (e) { onScreen(e.detail, e.detail && e.detail.pane); });
+    w.addEventListener('mad-menu-badges', function (e) { emit('badges', (e && e.detail) || {}); });
+
+    // Auth (sair, trocar unidade) precisa de navegação de verdade — mesma regra
+    // do roteador de links do menu, acima.
+    var AUTH = /(^|[?&])class=(Login|Logout|SystemLogin|SystemLogout|SystemChangeUnit|LoginFormMobile|TokenLoginForm|Reset)|\/app\/login(\/|\?|$)|\/onLogout(\/|\?|$)/i;
+    d.addEventListener('click', function (e) {
+        var t = e.target;
+        if (!t || !t.closest) return;
+        var btn = t.closest('[data-mad-nav-toggle], [data-mad-actions-toggle]');
+        if (btn) {
+            e.preventDefault();
+            (btn.hasAttribute('data-mad-nav-toggle') ? api.nav : api.actions).toggle();
+            return;
+        }
+        var a = t.closest('[data-mad-nav] a[href]');
+        if (!a) return;
+        if (mobile()) api.nav.close();
+        if (e.defaultPrevented || a.getAttribute('generator') === 'mad') return; // o roteador do menu já cuida
+        if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        var href = a.getAttribute('href') || '';
+        if (!href || href.charAt(0) === '#' || a.hasAttribute('download') || a.hasAttribute('data-mad-nav-ignore')) return;
+        if ((a.getAttribute('target') || '') !== '' && a.getAttribute('target') !== '_self') return;
+        if (path(href) === null || AUTH.test(href)) return;
+        e.preventDefault();
+        go(href);
+    });
+    d.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        // Só o que é do tema (classe no <body>); o ☰/⋮ do Notch fecham sozinhos.
+        if (d.body && d.body.classList.contains('mad-nav-open')) api.nav.close();
+        if (d.body && d.body.classList.contains('mad-actions-open')) api.actions.close();
+    });
+    // Alguém atribuiu o objeto inteiro (cópia servida antiga): reanexa.
+    function boot() { attach(); markActive(); }
+    if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', boot, { once: true });
+    else boot();
+})(window);
+// [mad-shell:end]

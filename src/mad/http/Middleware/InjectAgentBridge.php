@@ -17,8 +17,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * site/layout — AgentBridgeInjector). Página de erro (403, 404, 419, 500) não
  * passa por nenhuma delas: o agente via `page_without_bridge` e ficava cego
  * justo onde mais precisava olhar. Este middleware GLOBAL anexa o mesmo bloco
- * antes do `</body>` de qualquer resposta HTML que ainda não o tenha —
- * inclusive as que o handler de exceção renderizou.
+ * antes do `</body>` de qualquer documento HTML que ainda não o tenha —
+ * inclusive os que o handler de exceção renderizou. Fragmento (navegação
+ * parcial, cortina, janela) não: entra numa página que já tem a ponte.
  *
  * Só é registrado com MAD_AGENT_BRIDGE=1 e MAD_AGENT_BRIDGE_ORIGINS
  * preenchido (MadServiceProvider). Os assets em public/ continuam vindo da
@@ -45,7 +46,9 @@ class InjectAgentBridge
     {
         $response = $next($request);
 
-        if ($response instanceof Response) {
+        // Navegação parcial (Mad.load/navigate, bootShell): a resposta é
+        // fragmento e o casco que a recebe já tem a ponte (fw#611).
+        if ($response instanceof Response && !$request->headers->has('X-Mad-Partial')) {
             self::inject($response);
         }
 
@@ -69,11 +72,11 @@ class InjectAgentBridge
         }
 
         $html = $response->getContent();
-        if (!is_string($html) || $html === '' || str_contains($html, self::MARKER)) {
+        if (!is_string($html) || $html === '' || str_contains($html, self::MARKER) || !self::isDocument($html)) {
             return;
         }
-        $pos = strripos($html, '</body>');
-        if ($pos === false) {
+        $pos = self::bodyClosePosition($html);
+        if ($pos === null) {
             return;
         }
 
@@ -84,6 +87,62 @@ class InjectAgentBridge
 
         $response->setContent(substr($html, 0, $pos) . self::tags($origins) . substr($html, $pos));
         $response->headers->remove('Content-Length');
+    }
+
+    /**
+     * Documento inteiro: começa por `<!doctype` ou `<html` (sem diferenciar
+     * caixa), depois de BOM, espaço e comentários (a página de exceção do
+     * Symfony abre com um). Fragmento — aba, cortina lateral, janela, resposta
+     * de um fetch sem `X-Mad-Partial` — não recebe a ponte: entra numa página
+     * que já a tem, e um `</body>` dele está dentro de um texto (string JS,
+     * `srcdoc`, `<template>`), onde a tag injetada cortava o script, fechava
+     * o atributo ou ia parar no modelo (fw#611).
+     */
+    private static function isDocument(string $html): bool
+    {
+        return preg_match('~\A(?:\xEF\xBB\xBF)?(?:\s++|<!--.*?-->)*+<(?:!doctype|html)\b~is', $html) === 1;
+    }
+
+    /**
+     * Onde fica o `</body>` de verdade: o último FORA de <script>, <style>,
+     * <textarea> e comentário. Um `</body>` dentro de um texto de script (um
+     * documento de exemplo guardado numa variável JS, como o da aba E-mail das
+     * Preferências) não fecha nada: a tag injetada ali encerrava o script da
+     * tela no meio do texto, e o navegador acusava "Invalid or unexpected
+     * token" ao rodar o resto (fw#611). Sem nenhum fora desses blocos, nada
+     * é injetado.
+     */
+    private static function bodyClosePosition(string $html): ?int
+    {
+        $pos = strripos($html, '</body>');
+        if ($pos === false) {
+            return null;
+        }
+
+        $found = preg_match_all('~<(script|style|textarea)\b[^>]*>.*?</\1\s*>|<!--.*?-->~is', $html, $m, PREG_OFFSET_CAPTURE);
+        if ($found === false) {
+            return $pos; // HTML grande demais para a regex: fica o último, como antes
+        }
+
+        $blocks = [];
+        foreach ($m[0] as [$text, $start]) {
+            $blocks[] = [$start, $start + strlen($text)];
+        }
+        while ($pos !== false) {
+            $inside = false;
+            foreach ($blocks as [$from, $to]) {
+                if ($pos > $from && $pos < $to) {
+                    $inside = true;
+                    break;
+                }
+            }
+            if (!$inside) {
+                return $pos;
+            }
+            $pos = $pos > 0 ? strripos(substr($html, 0, $pos), '</body>') : false;
+        }
+
+        return null;
     }
 
     /** @param list<string> $origins */

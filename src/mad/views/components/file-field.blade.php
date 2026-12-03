@@ -94,8 +94,10 @@
         if ($binary !== false && strlen($binary) > 0) {
             $fileName = $existingName ?: 'arquivo';
             $folder = 'tmp/blob_cache/' . md5($name . '_' . strlen($existingPath));
-            if (!is_dir($folder)) {
-                mkdir($folder, 0777, true);
+            // Dois pedidos podem desenhar o mesmo campo pela primeira vez juntos:
+            // quem perde a corrida do mkdir não pode derrubar a tela.
+            if (!is_dir($folder) && !@mkdir($folder, 0777, true) && !is_dir($folder)) {
+                throw new \RuntimeException("Não foi possível criar a pasta {$folder}");
             }
             $tmpPath = $folder . '/' . $fileName;
             file_put_contents($tmpPath, $binary);

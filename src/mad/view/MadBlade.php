@@ -1480,6 +1480,28 @@ class MadBlade
     }
 
     /**
+     * Volta a conferir a data de cada blade na próxima renderização (fw#668).
+     *
+     * O motor do Illuminate guarda as views que já conferiu e, daí em diante,
+     * usa o compilado sem olhar o arquivo. O Laravel esquece essa memória ao
+     * fim de cada requisição; esta fábrica é própria, então o MadServiceProvider
+     * registra o mesmo gancho para ela. Sem isso, num processo longo (Octane,
+     * FrankenPHP worker) o blade alterado no disco saía velho até reiniciar o
+     * worker. Não recompila nada: só a view que mudou é compilada de novo.
+     */
+    public static function forgetCompiledOrNotExpired(): void
+    {
+        if (self::$factory === null) {
+            return;
+        }
+
+        $engine = self::$factory->getEngineResolver()->resolve('blade');
+        if ($engine instanceof \Illuminate\View\Engines\CompilerEngine) {
+            $engine->forgetCompiledOrNotExpired();
+        }
+    }
+
+    /**
      * Share a variable with all views (like Laravel's View::share).
      */
     public static function share(string $key, mixed $value): void
@@ -1567,9 +1589,7 @@ class MadBlade
         $factory = self::factory();
 
         $dir = self::resolvedCachePath() . '/inline';
-        if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
+        self::ensureDir($dir);
         // Nome por hash do CONTEUDO: template mudou → arquivo novo → recompila.
         $path = $dir . '/' . sha1($template) . '.blade.php';
         if (!is_file($path)) {
@@ -1989,6 +2009,21 @@ HTML;
         return $v;
     }
 
+    /**
+     * Cria a pasta se ela faltar, sem cair quando outro processo a cria no
+     * mesmo instante. A pasta do cache leva a versão do framework no nome
+     * (ver resolvedCachePath): no primeiro acesso de um app recém-publicado e
+     * depois de cada atualização do framework ela ainda não existe, e os
+     * primeiros pedidos chegam juntos. Com `is_dir` + `mkdir` soltos, quem
+     * perdia a corrida recebia "mkdir(): File exists" e a página dava erro.
+     */
+    private static function ensureDir(string $dir): void
+    {
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+            throw new \RuntimeException("MadBlade: não foi possível criar a pasta {$dir}");
+        }
+    }
+
     private static function factory(): \Illuminate\View\Factory
     {
         if (self::$factory !== null) {
@@ -2002,9 +2037,7 @@ HTML;
         $cache    = self::resolvedCachePath();
 
         foreach ([$views, $madViews, $cache] as $dir) {
-            if (!is_dir($dir)) {
-                mkdir($dir, 0755, true);
-            }
+            self::ensureDir($dir);
         }
 
         $files = new \Illuminate\Filesystem\Filesystem();

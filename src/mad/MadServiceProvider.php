@@ -876,6 +876,26 @@ class MadServiceProvider extends ServiceProvider
             'cache' => storage_path('framework/mad-blade'),
         ]);
 
+        // Fim de cada requisição: o blade volta a ter a data conferida, como
+        // as views do Laravel (ViewServiceProvider). Registrado no boot: o
+        // Octane clona este app a cada requisição e o clone leva o gancho.
+        // Sem isto, num worker longo o blade alterado saía velho (fw#668).
+        $this->app->terminating(static fn () => MadBlade::forgetCompiledOrNotExpired());
+
+        // Fim de cada requisição: camada de `<mad-map-layer>` que ficou sem mapa
+        // (tag fora de um `<mad-map>`, ou tela que deu erro antes de o mapa
+        // recolhê-la) não espera pelo mapa da requisição seguinte do worker.
+        $this->app->terminating(static fn () => \Mad\Chart\MadMap::takeLayers());
+
+        // Worker de fila não passa pelo fim de requisição: cada job começa sem
+        // camada herdada do anterior. Job síncrono roda no meio da própria tela
+        // e não mexe nas camadas que ela está montando.
+        Event::listen(JobProcessing::class, static function (JobProcessing $e): void {
+            if ($e->connectionName !== 'sync') {
+                \Mad\Chart\MadMap::takeLayers();
+            }
+        });
+
         BladeDirectives::register();
         Site\BladeDirectives::register();
     }

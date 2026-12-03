@@ -12,6 +12,25 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.378.0] — 2026-12-02
+
+### Novidades
+
+- **Tema:** o tema pode trocar partes da casca do app com código Blade próprio (topo, marca, ações do topo, menu do usuário, menu do sistema e painel do login) e preencher três encaixes vazios: fim do `<head>`, item extra no topo e barra de baixo no celular. App sem tema de casca não muda nada.
+- **Tema:** o código da casca lê os dados da tela em `$shell` (app, usuário, unidade, menu já filtrado pela permissão, ações do topo e login) e usa `MadShell` para abrir o menu e as ações no celular e marcar o item ativo do menu.
+- **Tema:** uma parte da casca que dá erro volta sozinha para a padrão, e o administrador vê um aviso com o link para abrir com a casca padrão. `?mad_shell=safe` no endereço faz o mesmo em qualquer tela.
+
+### Melhorias
+
+- **Layout:** o tema pode esconder uma ação do topo, como o chat, sem trocar a barra inteira, e escolher o que a faixa do logo mostra no celular: tudo, só a marca ou nada.
+
+### Correções
+
+- **Telas:** em servidor que mantém o processo no ar entre requisições (Octane, FrankenPHP em modo worker), um blade alterado no disco continuava saindo na versão antiga até reiniciar o servidor. Agora a tela alterada vale na requisição seguinte, sem reinício.
+- **Teste Online:** abrir Administração › Preferências mostrava um erro de sintaxe no console do navegador, e a prévia do modelo de e-mail ficava em branco. Valia para qualquer tela cujo script guarde um documento HTML num texto (com `</body>`). Agora o script da tela roda inteiro.
+- **App publicado:** logo depois de publicar o app ou de atualizar o framework, a primeira página aberta por duas pessoas ao mesmo tempo podia dar erro uma vez. Agora abre normalmente.
+- **Mapa:** uma camada de `<mad-map-layer>` escrita fora de um `<mad-map>`, ou de uma tela que deu erro antes de montar o mapa, podia aparecer no mapa da próxima tela aberta. Agora ela é descartada ao fim da tela que a escreveu.
+
 ## [5.377.1] — 2026-12-02
 
 ### Correções

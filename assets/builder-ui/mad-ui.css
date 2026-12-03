@@ -17273,3 +17273,24 @@ body.mad-layout-erp,
 
 /* <mad-db-blocks>: a lista não carregou (fw#481) — no lugar do "Nenhum item". */
 .mad-db-blocks-error { font-size: 12px; color: var(--mad-danger, #dc2626); padding: 8px 4px; }
+
+/* ── Casca por regiões (contrato v1) ──────────────────────────────────────────
+   Só valem com as marcas que o casco põe no <body> quando o tema troca regiões
+   (data-mad-regions, data-mad-mobile-header). App sem tema de casca: nada muda.
+   --mad-shell-bottom-inset  o que a barra de baixo do tema (região mobile-bar)
+                             ocupa no celular, com a área segura do aparelho;
+                             0px sem barra. Peça fixa do app:
+                             bottom: calc(20px + var(--mad-shell-bottom-inset, 0px))
+   --mad-shell-mobile-bar-h  altura da barra; o tema ajusta no :root (padrão 64px) */
+body { --mad-shell-bottom-inset: 0px; }
+@media (max-width: 992px) {
+  body[data-mad-regions~="mobile-bar"] {
+    --mad-shell-bottom-inset: calc(var(--mad-shell-mobile-bar-h, 64px) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: var(--mad-shell-bottom-inset);
+  }
+  /* shell.flags.mobileHeader: "brand" = faixa só com o logo; "hide" = sem a faixa. */
+  body[data-mad-mobile-header="brand"] .header-logo :is(.toggle-menu, .toggle-top-menu) { display: none !important; }
+  body[data-mad-mobile-header="hide"] .header-logo { display: none !important; }
+  /* Painel das ações aberto por MadShell.actions quando o tema não tem o ⋮. */
+  body[data-mad-regions].mad-actions-open .header-track { display: flex !important; }
+}
