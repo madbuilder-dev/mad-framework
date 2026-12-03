@@ -21,7 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
  * (404).
  *
  * Token: `b64url(payload) . "." . b64url(hmac_sha256(b64url(payload), segredo))`,
- * payload `{"u": login, "exp": unix, "n": nonce}`. Recusa (403) assinatura
+ * payload `{"u": login, "exp": unix, "n": nonce}` e, no login do agente,
+ * `"m": 1` (módulo fora da licença abre nesta sessão). Recusa (403) assinatura
  * inválida, `exp` vencido ou a mais de 120 s, nonce repetido (5 min) e usuário
  * inexistente ou inativo. O login passa pelo mesmo serviço do login normal do
  * app (AuthenticationService::loadSessionVars), então `userid`, `programs` e o
@@ -61,7 +62,7 @@ class PreviewLoginController
         }
 
         try {
-            self::login($user);
+            self::login($user, $payload['m']);
         } catch (\Throwable $e) {
             error_log('[preview-login] login recusado: ' . $e->getMessage());
             abort(Response::HTTP_FORBIDDEN);
@@ -78,7 +79,7 @@ class PreviewLoginController
     /**
      * Payload do token se a assinatura confere e o prazo vale; null se não.
      *
-     * @return array{u: string, exp: int, n: string}|null
+     * @return array{u: string, exp: int, n: string, m: bool}|null
      */
     public static function verify(string $token, string $secret, int $now): ?array
     {
@@ -105,7 +106,7 @@ class PreviewLoginController
             return null;
         }
 
-        return ['u' => $data['u'], 'exp' => $data['exp'], 'n' => $data['n']];
+        return ['u' => $data['u'], 'exp' => $data['exp'], 'n' => $data['n'], 'm' => ($data['m'] ?? null) === 1];
     }
 
     /** Monta o token (o lado da plataforma faz o mesmo; aqui serve aos testes). */
@@ -157,7 +158,7 @@ class PreviewLoginController
      * dos modais: a senha e o segundo fator aqui são o segredo do container,
      * que só a plataforma tem.
      */
-    private static function login(object $user): void
+    private static function login(object $user, bool $openModules = false): void
     {
         $auth = \App\Service\Iam\AuthenticationService::class;
         if (!class_exists($auth)) {
@@ -186,6 +187,13 @@ class PreviewLoginController
             $tokens::revokeSessionTokens();
         }
         session()->invalidate();
+
+        // Antes do cálculo da permissão. App com a camada IAM anterior não tem
+        // o método: segue com a licença valendo, como era.
+        $resolver = \App\Service\Iam\PermissionResolver::class;
+        if ($openModules && method_exists($resolver, 'openModulesForPreview')) {
+            $resolver::openModulesForPreview($user);
+        }
 
         $auth::loadSessionVars($user, true);
         try {

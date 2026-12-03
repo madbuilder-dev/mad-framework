@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.378.2] — 2026-12-03
+
+### Melhorias
+
+- **Teste Online:** com o Licenciamento ligado, o Agente de IA abre e testa também as telas de módulo que a licença não inclui. Grupos, perfis e validade da licença continuam valendo, e o app publicado não muda (fórum #458).
+
 ## [5.378.1] — 2026-12-03
 
 ### Correções
