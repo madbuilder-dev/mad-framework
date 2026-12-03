@@ -5029,12 +5029,59 @@ const MadOverlayEsc = {
     // abertura: máscara, combo e valor padrão ainda se arrumam por código
     // logo depois que a camada abre — nada disso é do usuário.
 
-    /** Valor de cada campo com `name` da camada (fora os de controle do wire). */
+    // Tela embutida (fórum #474): o que mora num <mad-transporter>, numa aba do
+    // <mad-dashboard-tabs> ou aberto na linha da listagem é outra tela. Chega
+    // depois do primeiro toque, recarrega, pagina e grava sozinha: nada disso é
+    // alteração de quem está em volta. Os campos dela ficam FORA do retrato da
+    // camada e ela tem o seu, tirado no primeiro toque do usuário NELA. A camada
+    // está alterada se ela mesma ou alguma tela embutida estiver.
+
+    EMBED: '.mad-transporter, .mad-dbtabs-pane, .mad-dg-attach-body',
+
+    /** Controles da listagem: mudam o que se vê, não o que se grava. */
+    LIST_UI: '.mad-dg-col-chooser-panel, .mad-dg-filter-popover',
+
+    /** Telas embutidas dentro de `el` (em qualquer nível, sem ele mesmo). */
+    embeds(el) {
+        return el ? [...el.querySelectorAll(this.EMBED)] : [];
+    },
+
+    /** Id da tela que está em `t` agora: fica nos redesenhos, muda quando outra é carregada. */
+    _embedId(t) {
+        const c = t.querySelectorAll('[mad-component]')[0];
+        return (c && c.getAttribute('mad-id')) || '';
+    },
+
+    /** Retrato da tela embutida em `t`, ou null (não tocada, ou já é outra carga). */
+    embedBase(t) {
+        const b = t._madEmbedBase;
+        return b && b.id === this._embedId(t) ? b.fields : null;
+    },
+
+    embedDirty(t) {
+        const base = this.embedBase(t);
+        return base !== null && this.snapshot(t) !== base;
+    },
+
+    /** O formulário é uma barra de filtros (<mad-grid-filters> e afins, busca da listagem)? */
+    _isFilter(form) {
+        return !!form && /^\s*on(Show|Search)\s*(\(|$)/.test(form.getAttribute('data-mad-submit') || '');
+    },
+
+    /**
+     * Valor de cada campo com `name` da própria camada: sem os de controle do
+     * wire e sem os das telas embutidas nela. Numa tela embutida, também sem
+     * os controles e os filtros da listagem.
+     */
     snapshot(el) {
         const parts = [];
+        const inner = this.embeds(el);
+        const isEmbed = !!el.closest && el.closest(this.EMBED) === el;
         el.querySelectorAll('input[name], select[name], textarea[name], [contenteditable="true"]').forEach((f) => {
             const name = f.getAttribute('name') || '';
             if (name.startsWith('__mad') || name === '_token' || name === 'mad_state') return;
+            if (inner.length && inner.includes(f.closest(this.EMBED))) return;
+            if (isEmbed && (f.closest(this.LIST_UI) || this._isFilter(f.closest('[data-mad-submit]')))) return;
             const type = (f.getAttribute('type') || '').toLowerCase();
             let v;
             if (!name) v = f.innerHTML;
@@ -5047,9 +5094,46 @@ const MadOverlayEsc = {
         return parts.join('\u0001');
     },
 
+    /** Quem tem alteração em `el`: ele mesmo (retrato em `key`) e as telas embutidas nele. */
+    dirtyOwners(el, key) {
+        if (!el) return [];
+        const own = typeof el[key] === 'string' && this.snapshot(el) !== el[key];
+        return (own ? [el] : []).concat(this.embeds(el).filter((t) => this.embedDirty(t)));
+    },
+
     /** Alguma alteração desde o primeiro toque do usuário nesta camada? */
     isDirty(el) {
-        return !!el && typeof el._madBaseline === 'string' && this.snapshot(el) !== el._madBaseline;
+        return this.dirtyOwners(el, '_madBaseline').length > 0;
+    },
+
+    /** Esquece o retrato de `el` e o das telas embutidas nele. */
+    forget(el, key) {
+        delete el[key];
+        this.embeds(el).forEach((t) => { delete t._madEmbedBase; });
+    },
+
+    /** Retrato das telas embutidas tocadas, da mais de dentro até `root` (sem ele). */
+    touchEmbeds(target, root) {
+        let t = target.closest(this.EMBED);
+        const inner = t ? this.embeds(root) : [];
+        for (; t && inner.includes(t); t = t.parentElement ? t.parentElement.closest(this.EMBED) : null) {
+            if (this.embedBase(t) === null) t._madEmbedBase = { id: this._embedId(t), fields: this.snapshot(t) };
+        }
+    },
+
+    /**
+     * Resposta do wire a uma tela embutida, ANTES do redesenho: paginar,
+     * ordenar, filtrar ou recarregar troca campos por código. Sem nada
+     * alterado nela, o retrato sai e o próximo toque tira outro. Com
+     * formulário de gravar só a recarga (pedido sem ação) faz isso: ali, linha
+     * que entra ou sai pela ação do usuário é alteração.
+     */
+    embedAnswered(wrapper, action) {
+        const t = wrapper && wrapper.closest ? wrapper.closest(this.EMBED) : null;
+        if (!t || !t._madEmbedBase || this.embedDirty(t)) return;
+        const editing = [...t.querySelectorAll('[data-mad-submit]')]
+            .some((f) => f.closest(this.EMBED) === t && !this._isFilter(f));
+        if (!editing || !action) delete t._madEmbedBase;
     },
 
     /** Camada com `confirm-close` visível e alterada (beforeunload, fw#639). */
@@ -5060,15 +5144,24 @@ const MadOverlayEsc = {
 
     /**
      * O formulário que o "Salvar e fechar" envia (fw#639): o ÚNICO
-     * <form data-mad-submit> visível da camada, com um botão de envio visível e
-     * habilitado (sem ele — tela só de leitura, perfil sem Salvar — a
+     * <form data-mad-submit> visível de quem foi alterado, com um botão de envio
+     * visível e habilitado (sem ele — tela só de leitura, perfil sem Salvar — a
      * pergunta fica com as duas opções de sempre). null = sem a opção.
+     *
+     * Quem foi alterado = a camada ou UMA tela embutida nela. Os dois juntos:
+     * sem a opção, salvar um fecharia e descartaria o outro.
      */
     saveForm(el) {
-        const forms = [...el.querySelectorAll('form[data-mad-submit]')].filter((f) => this._visible(f));
+        const dirty = this.dirtyOwners(el, '_madBaseline');
+        if (dirty.length > 1) return null;
+        const owner = dirty[0] || el;
+        const inner = this.embeds(owner);
+        const mine  = (f) => !inner.length || !inner.includes(f.closest(this.EMBED));
+        const forms = [...owner.querySelectorAll('form[data-mad-submit]')]
+            .filter((f) => this._visible(f) && mine(f) && !(owner !== el && this._isFilter(f)));
         if (forms.length !== 1) return null;
         const form = forms[0];
-        const own  = [...form.querySelectorAll('button[type="submit"], input[type="submit"]')];
+        const own  = [...form.querySelectorAll('button[type="submit"], input[type="submit"]')].filter(mine);
         const ext  = form.id ? [...document.querySelectorAll('[form="' + form.id + '"]')] : [];
         const ok   = own.concat(ext).some((b) => !b.disabled && this._visible(b)
             && (b.tagName !== 'BUTTON' || (b.getAttribute('type') || 'submit') === 'submit'));
@@ -5150,7 +5243,9 @@ const MadOverlayEsc = {
     onTouch(e) {
         if (!e.isTrusted || !e.target || !e.target.closest) return;
         const el = e.target.closest('[data-mad-overlay]');
-        if (!el || el.getAttribute('data-mad-confirm-close') !== '1' || typeof el._madBaseline === 'string') return;
+        if (!el || el.getAttribute('data-mad-confirm-close') !== '1') return;
+        MadOverlayEsc.touchEmbeds(e.target, el);
+        if (typeof el._madBaseline === 'string') return;
         el._madBaseline = MadOverlayEsc.snapshot(el);
         // Voltar do navegador e fechar/recarregar a aba (fw#639): liga o gancho
         // do histórico e o beforeunload do MadLeaveGuard (só agora, no toque).
@@ -5162,7 +5257,7 @@ const MadOverlayEsc = {
         const d = e.detail || {};
         if (d.action !== 'open') return;
         document.querySelectorAll('[data-mad-confirm-close="1"]').forEach((el) => {
-            if ((el.getAttribute('data-mad-overlay-name') || '') === (d.name || '')) delete el._madBaseline;
+            if ((el.getAttribute('data-mad-overlay-name') || '') === (d.name || '')) MadOverlayEsc.forget(el, '_madBaseline');
         });
     },
 
@@ -5181,6 +5276,8 @@ const MadOverlayEsc = {
         // ordem): Esc como primeiro toque compara o retrato com ele mesmo.
         window.addEventListener('keydown', MadOverlayEsc.onTouch, true);
         window.addEventListener('pointerdown', MadOverlayEsc.onTouch, true);
+        // Arquivo solto sobre a tela: chega sem tecla nem clique nela.
+        window.addEventListener('drop', MadOverlayEsc.onTouch, true);
         window.addEventListener('keydown', MadOverlayEsc.onKeydown, true);
         window.addEventListener('maddrawer', MadOverlayEsc.onOpen);
         window.addEventListener('madmodal', MadOverlayEsc.onOpen);
@@ -5221,8 +5318,7 @@ const MadLeaveGuard = {
     },
 
     isDirty(el) {
-        return !!el && typeof el._madLeaveBase === 'string'
-            && MadOverlayEsc.snapshot(el) !== el._madLeaveBase;
+        return MadOverlayEsc.dirtyOwners(el, '_madLeaveBase').length > 0;
     },
 
     /** Primeiro escopo alterado em `root`, ou null. */
@@ -5259,7 +5355,7 @@ const MadLeaveGuard = {
         this._asking = Promise.resolve(ask).then((ok) => {
             this._asking = null;
             // Descartado: a saída em curso não pergunta de novo (beforeunload).
-            if (ok) this.scopes(root).forEach((s) => { delete s._madLeaveBase; });
+            if (ok) this.scopes(root).forEach((s) => MadOverlayEsc.forget(s, '_madLeaveBase'));
             return !!ok;
         });
         return this._asking;
@@ -5359,7 +5455,8 @@ const MadLeaveGuard = {
      * do formulário viram "limpos" já (a navegação do mesmo lote não pergunta)
      * e o retrato novo fica para o próximo toque. true = limpou.
      */
-    saved(wrapper, sourceForm, ops) {
+    saved(wrapper, sourceForm, ops, action) {
+        MadOverlayEsc.embedAnswered(wrapper, action);
         const list = Array.isArray(ops) ? ops : [];
         const notice = (o) => o.op === 'toast' || o.op === 'alert';
         const bad = list.some((o) => o && (
@@ -5370,11 +5467,17 @@ const MadLeaveGuard = {
         // fechar depois não pergunta, recarregar a aba não avisa) e o
         // "Salvar e fechar" pode fechar. Outra pergunta do servidor na
         // resposta (MadMessage::confirm) ainda não é "gravou".
+        //
+        // Formulário de uma tela embutida (fórum #474): gravou só o que é dela.
+        // O digitado na tela em volta continua sem salvar, e ela continua alterada.
+        const asks  = list.some((o) => o && o.op === 'script' && /\b(MadDialog\.|madConfirm\(|__mad_question\()/.test(String(o.content || '')));
+        const embed = sourceForm && sourceForm.closest ? sourceForm.closest(MadOverlayEsc.EMBED) : null;
+        const inside = (el) => !!embed && MadOverlayEsc.embeds(el).includes(embed);
+        if (embed && !bad && !asks && !MadOverlayEsc._isFilter(sourceForm)) delete embed._madEmbedBase;
         const layer = sourceForm && sourceForm.closest ? sourceForm.closest('[data-mad-confirm-close="1"]') : null;
         if (layer) {
-            const asks = list.some((o) => o && o.op === 'script' && /\b(MadDialog\.|madConfirm\(|__mad_question\()/.test(String(o.content || '')));
             const ok = !bad && !asks;
-            if (ok) delete layer._madBaseline;
+            if (ok && !inside(layer)) delete layer._madBaseline;
             if (layer._madSaving && layer._madSaving.form === sourceForm) layer._madSaving.ok = ok;
         }
         if (!this._on) return false;
@@ -5382,9 +5485,10 @@ const MadLeaveGuard = {
         if (!sourceForm && !list.some((o) => o && notice(o) && String(o.type || '') === 'success')) return false;
         let scopes = [];
         if (sourceForm && sourceForm.closest) {
-            for (let el = sourceForm.closest(this.SEL); el; el = el.parentElement ? el.parentElement.closest(this.SEL) : null) scopes.push(el);
+            for (let el = sourceForm.closest(this.SEL); el && !inside(el); el = el.parentElement ? el.parentElement.closest(this.SEL) : null) scopes.push(el);
         } else if (wrapper) {
-            scopes = this.scopes(wrapper);
+            const inner = MadOverlayEsc.embeds(wrapper);
+            scopes = this.scopes(wrapper).filter((s) => !inner.includes(s.closest(MadOverlayEsc.EMBED)));
         }
         scopes.forEach((el) => { delete el._madLeaveBase; });
         return scopes.length > 0;
@@ -5420,6 +5524,7 @@ const MadLeaveGuard = {
         if (!e.isTrusted || !e.target || !e.target.closest) return;
         let el = e.target.closest(MadLeaveGuard.SEL);
         while (el) {
+            MadOverlayEsc.touchEmbeds(e.target, el);
             if (typeof el._madLeaveBase !== 'string') {
                 MadLeaveGuard._wake();
                 el._madLeaveBase = MadOverlayEsc.snapshot(el);
@@ -5433,6 +5538,7 @@ const MadLeaveGuard = {
         window.__madLeaveGuardBound = true;
         window.addEventListener('keydown', MadLeaveGuard.onTouch, true);
         window.addEventListener('pointerdown', MadLeaveGuard.onTouch, true);
+        window.addEventListener('drop', MadLeaveGuard.onTouch, true);
     },
 };
 MadLeaveGuard.bind();

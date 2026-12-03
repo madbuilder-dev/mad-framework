@@ -1895,7 +1895,7 @@ const MadWire = (() => {
             // Formulário com aviso ao sair (confirm-leave, fw#632): o Salvar que
             // deu certo deixa a tela "limpa" ANTES dos ops — o redirect do Após
             // salvar, no mesmo lote, não pergunta.
-            if (typeof MadLeaveGuard !== 'undefined') MadLeaveGuard.saved(wrapper, sourceForm, data.ops);
+            if (typeof MadLeaveGuard !== 'undefined') MadLeaveGuard.saved(wrapper, sourceForm, data.ops, action);
 
             if (data.partial) {
                 // Atualiza o estado encriptado no wrapper (para a próxima ação)

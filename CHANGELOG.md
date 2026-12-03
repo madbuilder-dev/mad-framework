@@ -12,6 +12,14 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.378.5] — 2026-12-03
+
+### Correções
+
+- **Cortina e janela:** com "Confirmar antes de fechar com alterações", bastava abrir uma aba que mostra outra tela (`<mad-transporter>`), como uma listagem, e fechar para aparecer "Há alterações que não foram salvas", até no Visualizar. Agora abrir, paginar, buscar, filtrar, marcar linhas ou recarregar a listagem não conta como alteração; o que você digita continua protegido.
+- **Formulário:** o mesmo vale para o aviso ao sair da página (`confirm-leave`), ao voltar no navegador e ao recarregar a aba.
+- **Cortina e janela:** salvar um formulário mostrado dentro de outro apagava o aviso do que estava digitado no de fora. Agora cada um tem o seu aviso, e **Salvar e fechar** grava o formulário que foi alterado. Com os dois alterados, a opção não aparece: salve um de cada vez.
+
 ## [5.378.4] — 2026-12-03
 
 ### Correções
