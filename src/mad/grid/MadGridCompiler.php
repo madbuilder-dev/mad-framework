@@ -1290,7 +1290,7 @@ class MadGridCompiler
             return $grid;
         }
         $uses = '';
-        if (preg_match_all('/\{([A-Za-z_][A-Za-z0-9_]*)\}/', $cond, $m)) {
+        if (preg_match_all('/\{([A-Za-z_][A-Za-z0-9_]*)(?:->[A-Za-z_]\w*)?\}/', $cond, $m)) {
             $names = array_map(static fn (string $n): string => var_export($n, true), array_values(array_unique($m[1])));
             $uses = '<?php \\Mad\\Form\\MadFormRegistry::screenOnly([' . implode(', ', $names) . ']); ?>';
         }

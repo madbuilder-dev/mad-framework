@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.379.0] — 2026-12-04
+
+### Novidades
+
+- **Formulário:** `visible-when`, `required-when`, `disabled-when` e `readonly-when` leem também um campo do registro escolhido num combo. Exemplo: `visible-when="{tipodoc_id->modelo} == 3"` mostra o campo só quando o tipo escolhido tem modelo 3.
+- **Formulário:** essas condições mudam ao escolher, trocar e limpar o combo, e o registro já salvo abre certo, sem o campo piscar. Sem escolha no combo, o campo do registro é vazio. Vale também na linha do `<mad-detail-form>`.
+
 ## [5.378.9] — 2026-12-04
 
 ### Correções

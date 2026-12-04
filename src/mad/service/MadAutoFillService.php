@@ -141,8 +141,12 @@ class MadAutoFillService extends MadComponent
      * 2) Carga: com model conhecido, usa Eloquent (relações disponíveis p/
      *    from="a->b->c"); sem model (só :query cru), usa a própria derived table
      *    (apenas colunas planas — relações resolvem para '').
+     *
+     * @internal também usado pelas condições que leem `{combo->campo}`
+     *           ({@see \Mad\Form\ComboFieldRef::filtered()}), com a config do
+     *           próprio servidor — nunca com SQL que o navegador mandou.
      */
-    private static function loadRecord(
+    public static function loadRecord(
         string $database,
         string $model,
         string $key,

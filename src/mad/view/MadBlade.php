@@ -74,9 +74,19 @@ class MadBladeCompiler extends BladeCompiler
      */
     private ?array $_whenEditable = null;
 
+    /**
+     * `{combo->campo}` lidos pelas condições `*-when` da tela em compilação
+     * (fórum #478): combo => campos. Vai no `<mad-form>`, para o combo levar
+     * também o que uma condição de FORA do formulário lê (botão do cabeçalho).
+     *
+     * @var array<string, list<string>>
+     */
+    private array $_whenRel = [];
+
     public function compileString($value)
     {
-        $this->_whenEditable = self::editableNames((string) $value);
+        $this->_whenRel      = self::whenRelRefs((string) $value);
+        $this->_whenEditable = self::editableNames($this->_whenRel ? self::withoutWhenRel((string) $value) : (string) $value);
         // 0. Marcadores de origem do Modo Vibe (MAD_SOURCE_MARKERS=1, só no
         //    Teste Online): <!--mad:s{n}@{view}--> em volta de cada <mad-*> da
         //    view do app, ANTES de qualquer precompiler mexer no texto — o
@@ -789,6 +799,35 @@ class MadBladeCompiler extends BladeCompiler
         return $out;
     }
 
+    /** Atributo de condição de uma tag, com o valor (aspas duplas ou simples). */
+    private const WHEN_ATTR = '/(\s(?:disabled|readonly|required|visible)-when\s*=\s*)(?|"([^"]*)"|\'([^\']*)\')/';
+
+    /**
+     * Os `{combo->campo}` das condições `*-when` do arquivo (ver $_whenRel).
+     *
+     * @return array<string, list<string>>
+     */
+    private static function whenRelRefs(string $src): array
+    {
+        if (!str_contains($src, '-when') || !preg_match_all(self::WHEN_ATTR, $src, $m)) {
+            return [];
+        }
+        $out = [];
+        foreach ($m[2] as $expr) {
+            foreach (\Mad\Form\ComboFieldRef::refs(html_entity_decode($expr, ENT_QUOTES | ENT_HTML5, 'UTF-8')) as $combo => $fields) {
+                $out[$combo] = array_values(array_unique(array_merge($out[$combo] ?? [], $fields)));
+            }
+        }
+
+        return $out;
+    }
+
+    /** O arquivo sem o `->` das condições: o `>` dele cortava a tag em editableNames(). */
+    private static function withoutWhenRel(string $src): string
+    {
+        return (string) preg_replace_callback(self::WHEN_ATTR, static fn (array $m): string => $m[1] . '""', $src);
+    }
+
     /**
      * O `visible-when` do botão pode ser decidido no SERVIDOR com os dados do
      * registro: a condição é do pedaço que o servidor entende e não lê nenhum
@@ -903,7 +942,8 @@ class MadBladeCompiler extends BladeCompiler
                         }
                         // O campo que a condição lê é usado pela TELA: quando
                         // não é coluna, é campo só de tela (não é valor perdido).
-                        if (preg_match_all('/\{([A-Za-z_][A-Za-z0-9_]*)\}/', $val, $_wt)) {
+                        // O combo de um `{combo->campo}` também (fórum #478).
+                        if (preg_match_all('/\{([A-Za-z_][A-Za-z0-9_]*)(?:->[A-Za-z_]\w*)?\}/', $val, $_wt)) {
                             foreach ($_wt[1] as $_used) {
                                 $_whenUses[$_used] = true;
                             }
@@ -1239,6 +1279,15 @@ class MadBladeCompiler extends BladeCompiler
                 continue;
             }
             $pos++; // caractere desconhecido — pula
+        }
+
+        // `{combo->campo}` nas condições do arquivo (fórum #478): ver $_whenRel.
+        if ($tag === 'form' && $this->_whenRel !== []) {
+            $rel = [];
+            foreach ($this->_whenRel as $combo => $fields) {
+                $rel[] = self::phpString($combo) . '=>[' . implode(',', array_map([self::class, 'phpString'], $fields)) . ']';
+            }
+            $compiled[] = '"whenRel"=>[' . implode(',', $rel) . ']';
         }
 
         // O que a tag diz sobre a gravação do campo vai para o formulário da

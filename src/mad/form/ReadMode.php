@@ -74,12 +74,14 @@ final class ReadMode
      * @param array{
      *     name?: string, label?: string, text?: string|null, html?: string|null,
      *     raw?: string|array|null, hidden?: bool, bool?: bool, on?: bool, class?: string, style?: string,
-     *     empty?: bool, noHidden?: bool, extraHidden?: array<string, mixed>
+     *     empty?: bool, noHidden?: bool, extraHidden?: array<string, mixed>, hiddenAttrs?: string
      * } $o  `text` (escapado) ou `html` (já seguro); `raw` vai no hidden; `bool`
      *       = campo sim/não, ligado conforme `on` (desligado conta como vazio no
      *       modo 'filled'); `empty` decide o vazio quando o html não tem texto;
      *       `noHidden` = sem o valor no formulário; `extraHidden` = outras
-     *       colunas do mesmo campo (`[nome => valor]`, a longitude do mapa).
+     *       colunas do mesmo campo (`[nome => valor]`, a longitude do mapa);
+     *       `hiddenAttrs` = atributos prontos do hidden (o combo lido por
+     *       `{combo->campo}` numa condição, fórum #478).
      */
     public static function field(string $mode, array $o): string
     {
@@ -104,7 +106,7 @@ final class ReadMode
         // Campos de arquivo (`noHidden`): sem o valor no formulário — um path ou
         // um vazio no lugar do arquivo poderia ser lido como "trocar/remover"
         // por uma ação que grave o formulário.
-        $hiddenInputs = empty($o['noHidden']) ? self::hiddenInputs($name, $raw) : '';
+        $hiddenInputs = empty($o['noHidden']) ? self::hiddenInputs($name, $raw, (string) ($o['hiddenAttrs'] ?? '')) : '';
         // Campo de duas colunas (mapa: latitude e longitude): a segunda vai junto.
         if (empty($o['noHidden']) && ! empty($o['extraHidden']) && is_array($o['extraHidden'])) {
             foreach ($o['extraHidden'] as $extraName => $extraRaw) {
@@ -336,7 +338,7 @@ final class ReadMode
         return ! in_array(strtolower(trim((string) $v)), ['', '0', 'false', 'f', 'n', 'no', 'nao', 'não', 'off', 'null'], true);
     }
 
-    private static function hiddenInputs(string $name, $raw): string
+    private static function hiddenInputs(string $name, $raw, string $attrs = ''): string
     {
         if ($name === '') {
             return '';
@@ -355,6 +357,6 @@ final class ReadMode
             $raw = $raw ? '1' : '';
         }
 
-        return '<input type="hidden" name="' . e($name) . '" value="' . e(is_scalar($raw) ? (string) $raw : '') . '">';
+        return '<input type="hidden" name="' . e($name) . '" value="' . e(is_scalar($raw) ? (string) $raw : '') . '"' . $attrs . '>';
     }
 }

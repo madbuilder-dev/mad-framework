@@ -683,14 +683,17 @@ class MadFormRegistry
     /**
      * Gera o token criptografado com o schema atual.
      * Retorna string base64 pronta para ser colocada em um input hidden.
+     *
+     * @param string $html o conteúdo do formulário, antes do resolveRelCombos():
+     *                     dele saem os combos que uma condição lê ({@see withWhenCombos()})
      */
-    public static function token(): string
+    public static function token(string $html = ''): string
     {
         if (empty(self::$fields) && empty(self::$fieldLists) && empty(self::$detailForms)) {
             return '';
         }
 
-        $payload = self::withFormulaCombos(self::$fields);
+        $payload = self::withFormulaCombos(self::withWhenCombos(self::$fields, $html));
 
         // Embute metadata de details no token para uso no save (auto-save)
         if (!empty(self::$fieldLists)) {
@@ -978,18 +981,61 @@ class MadFormRegistry
     }
 
     /**
+     * O campo que leva a própria condição no estado da tela (`visibleWhen`: o
+     * do documento conferido no Salvar) leva também a config dos combos que ela
+     * lê por `{combo->campo}` (`whenCombos`, fórum #478): o servidor lê o mesmo
+     * registro, com o mesmo filtro, que a tela.
+     *
+     * Só o combo cujo marcador está no HTML DESTE formulário: a lista de
+     * pendentes é estática e, num processo que atende vários pedidos, pode ter
+     * sobra de outra tela, com o filtro de outra empresa.
+     *
+     * @param array<string, mixed> $fields
+     * @return array<string, mixed>
+     */
+    private static function withWhenCombos(array $fields, string $html): array
+    {
+        if ($html === '' || self::$pendingExprCombos === []) {
+            return $fields;
+        }
+        foreach ($fields as $name => $props) {
+            $expr = is_array($props) ? (string) ($props['visibleWhen'] ?? '') : '';
+            if ($expr === '' || !str_contains($expr, '->')) {
+                continue;
+            }
+            $refs = ComboFieldRef::refs($expr);
+            foreach (self::$pendingExprCombos as $uid => $entry) {
+                $combo = (string) $entry['combo'];
+                if (!isset($refs[$combo]) || isset($fields[$name]['whenCombos'][$combo])
+                    || !str_contains($html, ' data-madrx="' . $uid . '"')) {
+                    continue;
+                }
+                try {
+                    $fields[$name]['whenCombos'][$combo] = ($entry['config'])();
+                } catch (\Throwable) {
+                    // Sem a config, a condição é "não sei": o campo continua conferido.
+                }
+            }
+        }
+
+        return $fields;
+    }
+
+    /**
      * Um combo de Model dentro de um formulário deixa um marcador; ao fim do
      * formulário, resolveRelCombos() o troca pelo token das expressões
      * (`data-mad-rel-token`) só se alguma expressão da tela (`compute`,
-     * `fill-value`) ler `{combo->campo}` deste combo. O token leva só esses
-     * campos: o navegador não escolhe o que ler.
+     * `fill-value` e as condições `*-when`) ler `{combo->campo}` deste combo. O
+     * token leva só esses campos: o navegador não escolhe o que ler.
      *
-     * @param \Closure(): array<string, mixed> $config config do auto-fill (model, key, filtro)
+     * @param \Closure(): array<string, mixed> $config   config do auto-fill (model, key, filtro)
+     * @param string                           $selected registro já escolhido ao desenhar
+     * @param bool                             $read     formulário em leitura: só as condições contam
      */
-    public static function pendExprCombo(string $combo, \Closure $config): string
+    public static function pendExprCombo(string $combo, \Closure $config, string $selected = '', bool $read = false): string
     {
         $uid = bin2hex(random_bytes(6));
-        self::$pendingExprCombos[$uid] = ['combo' => $combo, 'config' => $config];
+        self::$pendingExprCombos[$uid] = ['combo' => $combo, 'config' => $config, 'selected' => $selected, 'read' => $read];
 
         return ' data-madrx="' . $uid . '"';
     }
@@ -998,19 +1044,28 @@ class MadFormRegistry
      * Resolve os marcadores do HTML de um formulário: com campo `rel->campo` nele,
      * vira os atributos do combo; sem, some (o HTML fica como era). O mesmo
      * para o combo lido por `{combo->campo}` numa expressão (fórum #440).
+     *
+     * @param array<string, list<string>> $whenRel combo => campos lidos por condições do mesmo
+     *                                             arquivo, também as de fora do formulário
      */
-    public static function resolveRelCombos(string $html): string
+    public static function resolveRelCombos(string $html, array $whenRel = []): string
     {
         if (self::$pendingExprCombos !== [] && str_contains($html, 'data-madrx="')) {
             $html = (string) preg_replace_callback(
                 '/ data-madrx="([a-f0-9]{12})"/',
-                static function (array $m) use ($html): string {
+                static function (array $m) use ($html, $whenRel): string {
                     $entry = self::$pendingExprCombos[$m[1]] ?? null;
                     unset(self::$pendingExprCombos[$m[1]]);
                     if ($entry === null) {
                         return '';
                     }
-                    $fields = ComboFieldRef::fieldsInHtml($html, (string) $entry['combo']);
+                    $combo  = (string) $entry['combo'];
+                    $when   = array_values(array_unique(array_merge(
+                        ComboFieldRef::whenFieldsInHtml($html, $combo),
+                        array_filter((array) ($whenRel[$combo] ?? []), 'is_string'),
+                    )));
+                    $fields = empty($entry['read']) ? ComboFieldRef::fieldsInHtml($html, $combo) : [];
+                    $fields = array_slice(array_values(array_unique(array_merge($when, $fields))), 0, 50);
                     if ($fields === []) {
                         return '';
                     }
@@ -1021,7 +1076,8 @@ class MadFormRegistry
                     }
                     $token = \Mad\Http\MadStateCrypt::encryptFor('auto-fill', $config + ['expr' => $fields]);
 
-                    return ' data-mad-rel-token="' . htmlspecialchars($token, ENT_QUOTES | ENT_HTML5, 'UTF-8') . '"';
+                    return ' data-mad-rel-token="' . htmlspecialchars($token, ENT_QUOTES | ENT_HTML5, 'UTF-8') . '"'
+                        . self::whenValsAttr($config, (string) ($entry['selected'] ?? ''), $when);
                 },
                 $html,
             );
@@ -1045,6 +1101,29 @@ class MadFormRegistry
             },
             $html,
         );
+    }
+
+    /**
+     * Os campos que as condições leem do registro JÁ escolhido vão com a tela
+     * (`data-mad-rel-vals`): o campo abre escondido ou à vista como deve, sem
+     * esperar a busca. Só esses campos, pela mesma porta do serviço do combo.
+     *
+     * @param array<string, mixed> $config
+     * @param list<string>         $fields
+     */
+    private static function whenValsAttr(array $config, string $selected, array $fields): string
+    {
+        if ($selected === '' || $fields === []) {
+            return '';
+        }
+        $record = ComboFieldRef::filtered($config, $selected);
+        $vals   = [];
+        foreach ($fields as $f) {
+            $vals[$f] = $record === null ? '' : ComboFieldRef::read($record, $f);
+        }
+        $json = json_encode(['k' => $selected, 'v' => (object) $vals], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+
+        return $json === false ? '' : ' data-mad-rel-vals="' . htmlspecialchars($json, ENT_QUOTES | ENT_HTML5, 'UTF-8') . '"';
     }
 
     /**

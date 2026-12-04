@@ -202,6 +202,9 @@
         ] : '',
     ]);
 
+    // `:query` escrita na tela (antes de :filters virar $query, logo abaixo).
+    $__tagQuery = \Mad\Database\QuerySource::isQuery($query);
+
     // :filters → Query Builder interno, EXCETO com depends-on: a cascata serializa
     // a config no token (Builder não serializa). Sem cascata, :filters vira $query.
     if (!\Mad\Database\QuerySource::isQuery($query) && !empty($filters) && $model && !$dependsOn) {
@@ -401,35 +404,39 @@
         }
     }
 
-    // `{combo->campo}` nas expressões da tela (fórum #440): o "Preencher valor" e o
-    // "Calcular" leem um campo do registro escolhido NESTE combo. O combo deixa um
-    // marcador; ao fim do formulário (MadFormRegistry::resolveRelCombos) ele vira o
+    // `{combo->campo}` nas expressões da tela: o "Preencher valor" e o "Calcular"
+    // (fórum #440) e as condições `*-when` (fórum #478) leem um campo do registro
+    // escolhido NESTE combo. O combo deixa um marcador; ao fim do formulário (MadFormRegistry::resolveRelCombos) ele vira o
     // token cifrado do mesmo serviço do <fill>, com a lista dos campos que as
     // expressões da tela usam — só se alguma usar. Sem expressão, o HTML sai igual.
-    // Só combo de Model: o Salvar relê o mesmo campo do mesmo registro.
+    // Só combo de Model: o Salvar relê o mesmo campo do mesmo registro, dentro do
+    // filtro do combo (`:filters` ou a `:query` da tag) e dos escopos do Model.
     $__exprMarker = '';
     if ($model && preg_match('/^[a-zA-Z_]\w*$/', (string) $name) === 1 && \Mad\Component\MadRenderContext::getForm() !== null) {
-        $__exprMarker = \Mad\Form\MadFormRegistry::pendExprCombo((string) $name, static function () use ($database, $model, $keyField, $filters) {
-            $sql = '';
-            $bindings = [];
-            try {
+        $__exprMarker = \Mad\Form\MadFormRegistry::pendExprCombo((string) $name, static function () use ($database, $model, $keyField, $filters, $__tagQuery, $query) {
+            // Filtro que não monta lança: sem ele o registro não é lido (a lista
+            // do próprio combo também não abre).
+            if ($__tagQuery) {
+                $qb = $query;
+            } else {
                 $m  = class_exists($model) ? $model : \Mad\Form\ModelOptionsLoader::resolveModelClass($model);
                 $qb = $m::query();
                 if (!empty($filters)) {
                     \Mad\Database\QuerySource::applyArrayFilters($qb, $filters);
                 }
-                [$sql, $bindings] = \Mad\Database\QuerySource::compileSql($qb);
-            } catch (\Throwable $e) { $sql = ''; $bindings = []; }
+            }
+            [$sql, $bindings] = \Mad\Database\QuerySource::compileSql($qb);
 
             return [
-                'database'       => $database,
+                // A conexão da própria consulta, a mesma da lista do combo.
+                'database'       => (string) ($qb->getConnection()->getName() ?: $database),
                 'model'          => $model,
                 'key'            => $keyField,
                 'query_sql'      => $sql,
                 'query_bindings' => $bindings,
                 'fills'          => [],
             ];
-        });
+        }, $selected, \Mad\Form\ReadMode::mode($__env) !== '');
     }
 
     // No-results: create button + quick register (ver MadNoResultsHelper)
@@ -468,7 +475,7 @@
 {{-- Formulário em leitura (fw#498): rótulo e valor no lugar do controle. --}}
 @php $__rm = \Mad\Form\ReadMode::mode($__env); @endphp
 @if($__rm !== '')
-{!! \Mad\Form\ReadMode::field($__rm, ['name' => $name, 'label' => $label, 'raw' => $selected, 'text' => \Mad\Form\ReadMode::optionText(is_array($options) ? $options : [], $selected), 'hidden' => $_isHidden, 'style' => $_dimStyle]) !!}
+{!! \Mad\Form\ReadMode::field($__rm, ['name' => $name, 'label' => $label, 'raw' => $selected, 'text' => \Mad\Form\ReadMode::optionText(is_array($options) ? $options : [], $selected), 'hidden' => $_isHidden, 'style' => $_dimStyle, 'hiddenAttrs' => $__exprMarker]) !!}
 @else
 <div class="mad-field{{ $_isHidden ? ' mad-hidden' : '' }}{{ $_isReadonly ? ' mad-readonly' : '' }}" @if($name) data-mad-field="{{ $name }}" @endif @if($_dimStyle) style="{{ $_dimStyle }}" @endif>
     @if($label)

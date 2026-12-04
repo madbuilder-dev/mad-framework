@@ -3298,6 +3298,13 @@ window._madInitSelects = _madInitSelects;
    Aba (fórum #335): o visible-when do `<mad-tab-panel>` esconde o TÍTULO da
    aba na tira; se era a ativa, a primeira visível assume; sem nenhuma
    visível, some o componente de abas (ver voteTab).
+   `{combo->campo}` (fórum #478): a condição lê o campo do registro escolhido
+   num combo de Model do formulário (`{tipodoc_id->modelo} == 3`), o mesmo do
+   "Preencher valor" e do campo calculado (ver _madRel). O registro já
+   escolhido vem com a tela; o que a pessoa escolhe depois é buscado, e até
+   chegar o campo fica como estava. Combo sem escolha, registro apagado ou
+   fora do filtro do combo = vazio. Não deu para ler (a busca falhou, o campo
+   não é um combo de Model) = sem efeito, como no servidor.
 */
 // <madWhen:core> — núcleo puro, fatiado por tests/js/mad-when.test.mjs
 var _madWhen = (function () {
@@ -3813,6 +3820,13 @@ var _madWhen = (function () {
     function mount(el, kind, expression) {
         if (!KINDS[kind]) return null;
         var fn = compile(expression);
+        // `{combo->campo}` não é JavaScript: a condição que o lê só compila
+        // traduzida. A que já compilava não passa por aqui e fica igual.
+        var usesRel = false;
+        if (!fn && window._madRel && window._madRel.combos(expression).length) {
+            fn = compile(window._madRel.rewriteCode(expression));
+            usesRel = !!fn;
+        }
         if (!fn) {
             if (window.console) window.console.warn('[mad-when] expressão inválida em ' + kind + '-when:', expression);
             return null;
@@ -3825,13 +3839,28 @@ var _madWhen = (function () {
         var links = new Set();
         var warned = false;
         var getter = function (n) { return readValue(scope, n, el); };
+        // `{combo->campo}`: o registro ainda não chegou / não há como ler.
+        var waiting = false, unknown = false;
+        getter.rel = function (combo, field) {
+            var r = window._madRel.record(scope, combo, field, el);
+            if (r.pending) waiting = true;
+            if (r.unknown) unknown = true;
+            return r.value;
+        };
+        // Último resultado que valeu: é como o campo fica enquanto espera.
+        var last;
 
         function evaluate() {
-            try { return !!fn(getter); }
+            waiting = unknown = false;
+            var on;
+            try { on = !!fn(getter); }
             catch (e) {
                 if (!warned && window.console) { warned = true; window.console.warn('[mad-when] erro ao avaliar ' + kind + '-when:', expression, e); }
                 return null;
             }
+            if (waiting) return last !== undefined ? last : (kind === 'disabled' || kind === 'readonly');
+            last = unknown ? null : on;
+            return last;
         }
 
         // readonly-when em controle sem readOnly: voto na `.mad-readonly` do
@@ -3898,7 +3927,7 @@ var _madWhen = (function () {
             recheck(root);
         }
 
-        return { id: id, root: root, scope: scope, apply: apply, release: release };
+        return { id: id, root: root, scope: scope, apply: apply, release: release, rel: usesRel };
     }
 
     api.KINDS = KINDS;
@@ -3999,12 +4028,15 @@ function _madWhenAttach(el, kind, expression, onCleanup) {
         };
         inst.scope.addEventListener('change', schedule);
         inst.scope.addEventListener('input', schedule);
+        // `{combo->campo}`: o registro buscado chegou (fórum #478).
+        if (inst.rel) inst.scope.addEventListener(window._madRel.EVENT, schedule);
 
         var teardown = function () {
             if (dead) return;
             dead = true;
             inst.scope.removeEventListener('change', schedule);
             inst.scope.removeEventListener('input', schedule);
+            if (inst.rel) inst.scope.removeEventListener(window._madRel.EVENT, schedule);
             inst.release();
             if (reg[kind] === teardown) delete reg[kind];
         };
@@ -4068,11 +4100,17 @@ document.addEventListener('alpine:initialized', function () { _madWhenMountOrpha
    Combo sem escolha, sem o token, ou campo sem valor = vazio, sem erro.
    Campo da tela com o nome `combo->campo` (o ligado pela relação, #291 r4)
    vale antes: é o mesmo dado, já na tela.
+   Nas condições (`*-when`, fórum #478) a leitura é record(): só o registro do
+   banco, nunca um campo da tela, porque o servidor confere a mesma condição
+   com o banco. O registro já escolhido ao desenhar vem em
+   `data-mad-rel-vals`, só com os campos que as condições leem: a tela abre
+   com o campo certo, sem buscar e sem piscar.
 */
 // <madRel:core> — núcleo puro, fatiado por tests/js/mad-rel-expr.test.mjs
 var _madRel = (function () {
     var api = {};
     var TOKEN = 'data-mad-rel-token';
+    var VALS = 'data-mad-rel-vals';
     api.EVENT = 'mad:relvals';
     // `{combo->campo}`: um elo, nomes simples.
     api.RE = /\{([a-zA-Z_]\w*)->([a-zA-Z_]\w*)\}/g;
@@ -4086,7 +4124,9 @@ var _madRel = (function () {
             .then(function (r) { return r.text(); })
             .then(function (text) {
                 var data = (json ? json(text) : JSON.parse(text)) || {};
-                return (data.rel && typeof data.rel === 'object') ? data.rel : {};
+                // Sem `rel` não é a resposta do registro (sessão que caiu, erro).
+                if (!data.rel || typeof data.rel !== 'object') throw new Error('[mad-rel] resposta sem o registro');
+                return data.rel;
             });
     };
 
@@ -4105,20 +4145,42 @@ var _madRel = (function () {
         sel.dispatchEvent(ev);
     }
 
+    function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
+    // O registro que o servidor mandou com a tela vale enquanto ele for o
+    // escolhido; um redesenho traz outro e o novo vale no lugar do guardado.
+    function adopt(sel, key) {
+        var raw = sel.getAttribute(VALS);
+        if (raw === null || raw === undefined || raw === '') return;
+        var own = sel._madRelOwn, fresh = !own || own.raw !== raw;
+        if (fresh) {
+            var d = null;
+            try { d = JSON.parse(raw); } catch (e) { d = null; }
+            own = sel._madRelOwn = { raw: raw, key: d && d.k != null ? String(d.k) : null, vals: (d && d.v) || null };
+        }
+        if (!own.vals || own.key !== key) return;
+        if (fresh || !sel._madRel || sel._madRel.key !== key) sel._madRel = { key: key, vals: own.vals, part: true };
+    }
+
     function load(sel, key) {
         var c = sel._madRel;
-        if (c && c.key === key) return;
-        sel._madRel = { key: key, vals: null };
+        if (c && c.key === key && !c.part) return;
+        var mine = sel._madRel = { key: key, vals: null };
         var done = function (vals) {
-            if (!sel._madRel || sel._madRel.key !== key) return;   // a escolha mudou no meio
+            if (sel._madRel !== mine) return;   // a escolha mudou no meio
             sel._madRel = { key: key, vals: vals || {} };
             announce(sel);
+        };
+        // Busca que falhou: vale só o que veio com a tela para este registro.
+        var fail = function () {
+            var own = sel._madRelOwn;
+            done(own && own.vals && own.key === key ? own.vals : {});
         };
         var p;
         try { p = api.fetch(sel.getAttribute(TOKEN), key); }
         catch (e) { p = null; }
-        if (p && typeof p.then === 'function') p.then(done, function () { done({}); });
-        else done({});
+        if (p && typeof p.then === 'function') mine.wait = p.then(done, fail);
+        else fail();
     }
 
     // Valor de `{combo->campo}` visto de `from`: { value, pending }.
@@ -4131,13 +4193,55 @@ var _madRel = (function () {
         if (!sel) return { value: '', pending: false };
         var key = sel.value == null ? '' : String(sel.value);
         if (key === '') return { value: '', pending: false };
+        adopt(sel, key);
         var c = sel._madRel;
-        if (c && c.key === key && c.vals) {
-            var v = Object.prototype.hasOwnProperty.call(c.vals, field) ? c.vals[field] : '';
+        // `part`: veio com a tela só o que as condições leem; outro campo é buscado.
+        if (c && c.key === key && c.vals && (!c.part || has(c.vals, field))) {
+            var v = has(c.vals, field) ? c.vals[field] : '';
             return { value: v == null ? '' : String(v), pending: false };
         }
         load(sel, key);
         return { value: '', pending: true };
+    };
+
+    // O mesmo valor para uma CONDIÇÃO (`*-when`): { value, pending, unknown }.
+    // `unknown` = não há como saber (não é combo de Model deste formulário, a
+    // busca falhou): a condição fica sem efeito, como o servidor decide.
+    api.record = function (scope, combo, field, from) {
+        var sel = comboOf(scope, combo, from);
+        if (!sel) return { value: '', pending: false, unknown: true };
+        var key = sel.value == null ? '' : String(sel.value);
+        if (key === '') return { value: '', pending: false, unknown: false };
+        adopt(sel, key);
+        var c = sel._madRel;
+        if (c && c.key === key && c.vals && (!c.part || has(c.vals, field))) {
+            // O serviço responde todos os campos do token (registro que não
+            // existe = vazios): campo ausente é busca que falhou.
+            if (!has(c.vals, field)) return { value: '', pending: false, unknown: true };
+            return { value: c.vals[field] == null ? '' : String(c.vals[field]), pending: false, unknown: false };
+        }
+        load(sel, key);
+        if (sel._madRel.vals) return api.record(scope, combo, field, from);   // respondeu na hora
+        sel._madRel.when = true;
+        return { value: '', pending: true, unknown: false };
+    };
+
+    // Condições do formulário que ainda esperam um registro: promise que
+    // termina quando todos chegarem (ou em `ms`); null sem nenhuma esperando.
+    // O Salvar espera por ela: obrigatório e escondido decididos com o
+    // registro escolhido, não com o anterior.
+    api.settle = function (form, ms) {
+        if (!form || !form.querySelectorAll) return null;
+        var sels = form.querySelectorAll('[' + TOKEN + ']'), waits = [];
+        for (var i = 0; i < sels.length; i++) {
+            var c = sels[i]._madRel;
+            if (c && !c.vals && c.when && c.wait) waits.push(c.wait);
+        }
+        if (!waits.length) return null;
+        return Promise.race([
+            Promise.all(waits),
+            new Promise(function (ok) { setTimeout(ok, ms || 4000); }),
+        ]).then(function () { return new Promise(function (ok) { setTimeout(ok, 0); }); });
     };
 
     // Combos que a expressão lê por `{combo->campo}` (fora de aspas não é
@@ -4152,6 +4256,13 @@ var _madRel = (function () {
     api.rewrite = function (js) {
         return String(js).replace(new RegExp(api.RE.source, 'g'), function (_, c, f) {
             return '$v.rel(' + JSON.stringify(c) + ',' + JSON.stringify(f) + ')';
+        });
+    };
+
+    // O mesmo, sem mexer no que está entre aspas (texto da condição).
+    api.rewriteCode = function (js) {
+        return String(js).replace(/'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"|\{[a-zA-Z_]\w*->[a-zA-Z_]\w*\}/g, function (part) {
+            return part.charAt(0) === '{' ? api.rewrite(part) : part;
         });
     };
 

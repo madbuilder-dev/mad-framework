@@ -18,6 +18,11 @@ namespace Mad\Form;
  * como campo À VISTA — a validação continua valendo, como antes. Nunca executa
  * código: é um analisador próprio, sem eval.
  *
+ * `{combo->campo}` (fórum #478) é o campo do registro escolhido num combo de
+ * Model da tela. O valor vem SÓ de `$records`, que o servidor lê do banco
+ * ({@see ComboFieldRef::whenValues()}), nunca do que o formulário mandou; sem
+ * ele é "não sei", como no navegador quando não há como ler o registro.
+ *
  * Fórum #402: "Validar documento" recusava o CPF escondido pela própria
  * condição (pessoa jurídica) — ver MadForm::_declaredDocumentErrors().
  */
@@ -35,7 +40,8 @@ final class WhenCondition
 
     /**
      * Os campos que a condição lê (`{campo}` e `$v('campo')`), sem repetir;
-     * null quando a expressão não é do pedaço que o servidor entende.
+     * null quando a expressão não é do pedaço que o servidor entende ou lê um
+     * `{combo->campo}`: quem pergunta (o botão) não tem o registro do combo.
      *
      * @return list<string>|null
      */
@@ -51,6 +57,9 @@ final class WhenCondition
         }
         $out = [];
         foreach ($tokens as $t) {
+            if ($t[0] === 'rel') {
+                return null;
+            }
             if ($t[0] === 'field') {
                 $out[(string) $t[1]] = true;
             }
@@ -62,9 +71,10 @@ final class WhenCondition
     /**
      * true/false pela condição; null quando não dá para saber.
      *
-     * @param array<string, mixed> $values valores enviados pelo formulário
+     * @param array<string, mixed>  $values  valores enviados pelo formulário
+     * @param array<string, string> $records `'combo->campo' => texto`, lidos do banco
      */
-    public static function evaluate(string $expr, array $values): ?bool
+    public static function evaluate(string $expr, array $values, array $records = []): ?bool
     {
         $expr = trim($expr);
         if ($expr === '' || strlen($expr) > 2000) {
@@ -74,11 +84,11 @@ final class WhenCondition
         if ($tokens === null) {
             return null;
         }
-        $p = new class($tokens, $values) {
+        $p = new class($tokens, $values, $records) {
             private int $i = 0;
 
-            /** @param list<array{0:string,1:mixed}> $t @param array<string,mixed> $v */
-            public function __construct(private array $t, private array $v) {}
+            /** @param list<array{0:string,1:mixed}> $t @param array<string,mixed> $v @param array<string,string> $r */
+            public function __construct(private array $t, private array $v, private array $r) {}
 
             public function run(): mixed
             {
@@ -195,6 +205,8 @@ final class WhenCondition
                             return (string) $val;
                         }
                         throw new \UnexpectedValueException('valor que não é texto');
+                    case 'rel':
+                        return $this->r[$tok[1]] ?? throw new \UnexpectedValueException('registro do combo não lido');
                     case 'str':
                     case 'num':
                         return $tok[1];
@@ -234,10 +246,10 @@ final class WhenCondition
                 continue;
             }
             if ($c === '{') {
-                if (!preg_match('/\G\{([A-Za-z_]\w*)\}/', $s, $m, 0, $i)) {
+                if (!preg_match('/\G\{([A-Za-z_]\w*(->[A-Za-z_]\w*)?)\}/', $s, $m, 0, $i)) {
                     return null;
                 }
-                $out[] = ['field', $m[1]];
+                $out[] = [isset($m[2]) ? 'rel' : 'field', $m[1]];
                 $i += strlen($m[0]);
                 continue;
             }

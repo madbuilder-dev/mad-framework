@@ -8574,7 +8574,12 @@ class MadForm
             // forjada não esconde um campo que está à vista. Condição que o
             // servidor não sabe avaliar = campo à vista (confere, como antes).
             $when = is_array($props) ? (string) ($props['visibleWhen'] ?? '') : '';
-            if ($when !== '' && WhenCondition::evaluate($when, $data) === false) {
+            // `{combo->campo}` na condição (fórum #478): o campo do registro
+            // escolhido, lido do banco com o filtro do combo — nunca o que o
+            // navegador mandar com esse nome.
+            $rel = $when !== '' && is_array($props['whenCombos'] ?? null)
+                ? ComboFieldRef::whenValues($when, $data, $props['whenCombos']) : [];
+            if ($when !== '' && WhenCondition::evaluate($when, $data, $rel) === false) {
                 continue;
             }
             $key = \Mad\Support\MadDocument::problem($value, $kind);

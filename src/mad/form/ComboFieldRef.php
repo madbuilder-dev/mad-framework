@@ -27,6 +27,12 @@ use Mad\Database\DataScope;
  * da TELA usam — o navegador não escolhe campo). No Salvar, o servidor lê o
  * mesmo campo do mesmo registro ({@see valuesFor()}) e refaz a conta com o
  * DateFormula — o mesmo resultado dos dois lados.
+ *
+ * Nas condições do campo (`visible-when`, `required-when`, `disabled-when`,
+ * `readonly-when` — fórum #478) é o mesmo `{combo->campo}`, com duas
+ * diferenças: o registro precisa passar pelo filtro do próprio combo nos dois
+ * lados ({@see whenValues()}), e o do registro já escolhido vai com a tela, para
+ * o campo não piscar ao abrir.
  */
 final class ComboFieldRef
 {
@@ -101,6 +107,80 @@ final class ComboFieldRef
         }
 
         return array_slice($fields, 0, 50);
+    }
+
+    /**
+     * Os campos que as CONDIÇÕES (`x-mad-when:*`) de um HTML já desenhado leem
+     * do registro do combo `$combo` (fora de aspas) — fórum #478.
+     *
+     * @return list<string>
+     */
+    public static function whenFieldsInHtml(string $html, string $combo): array
+    {
+        if ($combo === '' || !str_contains($html, 'x-mad-when:')) {
+            return [];
+        }
+        $fields = [];
+        if (preg_match_all('/\sx-mad-when:[a-z]+="([^"]*)"/', $html, $attrs)) {
+            foreach (array_unique($attrs[1]) as $value) {
+                $expr = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                foreach (self::refs($expr)[$combo] ?? [] as $f) {
+                    if (!in_array($f, $fields, true)) {
+                        $fields[] = $f;
+                    }
+                }
+            }
+        }
+
+        return array_slice($fields, 0, 50);
+    }
+
+    /**
+     * O registro escolhido, pela MESMA porta do serviço do combo: o filtro dele
+     * (`query_sql`) e o Model com os escopos de empresa e unidade. Fora disso,
+     * apagado ou sem escolha = null.
+     *
+     * @param array<string, mixed> $config config do auto-fill do combo
+     */
+    public static function filtered(array $config, mixed $value): ?object
+    {
+        if (!is_scalar($value) || trim((string) $value) === '' || (string) ($config['model'] ?? '') === '') {
+            return null;
+        }
+
+        return \Mad\Service\MadAutoFillService::loadRecord(
+            (string) ($config['database'] ?? ''),
+            (string) $config['model'],
+            (string) ($config['key'] ?? '') ?: 'id',
+            (string) $value,
+            (string) ($config['query_sql'] ?? ''),
+            (array) ($config['query_bindings'] ?? []),
+        );
+    }
+
+    /**
+     * Os `{combo->campo}` de uma condição, lidos do BANCO, para o
+     * WhenCondition::evaluate(). Combo que não veio na config (fora do
+     * formulário, sem Model) fica de fora: a condição é "não sei".
+     *
+     * @param array<string, mixed>                $values valores enviados pelo formulário
+     * @param array<string, array<string, mixed>> $combos combo => config do auto-fill
+     * @return array<string, string>
+     */
+    public static function whenValues(string $expr, array $values, array $combos): array
+    {
+        $out = [];
+        foreach (self::refs($expr) as $combo => $fields) {
+            if (!is_array($combos[$combo] ?? null) || !array_key_exists($combo, $values)) {
+                continue;
+            }
+            $record = self::filtered($combos[$combo], $values[$combo]);
+            foreach ($fields as $field) {
+                $out[$combo . '->' . $field] = $record === null ? '' : self::read($record, $field);
+            }
+        }
+
+        return $out;
     }
 
     /**

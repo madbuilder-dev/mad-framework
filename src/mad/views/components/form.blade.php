@@ -34,9 +34,9 @@
     $_leaveAttrs = ($_read === '' && \Mad\Support\FormConfirmLeave::forForm($confirmLeave ?? null, (string) $submit))
         ? \Mad\Support\FormConfirmLeave::attrs() : '';
     // token() é chamado APÓS o slot renderizar → todos os fields já foram registrados
-    $token  = \Mad\Form\MadFormRegistry::token();
+    $token  = \Mad\Form\MadFormRegistry::token((string) $slot);
     // Combos de chave de relação (fórum #291 r4): troca o marcador só se houver campo `rel->campo` aqui.
-    $__slotHtml = \Mad\Form\MadFormRegistry::resolveRelCombos((string) $slot);
+    $__slotHtml = \Mad\Form\MadFormRegistry::resolveRelCombos((string) $slot, is_array($whenRel ?? null) ? $whenRel : []);
 @endphp
 <form novalidate enctype="multipart/form-data"
     @if($id)     id="{{ $id }}"                       @endif

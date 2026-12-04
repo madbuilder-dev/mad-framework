@@ -2648,6 +2648,16 @@ const MadWire = (() => {
         const raw  = form.dataset.madSubmit || '';
         const wrapper = raw ? _getWrapper(form) : null;
         if (!wrapper) return;
+        // Condição que lê `{combo->campo}` e ainda busca o registro que a pessoa
+        // acabou de escolher (fórum #478): o Salvar espera o resultado. O 2º
+        // clique nessa espera é o mesmo Salvar.
+        if (form._madSettling) return;
+        const settle = window._madRel && typeof window._madRel.settle === 'function' ? window._madRel.settle(form) : null;
+        if (settle) {
+            form._madSettling = true;
+            try { await settle; } finally { form._madSettling = false; }
+            if (!form.isConnected) return;
+        }
         // Obrigatório (`required` e `required-when`) vazio segura o Salvar e
         // avisa no próprio campo — o form é `novalidate`, então sem isto o
         // asterisco era só desenho (mad-ui.js, _madWhen.blockSubmit).
