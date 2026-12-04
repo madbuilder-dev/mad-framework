@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.381.1] — 2026-12-04
+
+### Correções
+
+- **App gerado:** `php artisan optimize` e `php artisan view:cache` não param mais nas telas com `<x-page-header>`, como a de logs. As telas ficam preparadas do jeito que o app as abre.
+
 ## [5.381.0] — 2026-12-04
 
 ### Novidades

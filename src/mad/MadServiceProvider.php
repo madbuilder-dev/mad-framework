@@ -812,6 +812,14 @@ class MadServiceProvider extends ServiceProvider
                 : new \Mad\Console\MadViewClearCommand($app['files']);
         });
 
+        // `view:cache` (e o `optimize`) compilam as telas do MadBlade com o compilador
+        // dele: o do Laravel parava em `<x-page-header>` e derrubava o `optimize`.
+        $this->app->extend(\Illuminate\Foundation\Console\ViewCacheCommand::class, function ($command) {
+            return $command instanceof \Mad\Console\MadViewCacheCommand
+                ? $command
+                : new \Mad\Console\MadViewCacheCommand();
+        });
+
         // `route:cache` (e o `optimize`) guardam também o mapa de endereços e a
         // herança de permissão, que só existem quando os arquivos de rota rodam.
         $this->app->extend(\Illuminate\Foundation\Console\RouteCacheCommand::class, function ($command, $app) {

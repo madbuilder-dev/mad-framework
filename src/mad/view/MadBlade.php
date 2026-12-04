@@ -1529,6 +1529,34 @@ class MadBlade
     }
 
     /**
+     * Pastas onde esta fábrica procura as telas: as do app, as do framework e as
+     * dos pacotes (`addNamespace`). É o que o `view:cache` compila.
+     *
+     * @return list<string>
+     */
+    public static function viewPaths(): array
+    {
+        $finder = self::factory()->getFinder();
+        $paths = $finder->getPaths();
+        foreach ($finder->getHints() as $hint) {
+            $paths = array_merge($paths, (array) $hint);
+        }
+
+        return array_values(array_unique($paths));
+    }
+
+    /**
+     * Compila a tela no cache do MadBlade, o mesmo que a abertura usa. O nome do
+     * compilado sai do caminho: passe-o escrito como a busca o monta (pasta de
+     * {@see viewPaths()} + nome do arquivo), não o caminho real.
+     */
+    public static function precompile(string $path): void
+    {
+        self::factory();
+        self::$compiler->compile($path);
+    }
+
+    /**
      * Volta a conferir a data de cada blade na próxima renderização (fw#668).
      *
      * O motor do Illuminate guarda as views que já conferiu e, daí em diante,
