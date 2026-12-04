@@ -1641,19 +1641,39 @@ class MadBlade
         self::ensureDir($dir);
         // Nome por hash do CONTEUDO: template mudou → arquivo novo → recompila.
         $path = $dir . '/' . sha1($template) . '.blade.php';
-        if (!is_file($path)) {
-            file_put_contents($path, $template);
-        }
 
         $obLevel = ob_get_level();
-        try {
-            return $factory->file($path, self::withErrors(array_merge(self::$shared, $data)))->render();
-        } catch (\Throwable $e) {
-            while (ob_get_level() > $obLevel) {
-                ob_end_clean();
+        for ($try = 1; ; $try++) {
+            try {
+                if (!is_file($path)) {
+                    self::writeInline($path, $template);
+                }
+
+                return $factory->file($path, self::withErrors(array_merge(self::$shared, $data)))->render();
+            } catch (\Throwable $e) {
+                while (ob_get_level() > $obLevel) {
+                    ob_end_clean();
+                }
+                $factory->flushState();
+                // O cache das telas foi limpo entre gravar e ler este arquivo
+                // (fórum #479): ele ainda não começou a ser desenhado, grava de novo.
+                clearstatcache(true, $path);
+                if ($try === 3 || $e instanceof \Illuminate\View\ViewException || is_file($path) || !str_contains($e->getMessage(), $path)) {
+                    throw $e;
+                }
             }
-            $factory->flushState();
-            throw $e;
+        }
+    }
+
+    /** Grava de uma vez (arquivo ao lado + rename): outro pedido nunca lê pela metade. */
+    private static function writeInline(string $path, string $template): void
+    {
+        self::ensureDir(dirname($path));
+        $tmp = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
+        if (@file_put_contents($tmp, $template) === false || !@rename($tmp, $path)) {
+            @unlink($tmp);
+            // sem rename (disco cheio, permissão): o erro de sempre, com o motivo
+            file_put_contents($path, $template);
         }
     }
 
@@ -2095,7 +2115,7 @@ HTML;
         self::$compiler->setAppViewsPath($views);
 
         $resolver = new \Illuminate\View\Engines\EngineResolver();
-        $resolver->register('blade', fn () => new \Illuminate\View\Engines\CompilerEngine(self::$compiler, $files));
+        $resolver->register('blade', fn () => new MadCompilerEngine(self::$compiler, $files));
         $resolver->register('php',   fn () => new \Illuminate\View\Engines\PhpEngine($files));
 
         // app views primeiro (permite sobrescrever componentes mad)

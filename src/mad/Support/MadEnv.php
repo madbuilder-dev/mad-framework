@@ -56,17 +56,23 @@ final class MadEnv
     /** Valor cru (texto) da variável, ou `null` se ausente/vazia. */
     public static function get(string $key): ?string
     {
+        return self::process($key) ?? self::fromConfig($key);
+    }
+
+    /**
+     * Só o ambiente do processo, sem o que o cache da configuração guardou: para
+     * quem precisa saber como o app sobe SEM esse cache.
+     */
+    public static function process(string $key): ?string
+    {
         foreach ([$_ENV[$key] ?? null, $_SERVER[$key] ?? null] as $v) {
             if (is_scalar($v) && trim((string) $v) !== '') {
                 return trim((string) $v);
             }
         }
         $v = getenv($key);
-        if (is_string($v) && trim($v) !== '') {
-            return trim($v);
-        }
 
-        return self::fromConfig($key);
+        return is_string($v) && trim($v) !== '' ? trim($v) : null;
     }
 
     /** A variável está ligada? Mesma leitura do `(bool) env(...)` do Laravel. */

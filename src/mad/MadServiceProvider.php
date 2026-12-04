@@ -819,6 +819,23 @@ class MadServiceProvider extends ServiceProvider
                 ? $command
                 : new \Mad\Console\MadRouteCacheCommand($app['files']);
         });
+
+        // Limpar o cache das telas não derruba quem está usando o app (fórum #479).
+        // O motor do MadBlade é montado lá; aqui, o das views do Laravel, com o
+        // mesmo gancho de fim de pedido. Pacote que troca o motor depois continua valendo.
+        $this->app->extend('view.engine.resolver', function ($resolver) {
+            $resolver->register('blade', static function () {
+                $app = \Illuminate\Container\Container::getInstance();
+                $engine = new \Mad\View\MadCompilerEngine($app->make('blade.compiler'), $app->make('files'));
+                $app->terminating(static function () use ($engine) {
+                    $engine->forgetCompiledOrNotExpired();
+                });
+
+                return $engine;
+            });
+
+            return $resolver;
+        });
     }
 
     private function registerMigrator(): void

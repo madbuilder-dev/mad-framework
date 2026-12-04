@@ -36,13 +36,52 @@ final class MadRouteCacheGuard
     /** A impressão da configuração, no contêiner: calculada na mesma fase por quem gera e por quem confere. */
     private const FINGERPRINT = 'mad.route_cache.fingerprint';
 
+    /** Data de um cache aposentado por {@see retire()}. */
+    private const RETIRED = 1;
+
+    /** Aposentado há mais que isto (limpeza que não terminou): apaga. */
+    private const RETIRED_TTL = 10;
+
+    /**
+     * Aposenta o cache de rotas ou de eventos antes de apagar (fórum #479): os
+     * pedidos novos já o ignoram, e os que começaram com ele ainda o acham — o
+     * Laravel decide cedo no pedido e só lê o arquivo no fim do boot, então
+     * apagar direto dava erro para quem estava no meio. Quem chama espera um
+     * instante e roda o `*:clear`.
+     *
+     * @return bool false = não há cache, ou o arquivo é de outro usuário
+     */
+    public static function retire(string $cache): bool
+    {
+        return is_file($cache) && @touch($cache, self::RETIRED);
+    }
+
+    /** Cache aposentado há pouco: este pedido segue sem ele. */
+    private static function skipRetired(Application $app, string $binding, string $cache): bool
+    {
+        if (!is_file($cache) || (int) @filemtime($cache) !== self::RETIRED) {
+            return false;
+        }
+        if (time() - (int) @filectime($cache) >= self::RETIRED_TTL) {
+            return @unlink($cache);
+        }
+        $app->instance($binding, false);
+
+        return true;
+    }
+
     /**
      * @return bool true se o cache estava velho (apagado ou não)
      */
     public static function forgetStale(Application $app): bool
     {
         try {
+            self::skipRetired($app, 'events.cached', $app->getCachedEventsPath());
+
             $cache = $app->getCachedRoutesPath();
+            if (self::skipRetired($app, 'routes.cached', $cache)) {
+                return true;
+            }
             if (!is_file($cache)) {
                 return false;
             }

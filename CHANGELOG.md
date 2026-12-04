@@ -12,6 +12,17 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.381.0] — 2026-12-04
+
+### Novidades
+
+- **App gerado:** a Central de Comando ganha, em Operações, o card **Limpar caches**: faz o app ler de novo o `.env`, as rotas, os eventos e as telas sem um deploy. Só o administrador da Central usa, e as sessões e o cache de dados do app não mudam.
+
+### Correções
+
+- **App gerado:** limpar o cache das telas com gente usando o app (no deploy ou pelo card novo) não dá mais erro para quem está abrindo uma tela.
+- **App gerado:** na Central de Comando, o texto dos botões principais volta a aparecer no tema escuro.
+
 ## [5.380.0] — 2026-12-04
 
 ### Novidades
