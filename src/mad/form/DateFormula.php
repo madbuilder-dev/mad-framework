@@ -6,6 +6,7 @@ namespace Mad\Form;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use Mad\Database\DataScope;
 use Mad\Support\BusinessDays;
 use Mad\Support\DateMask;
 
@@ -76,10 +77,8 @@ final class DateFormula
     /** Relógio (o teste troca). */
     private static ?DateTimeImmutable $clock = null;
 
-    /** @var array{wd: list<int>, from: int, to: int, h: array<string, true>}|null */
-    private static ?array $calendarMemo = null;
-
-    private static ?int $calendarYear = null;
+    /** Calendário do app guardado por pedido e por empresa/unidade ({@see DataScope::memo()}). */
+    private const CALENDAR_MEMO = 'date_formula.calendar';
 
     /** @var array{wd: list<int>, from: int, to: int, h: array<string, true>}|null */
     private static ?array $calendarOverride = null;
@@ -87,7 +86,7 @@ final class DateFormula
     public static function useClock(?DateTimeImmutable $now): void
     {
         self::$clock = $now;
-        self::$calendarMemo = null;
+        self::flush();
     }
 
     /**
@@ -109,7 +108,7 @@ final class DateFormula
     /** Esquece o calendário guardado (teste, troca de provedor de feriados). */
     public static function flush(): void
     {
-        self::$calendarMemo = null;
+        DataScope::flushMemo(self::CALENDAR_MEMO);
     }
 
     /**
@@ -151,9 +150,13 @@ final class DateFormula
             return self::$calendarOverride;
         }
         $year = (int) self::now()->format('Y');
-        if (self::$calendarMemo !== null && self::$calendarYear === $year) {
-            return self::$calendarMemo;
-        }
+
+        return DataScope::memo(self::CALENDAR_MEMO, DataScope::tenantConnection() . '|' . $year, static fn (): array => self::appCalendar($year));
+    }
+
+    /** @return array{wd: list<int>, from: int, to: int, h: array<string, true>} */
+    private static function appCalendar(int $year): array
+    {
         $from = $year - self::CAL_YEARS;
         $to = $year + self::CAL_YEARS;
         $holidays = [];
@@ -164,9 +167,8 @@ final class DateFormula
         } catch (\Throwable) {
             $holidays = [];
         }
-        self::$calendarYear = $year;
 
-        return self::$calendarMemo = [
+        return [
             'wd'   => BusinessDays::workingDays(),
             'from' => $from,
             'to'   => $to,

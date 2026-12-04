@@ -118,9 +118,9 @@ abstract class MadDashboard extends MadComponent implements MadFilterable
      *
      * Builders/closures NÃO entram em cacheableViewData() (não serializam) —
      * ficam no view() e são cobertos pelo Mad\Database\QueryCache do engine.
-     * Multi-unidade / tenant em pool: a chave já inclui tenant e unidade
-     * ({@see viewCacheKey()}). Escopo de domínio próprio (franquia, carteira
-     * do usuário…) ainda vai em {@see cacheKeyExtra()}.
+     * Multi-unidade / tenant em pool / banco por empresa: a chave já inclui
+     * tenant, unidade e banco ({@see viewCacheKey()}). Escopo de domínio próprio
+     * (franquia, carteira do usuário…) ainda vai em {@see cacheKeyExtra()}.
      *
      * BÔNUS (fallback por página): se o global `mad.chart.cache_ttl` está
      * desligado, este TTL também é aplicado ao QueryCache dos charts
@@ -804,10 +804,16 @@ abstract class MadDashboard extends MadComponent implements MadFilterable
      * era servido à outra. Fica AQUI, e não no cacheKeyExtra(), para valer
      * mesmo quando o host sobrescreve o extra. Escopo de domínio próprio
      * (franquia, carteira do usuário…) continua no cacheKeyExtra().
+     *
+     * Com um banco por empresa (modo Dedicado) entra também o banco físico: ali
+     * a Multi-unidade pode estar desligada e o escopo acima ficar vazio.
      */
     protected function viewCacheKey(): string
     {
-        $scope = \Mad\Database\DataScope::cacheKey(false, (bool) $this->applyUnitFilter);
+        $scope = implode('.', array_filter([
+            \Mad\Database\DataScope::cacheKey(false, (bool) $this->applyUnitFilter),
+            \Mad\Database\DataScope::databaseKey(),
+        ], static fn (string $s): bool => $s !== ''));
 
         return 'maddash:' . str_replace('\\', '.', static::class)
             . ($scope !== '' ? ':' . $scope : '')

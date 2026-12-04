@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mad\Form;
 
+use Mad\Database\DataScope;
+
 /**
  * `{combo->campo}` nas expressões do "Preencher valor quando" (`fill-value`) e
  * do campo calculado (`compute`) — fórum #440: o campo `campo` do registro
@@ -31,13 +33,17 @@ final class ComboFieldRef
     /** `{combo->campo}` (também com `->` escapado no HTML). */
     public const RE = '/\{([A-Za-z_]\w*)->([A-Za-z_]\w*)\}/';
 
-    /** Registros já carregados nesta requisição: classe|chave|valor => registro|null. */
-    private static array $memo = [];
+    /**
+     * Registros já carregados neste pedido (banco|classe|chave|valor => registro|null),
+     * no {@see DataScope::memo()}: o próximo pedido, e outra empresa ou unidade,
+     * lê de novo. Um `static` aqui atravessava os pedidos do mesmo processo.
+     */
+    private const MEMO = 'combo_field_ref';
 
-    /** Esquece os registros carregados (teste; novo request no Octane). */
+    /** Esquece os registros carregados (teste; quem altera o registro no meio do pedido). */
     public static function flush(): void
     {
-        self::$memo = [];
+        DataScope::flushMemo(self::MEMO);
     }
 
     /** A expressão lê algum `{combo->campo}` (fora de aspas)? */
@@ -158,12 +164,12 @@ final class ComboFieldRef
             if (!is_string($cls) || !is_subclass_of($cls, \Illuminate\Database\Eloquent\Model::class)) {
                 return null;
             }
-            $memoKey = $cls . '|' . $key . '|' . (string) $value;
-            if (!array_key_exists($memoKey, self::$memo)) {
-                self::$memo[$memoKey] = $cls::query()->where($key, '=', (string) $value)->first();
-            }
 
-            return self::$memo[$memoKey];
+            return DataScope::memo(
+                self::MEMO,
+                DataScope::tenantConnection() . '|' . $cls . '|' . $key . '|' . (string) $value,
+                static fn (): ?object => $cls::query()->where($key, '=', (string) $value)->first(),
+            );
         } catch (\Throwable) {
             return null;
         }

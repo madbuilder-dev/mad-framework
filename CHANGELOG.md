@@ -12,6 +12,14 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.378.9] — 2026-12-04
+
+### Correções
+
+- **Dashboard:** em sistema com um banco de dados por empresa e o cache de gráficos ou de dashboard ligado, o cache agora é separado por empresa. Se é o seu caso, atualize o Mad Framework; nas telas não há nada a mudar. Nos outros sistemas nada muda.
+- **Formulário:** a conta que usa um campo do registro escolhido no combo (`{combo->campo}`), as fórmulas em dias úteis e os prazos do workflow sempre usam os cadastros atuais da empresa e da unidade em uso. Interessa a quem tem um banco de dados por empresa, usa Octane ou faz essas contas na fila: basta atualizar o Mad Framework.
+- **Workflow:** em sistema com um banco de dados por empresa, o vencimento do link enviado a uma pessoa externa agora aparece no histórico de cada empresa. Para receber esta correção, republique o projeto.
+
 ## [5.378.8] — 2026-12-04
 
 ### Melhorias

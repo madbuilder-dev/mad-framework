@@ -8,7 +8,9 @@ namespace Mad\Database;
  *
  * Chave = conexão + SQL + bindings: qualquer filtro aplicado ao builder já
  * está nos bindings, então cada combinação de filtros vira uma entrada
- * própria (write-through conforme o usuário navega).
+ * própria (write-through conforme o usuário navega). Com um banco por empresa
+ * (modo Dedicado) o banco físico também entra: o nome da conexão é o mesmo em
+ * todas elas ({@see DataScope::databaseKey()}). Sem isso a chave é a de sempre.
  *
  * OFF por default (`mad.chart.cache_ttl` = 0) — comportamento idêntico ao
  * atual em apps que não configuram. Falha do store NUNCA derruba o chart:
@@ -26,7 +28,8 @@ class QueryCache
             return $exec();
         }
 
-        $key = 'madchart:' . md5($conn . '|' . $sql . '|' . json_encode($binds, JSON_PARTIAL_OUTPUT_ON_ERROR));
+        $db  = DataScope::databaseKey($conn);
+        $key = 'madchart:' . md5($conn . ($db !== '' ? '@' . $db : '') . '|' . $sql . '|' . json_encode($binds, JSON_PARTIAL_OUTPUT_ON_ERROR));
 
         // Armazena JSON, não o objeto serializado: serialize() de Collection/
         // stdClass com props protegidas contém NULL BYTES (\0*\0items) e o

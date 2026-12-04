@@ -6,6 +6,7 @@ namespace Mad\Support;
 
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
+use Mad\Database\DataScope;
 use Mad\Support\Holidays\BrazilNationalHolidays;
 
 /**
@@ -34,13 +35,17 @@ use Mad\Support\Holidays\BrazilNationalHolidays;
  * com os SEUS dias da semana úteis e feriados:
  *
  *   BusinessDays::addBusinessDays($inicio, 10, new BusinessCalendar('projeto:12', [1, 2, 3, 4, 5, 6], $feriados));
- * A lista de cada ano×unidade fica em
- * memória por {@see CACHE_TTL} segundos (worker de fila vê feriado novo sem
- * reiniciar); {@see flush()} zera na hora.
+ *
+ * A lista de cada ano×unidade fica em memória, separada por empresa, por
+ * {@see CACHE_TTL} segundos (worker de fila vê feriado novo sem reiniciar);
+ * {@see flush()} zera na hora.
  */
 final class BusinessDays
 {
     public const CACHE_TTL = 60;
+
+    /** Listas (ano × unidade × empresa) guardadas antes de recomeçar. */
+    private const MEMO_MAX = 500;
 
     /** Teto de dias corridos percorridos numa conta (calendário sem dia útil). */
     private const MAX_SCAN_DAYS = 3660;
@@ -244,10 +249,17 @@ final class BusinessDays
     /** @return array<string,string> */
     private static function yearHolidays(int $year, BusinessCalendar|int|null $unitId): array
     {
-        $key = $year . '|' . ($unitId instanceof BusinessCalendar ? 'c:' . $unitId->key : ($unitId ?? ''));
+        // A lista é da empresa e da unidade de agora: o provedor do app pode ler
+        // a tabela de feriados no banco delas, e este memo atravessa os pedidos.
+        // Os nacionais são iguais para todos (a conta roda dia a dia: sem custo).
+        $shared = ! $unitId instanceof BusinessCalendar && self::provider() instanceof BrazilNationalHolidays;
+        $key = ($shared ? '' : DataScope::processKey()) . '|' . $year . '|' . ($unitId instanceof BusinessCalendar ? 'c:' . $unitId->key : ($unitId ?? ''));
         $now = microtime(true);
         if (isset(self::$memo[$key]) && $now - self::$memo[$key][0] < self::CACHE_TTL) {
             return self::$memo[$key][1];
+        }
+        if (count(self::$memo) >= self::MEMO_MAX) {
+            self::$memo = []; // processo longo com muitas empresas: recomeça em vez de crescer
         }
 
         if ($unitId instanceof BusinessCalendar) {

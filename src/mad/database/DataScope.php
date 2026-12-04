@@ -18,6 +18,10 @@ namespace Mad\Database;
  *  - {@see cacheKey()}: segmento de chave para cache PERSISTENTE (facade Cache).
  *                       Vazio com a tenancy desligada — a chave de um app de
  *                       unidade única não muda.
+ *  - {@see databaseKey()}: segmento de chave do BANCO FÍSICO, para cache
+ *                       persistente no modo Dedicado (um banco por empresa): a
+ *                       conexão mantém o nome e troca de banco a cada request.
+ *                       Vazio em app sem banco por empresa.
  *  - {@see memo()}    : memo POR REQUEST (binding `scoped` do container: o
  *                       Octane e o queue worker descartam a cada request/job),
  *                       com a chave já prefixada pelo escopo — trocar de
@@ -76,8 +80,113 @@ final class DataScope
     }
 
     /**
+     * Segmento de chave do banco físico por trás da conexão (sem argumento: de
+     * todas as conexões que mudam por empresa), para o que fica guardado ALÉM
+     * do request. No modo Dedicado o nome da conexão é o mesmo em todas as
+     * empresas, então nome + SQL + bindings não dizem de quem é o dado.
+     *
+     * Sem banco por empresa devolve '' e nenhuma chave muda. Com ele, o banco
+     * principal também ganha segmento: é mais um banco entre os das empresas.
+     *
+     * É um HMAC com a chave do app: nem host, nem usuário, nem nome do banco
+     * aparecem na chave, e a senha não entra na conta. O usuário entra porque em
+     * alguns bancos ele define o schema (Oracle; `"$user"` no PostgreSQL).
+     */
+    public static function databaseKey(?string $connection = null): string
+    {
+        if (! self::databasePerTenant()) {
+            return '';
+        }
+
+        $names = $connection !== null
+            ? [$connection]
+            : (array) self::config('mad.tenant.data_connections', ['business', 'comm', 'ged', 'ai']);
+
+        $parts = [];
+        foreach ($names as $name) {
+            // A config DECLARADA agora, não a do objeto Connection: um builder
+            // criado antes da troca reconecta pelo nome, no banco atual.
+            $config = self::config('database.connections.' . $name, null);
+            if (is_array($config)) {
+                $parts[(string) $name] = self::databaseIdentity($config);
+            }
+        }
+        if ($parts === []) {
+            return '';
+        }
+        ksort($parts);
+
+        return 'db' . substr(hash_hmac(
+            'sha256',
+            (string) json_encode($parts, JSON_PARTIAL_OUTPUT_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE),
+            (string) self::config('app.key', ''),
+        ), 0, 24);
+    }
+
+    /** Cada empresa pode ter o próprio banco (modo Dedicado), ou uma já está aplicada agora. */
+    private static function databasePerTenant(): bool
+    {
+        if ((string) self::config('mad.general.multi_database', '0') === '1') {
+            return true;
+        }
+
+        return self::tenantConnection() !== '';
+    }
+
+    /**
+     * O que diz QUAL banco é. Sai a senha (inclusive a da `url` e a dos hosts de
+     * leitura/escrita) e o que não muda o banco; chave desconhecida fica — na
+     * dúvida são bancos diferentes.
+     */
+    private static function databaseIdentity(array $config): array
+    {
+        if (is_string($config['url'] ?? null) && $config['url'] !== '') {
+            try {
+                $config = (new \Illuminate\Support\ConfigurationUrlParser())->parseConfiguration($config);
+            } catch (\Throwable) {
+                // url inválida: fica de fora do cálculo como a senha.
+            }
+        }
+        unset($config['url'], $config['password'], $config['options'], $config['name']);
+
+        foreach ($config as $key => $value) {
+            if (is_array($value)) {
+                $config[$key] = self::databaseIdentity($value);
+            }
+        }
+        ksort($config);
+
+        return $config;
+    }
+
+    /**
+     * Escopo corrente + o banco da empresa aplicada (modo Dedicado: a conexão
+     * mantém o nome e troca de banco). Para o memo em `static` que precisa
+     * durar mais que o request: sem isto, num processo que atende vários
+     * requests, o dado de uma empresa ou unidade responde pela seguinte.
+     */
+    public static function processKey(): string
+    {
+        return self::cacheKey(false, true) . '@' . self::tenantConnection();
+    }
+
+    /** Conexão da empresa aplicada agora ('' = banco principal, ou app sem banco por empresa). */
+    public static function tenantConnection(): string
+    {
+        try {
+            return class_exists('\\TenantConnectionResolver') ? (string) \TenantConnectionResolver::current() : '';
+        } catch (\Throwable) {
+            return '';
+        }
+    }
+
+    /**
      * Memo por request, isolado por escopo (tenant/unidade/usuário). Fora de um
      * app Laravel (sem container) só computa.
+     *
+     * A chave não traz o banco físico: um comando ou job que aplica uma empresa
+     * depois da outra, sem descartar o container, põe {@see tenantConnection()}
+     * na própria chave.
      *
      * @template T
      * @param callable(): T $compute
