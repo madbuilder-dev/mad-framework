@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.382.0] — 2026-12-04
+
+### Novidades
+
+- **Listagem (grid):** o título de cada nível do agrupamento aceita um transformer, como a coluna: `group-transform="GridTransformer::tipoRotulos"` mostra "Informática" no lugar do código "01". Vale na tela, no PDF, no Excel e no CSV, sempre como texto. Com vários níveis, use uma lista, um por nível: `:group-transform="['GridTransformer::tipoRotulos', '']"`.
+- **Listagem (grid):** o grupo continua sendo o valor gravado: agrupar e ordenar não mudam, e dois códigos com o mesmo rótulo seguem em grupos separados. Com o "Texto do cabeçalho" (`group-mask`) preenchido, ele vence: o transformer só troca o valor do próprio campo dentro do texto. Valor vazio, ou transformer que não existe mais ou que dá erro, mostra o valor gravado.
+
 ## [5.381.2] — 2026-12-04
 
 ### Correções

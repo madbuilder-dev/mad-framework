@@ -46,6 +46,8 @@ final class GridGroupStream
     private ?GridGroupTotals $map;
     private ?GridGroupTotals $collecting = null;
     private bool $keepLastRow = false;
+    /** fn(int $level, string $value, array $row): ?string — título com group-transform */
+    private ?\Closure $label = null;
 
     // ── Estado que atravessa as janelas ──────────────────────────────────
     /** @var array<int, array{value:string, label:string, totalLabel:?string}> nível => grupo aberto */
@@ -75,6 +77,8 @@ final class GridGroupStream
      * @param \Closure     $start     fn(GridColumn $col, array $row): float
      * @param GridGroupTotals|null $map contagem e totais (null só na coleta)
      * @param array        $state     o `state()` da janela anterior
+     * @param \Closure|null $label    fn(int $level, string $value, array $row): ?string —
+     *        título do nível com transformer (fórum #484); null = sem transformer
      */
     public function __construct(
         array $columns,
@@ -87,7 +91,8 @@ final class GridGroupStream
         \Closure $delta,
         \Closure $start,
         ?GridGroupTotals $map = null,
-        array $state = []
+        array $state = [],
+        ?\Closure $label = null
     ) {
         $this->columns = array_values(array_filter($columns, fn ($c) => $c instanceof GridColumn));
         foreach ($this->columns as $col) {
@@ -107,6 +112,7 @@ final class GridGroupStream
         $this->delta           = $delta;
         $this->start           = $start;
         $this->map             = $map;
+        $this->label           = $label;
 
         $this->open      = $state['open'] ?? [];
         $this->labels    = $state['labels'] ?? [];
@@ -328,6 +334,22 @@ final class GridGroupStream
     {
         $field = $this->fields[$level];
         $mask  = (string) ($this->masks[$level] ?? '');
+        // group-transform: o título que a grade resolveu com o registro (lote)
+        // ou, sem ele, o que ela resolve agora. null = segue a regra de sempre.
+        if ($this->label !== null) {
+            $cacheKey = $field . ':' . $value;
+            if (isset($this->labels[$cacheKey])) {
+                return $this->labels[$cacheKey];
+            }
+            $custom = $this->known[$cacheKey] ?? ($this->label)($level, $value, $row);
+            if ($custom !== null) {
+                if ($level !== 0) {
+                    $this->labels[$cacheKey] = $custom;
+                }
+
+                return $custom;
+            }
+        }
         if ($mask !== '' && strpos($mask, '{') !== false) {
             $cacheKey = $field . ':' . $value;
             if (!isset($this->labels[$cacheKey])) {

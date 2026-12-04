@@ -175,6 +175,14 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
     /** Template de exibição do grupo. Padrão: valor do campo. */
     protected string|array $groupMask = '';
 
+    /**
+     * Transformer do título do grupo, por nível (fórum #484): o mesmo
+     * `transform` da coluna ('GridTransformer::tipoRotulos', 'custom:slug',
+     * token built-in). Texto = todos os níveis; array = um por nível ('' = sem).
+     * Só muda o TEXTO: agrupar e ordenar continuam pelo valor gravado.
+     */
+    protected string|array $groupTransform = '';
+
     /** Totalizar por grupo. */
     protected bool $groupTotal = false;
 
@@ -6613,6 +6621,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         if (empty($this->groupBy) && !empty($this->exportGroupConfig['by'])) {
             $this->groupBy         = $this->exportGroupConfig['by'];
             $this->groupMask       = $this->exportGroupConfig['mask']  ?? '';
+            $this->groupTransform  = $this->exportGroupConfig['transform'] ?? '';
             $this->groupTotal      = (bool)($this->exportGroupConfig['total'] ?? false);
             $this->groupBand       = (string)($this->exportGroupConfig['band'] ?? '');
             $this->groupTotalLabel = (string)($this->exportGroupConfig['totalLabel'] ?? '');
@@ -7764,6 +7773,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         // group-mask do Blade (string '{campo}' ou array p/ multi-nível). Sem
         // isto a quebra do <mad-grid self> sempre cai no valor cru do campo.
         if (!empty($config['groupMask'])) $this->groupMask = $config['groupMask'];
+        if (!empty($config['groupTransform'])) $this->groupTransform = $config['groupTransform'];
         if (isset($config['groupTotal']))  $this->groupTotal = (bool)$config['groupTotal'];
         if (!empty($config['groupBand']))       $this->groupBand       = (string)$config['groupBand'];
         if (!empty($config['groupTotalLabel'])) $this->groupTotalLabel = (string)$config['groupTotalLabel'];
@@ -7804,6 +7814,10 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
                 'band'       => $this->groupBand,
                 'totalLabel' => $this->groupTotalLabel,
             ];
+            // Só com a opção: o estado de quem não usa fica como era.
+            if ($this->_hasGroupTransform()) {
+                $this->exportGroupConfig['transform'] = $this->groupTransform;
+            }
         }
         if (!empty($config['actionSide'])) $this->actionSide = $config['actionSide'];
         if (isset($config['searchable']))     $this->searchable    = (bool)$config['searchable'];
@@ -10446,11 +10460,31 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         $fields = $this->_groupFields();
         if (empty($fields)) return [];
 
-        $masks = $this->_groupMasks($fields);
+        $masks      = $this->_groupMasks($fields);
+        $transforms = $this->_groupTransforms($fields);
 
         $cache = [];
         foreach ($fields as $i => $field) {
             $mask = $masks[$i] ?? '';
+            // Nível com transformer (fórum #484): o título sai daqui, com o
+            // registro da linha à mão — o relatório por janelas lê este cache.
+            if (($transforms[$i] ?? '') !== '') {
+                foreach ($this->_rows as $row) {
+                    $val      = (string)(static::_rowValue($row, $field) ?? '');
+                    $cacheKey = $field . ':' . $val;
+                    if (array_key_exists($cacheKey, $cache)) {
+                        continue;
+                    }
+                    $label = $this->_groupLevelLabel($i, $field, (string) $mask, $val, $row);
+                    if ($label === null && $mask && strpos($mask, '{') !== false) {
+                        $label = static::_renderMask($mask, $row);
+                    }
+                    if ($label !== null) {
+                        $cache[$cacheKey] = $label;
+                    }
+                }
+                continue;
+            }
             if (!$mask || strpos($mask, '{') === false) continue;
 
             // Coleta valores unicos deste campo + um sample row. O balde VAZIO
@@ -10534,6 +10568,77 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         return is_array($this->groupMask)
             ? $this->groupMask
             : array_fill(0, count($fields), (string)$this->groupMask);
+    }
+
+    /**
+     * Transformer por nível de quebra (`group-transform`, fórum #484): texto
+     * único vale para todos os níveis, como o group-mask; array = um por nível.
+     *
+     * @param string[] $fields
+     * @return string[] '' = nível sem transformer
+     */
+    protected function _groupTransforms(array $fields): array
+    {
+        $raw = $this->groupTransform;
+        $out = is_array($raw)
+            ? array_values($raw)
+            : array_fill(0, count($fields), (string) $raw);
+
+        return array_map(fn ($t) => is_string($t) ? trim($t) : '', $out);
+    }
+
+    /** Algum nível da quebra declara transformer? */
+    protected function _hasGroupTransform(): bool
+    {
+        $raw = $this->groupTransform;
+        if (is_array($raw)) {
+            foreach ($raw as $t) {
+                if (is_string($t) && trim($t) !== '') {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return trim((string) $raw) !== '';
+    }
+
+    /** @var array<string, string|null> nível+campo+valor => texto do transformer */
+    private array $_groupTransformMemo = [];
+
+    /**
+     * Título de um grupo de nível com transformer, combinado com a máscara (a
+     * máscara vence; o transformer troca só o valor do próprio campo nela).
+     * Uma chamada do transformer por valor de grupo nesta carga, nunca por
+     * linha. null = nível sem transformer, ou sem texto (valor vazio, erro,
+     * transformer apagado): quem chama mantém o rótulo de sempre.
+     */
+    protected function _groupLevelLabel(int $level, string $field, string $mask, string $value, array $row): ?string
+    {
+        $raw = is_array($this->groupTransform)
+            ? (array_values($this->groupTransform)[$level] ?? '')
+            : $this->groupTransform;
+        $ref = is_string($raw) ? trim($raw) : '';
+        if ($ref === '') {
+            return null;
+        }
+
+        $memoKey = $level . "\x1F" . $field . "\x1F" . $value;
+        if (!array_key_exists($memoKey, $this->_groupTransformMemo)) {
+            $this->_groupTransformMemo[$memoKey] = GridRenderHelpers::groupTransformText(
+                $ref, $field, static::_rowValue($row, $field) ?? $value, $row
+            );
+        }
+        $text = $this->_groupTransformMemo[$memoKey];
+        if ($text === null) {
+            return null;
+        }
+
+        return GridRenderHelpers::groupMaskWithText(
+            $field, $mask, $text, $row,
+            fn (string $m, array $r) => static::_renderMask($m, $r)
+        );
     }
 
     /**
@@ -10986,6 +11091,9 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             $shown = GridRenderHelpers::groupDefaultLabel($field, $val);
             if (isset($this->_groupLabelCache[$cacheKey])) {
                 $label = $this->_groupLabelCache[$cacheKey];
+            } elseif (($custom = $this->_groupLevelLabel($depth, $field, (string) $mask, $val, $groupRows[0])) !== null) {
+                // group-transform (fórum #484) sem o cache do loadData.
+                $label = $custom;
             } elseif ($mask) {
                 // O token da máscara pode vir com ou sem chaves em volta da
                 // chain — `{rel->col}` é o que o editor persiste, `rel->col` é

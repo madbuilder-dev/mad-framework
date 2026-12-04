@@ -250,6 +250,118 @@ class GridRenderHelpers
         return $grain === null ? $value : self::groupGrainLabel($value, $grain);
     }
 
+    /**
+     * Texto do transformer de um nivel da quebra (`group-transform`, forum
+     * #484): o titulo do grupo mostra "Informatica" no lugar do codigo "01".
+     *
+     * Aceita as MESMAS referencias do `transform` da coluna ('GridTransformer::x',
+     * 'custom:slug', FQCN, token built-in do formatter-select) e chama com a
+     * MESMA assinatura: ($valor, $objeto, $linha, $coluna, null), sobre a 1a
+     * linha do grupo.
+     *
+     * Devolve TEXTO PURO ou null. O titulo do grupo e sempre texto — na tela
+     * o Blade escapa, nos arquivos sai como esta —, entao o HTML que o
+     * transformer montar vira o texto dele (como a coluna no Excel/CSV) e dado
+     * do banco nunca vira HTML por causa da opcao. null = fica o valor gravado:
+     * sem transformer, valor vazio, transformer que nao existe mais (aviso uma
+     * vez no log), que deu erro (idem) ou que devolveu texto vazio. Quem chama
+     * cai no rotulo de sempre e a listagem abre do mesmo jeito.
+     *
+     * @param mixed $value valor cru do campo na 1a linha do grupo
+     * @param array $row   a 1a linha do grupo
+     */
+    public static function groupTransformText(string $ref, string $field, mixed $value, array $row): ?string
+    {
+        $ref = trim($ref);
+        if ($ref === '' || $value === null || (is_scalar($value) && trim((string) $value) === '')) {
+            return null;
+        }
+
+        $col = GridColumn::make(self::stripBraces(self::groupGrainBase($field)), '');
+        $col->transform($ref);
+
+        try {
+            if ($col->mediaFormat !== '') {
+                $text = \Mad\Support\MadMediaFormatter::renderPlain($value);
+            } elseif ($col->iconFormat !== '') {
+                $text = \Mad\Support\MadIconFormatter::plain($value);
+            } elseif ($col->builtinFormat !== '') {
+                $text = \Mad\Support\ValueFormatter::apply($value, $col->builtinFormat);
+            } elseif (! $col->hasTransform || ! is_callable($col->transform)) {
+                self::warnOnce(
+                    'group-transform-missing:' . $field . '|' . $ref,
+                    'quebra por "' . $field . '": group-transform "' . $ref . '" nao existe ou nao e chamavel. '
+                    . 'O titulo do grupo mostra o valor gravado.'
+                );
+
+                return null;
+            } else {
+                $out = call_user_func($col->transform, $value, GridColumn::rowObject($row), $row, $col, null);
+                if (! is_scalar($out) && ! $out instanceof \Stringable) {
+                    return null;
+                }
+                $text = GridExportCell::plainText((string) $out);
+            }
+        } catch (\Throwable $e) {
+            self::warnOnce(
+                'group-transform-error:' . $field . '|' . $ref,
+                'quebra por "' . $field . '": group-transform "' . $ref . '" falhou ('
+                . get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 200)
+                . '). O titulo do grupo mostra o valor gravado.'
+            );
+
+            return null;
+        }
+
+        // Uma linha so: quebra de linha do <br> ou do texto vira espaco.
+        $text = trim((string) preg_replace('/\s+/u', ' ', (string) $text));
+
+        return $text === '' ? null : $text;
+    }
+
+    /**
+     * Titulo do grupo com transformer, combinado com o "Texto do cabeçalho"
+     * (`group-mask`): o TEXTO DO CABECALHO VENCE e o transformer so troca o
+     * valor do proprio campo dentro dele (`Tipo: {tipo}` -> "Tipo: Informatica").
+     * Cabecalho que nao cita o campo fica como esta. Sem cabecalho, o titulo e
+     * o texto do transformer.
+     *
+     * @param \Closure|null $render fn(string $mask, array $row): string — a
+     *        maquina de mascara de quem chama (a da grade resolve `{rel->campo}`);
+     *        null = troca simples dos tokens do proprio campo
+     * @return string|null null = sem texto do transformer (fica o rotulo de sempre)
+     */
+    public static function groupTransformLabel(
+        string $ref, string $field, string $mask, mixed $value, array $row, ?\Closure $render = null
+    ): ?string {
+        $text = self::groupTransformText($ref, $field, $value, $row);
+
+        return $text === null ? null : self::groupMaskWithText($field, $mask, $text, $row, $render);
+    }
+
+    /**
+     * Encaixa o texto do transformer no "Texto do cabeçalho" do nivel (regra
+     * descrita em {@see groupTransformLabel()}).
+     */
+    public static function groupMaskWithText(
+        string $field, string $mask, string $text, array $row, ?\Closure $render = null
+    ): string {
+        if ($mask === '') {
+            return $text;
+        }
+
+        $tokens = self::groupMaskTokens($field);
+        if ($render === null || strpos($mask, '{') === false) {
+            return str_replace($tokens, $text, $mask);
+        }
+
+        // O texto do transformer entra DEPOIS da mascara: se entrasse antes,
+        // um "{x}" dentro dele seria lido como campo.
+        $slot = "\x1Fmad-group-transform\x1F";
+
+        return str_replace($slot, $text, $render(str_replace($tokens, $slot, $mask), $row));
+    }
+
     /** `{campo}` -> `campo` (qualquer conteudo, nao so chain). */
     public static function stripBraces(string $field): string
     {
@@ -1608,9 +1720,12 @@ class GridRenderHelpers
         $groupTotal  = !empty($config['group-total']);
 
         $groupMasks  = self::_normalizeGroupMasks($groupMaskRaw, count($groupFields));
+        // group-transform: mesma forma do group-mask (texto = todos os niveis,
+        // `a|b` ou array = um por nivel).
+        $groupTransforms = self::_normalizeGroupMasks($config['group-transform'] ?? '', count($groupFields));
 
         $groupData = !empty($groupFields)
-            ? self::_flattenGroups($rows, $groupFields, $groupMasks, 0, $visibleColumns, $groupTotal)
+            ? self::_flattenGroups($rows, $groupFields, $groupMasks, 0, $visibleColumns, $groupTotal, $groupTransforms)
             : [];
 
         $html = MadBlade::render('components.data-table', [
@@ -1728,7 +1843,7 @@ class GridRenderHelpers
      *   ['type'=>'group-total', 'level'=>N, 'label'=>'...', 'totals'=>[...]]
      */
     public static function _flattenGroups(
-        array $rows, array $fields, array $masks, int $depth, array $columns, bool $groupTotal
+        array $rows, array $fields, array $masks, int $depth, array $columns, bool $groupTotal, array $transforms = []
     ): array {
         if (empty($fields)) {
             $items = [];
@@ -1742,6 +1857,8 @@ class GridRenderHelpers
         $mask            = $masks[0] ?? '';
         $remainingFields = array_slice($fields, 1);
         $remainingMasks  = array_slice($masks, 1);
+        $transform       = (string) ($transforms[0] ?? '');
+        $remainingTrans  = array_slice($transforms, 1);
 
         // Agrupa preservando ordem de aparicao
         $grouped = [];
@@ -1767,6 +1884,13 @@ class GridRenderHelpers
             $label = $mask
                 ? str_replace(self::groupMaskTokens($field), $shown, $mask)
                 : $shown;
+            // group-transform (forum #484): uma chamada por grupo, sobre a 1a
+            // linha; sem texto (vazio, erro, transformer apagado) fica o de cima.
+            if ($transform !== '') {
+                $label = self::groupTransformLabel(
+                    $transform, $field, (string) $mask, self::rowValue($groupRows[0], $field) ?? $val, $groupRows[0]
+                ) ?? $label;
+            }
 
             $groupTotals = $groupTotal ? self::computeTotals($groupRows, $columns) : [];
 
@@ -1780,7 +1904,7 @@ class GridRenderHelpers
                 'totals' => $groupTotals,
             ];
 
-            foreach (self::_flattenGroups($groupRows, $remainingFields, $remainingMasks, $depth + 1, $columns, $groupTotal) as $child) {
+            foreach (self::_flattenGroups($groupRows, $remainingFields, $remainingMasks, $depth + 1, $columns, $groupTotal, $remainingTrans) as $child) {
                 $items[] = $child;
             }
 

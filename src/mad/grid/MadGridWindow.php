@@ -370,11 +370,12 @@ trait MadGridWindow
     private function _windowEngine(array $columns, ?GridGroupTotals $map, array $state): GridGroupStream
     {
         $fields = $this->_groupFields();
+        $masks  = $fields === [] ? [] : $this->_groupMasks($fields);
 
         return new GridGroupStream(
             $columns,
             $fields,
-            $fields === [] ? [] : $this->_groupMasks($fields),
+            $masks,
             $this->groupTotal,
             $this->groupTotalLabel,
             $this->rowDetail,
@@ -382,7 +383,12 @@ trait MadGridWindow
             fn (GridColumn $col, array $row) => static::_runningDelta($col, $row),
             fn (GridColumn $col, array $row) => static::_runningStart($col, $row),
             $map,
-            $state
+            $state,
+            $fields !== [] && $this->_hasGroupTransform()
+                ? fn (int $level, string $value, array $row) => $this->_groupLevelLabel(
+                    $level, (string) $fields[$level], (string) ($masks[$level] ?? ''), $value, $row
+                )
+                : null
         );
     }
 

@@ -42,6 +42,7 @@ use Mad\View\MadBlade;
  * │  action-side="left"       Coluna de ações à esquerda (default: right)       │
  * │  group-by="ano"           Campo(s) para agrupamento                         │
  * │  :group-mask="'{ano}'"    Template de exibição do grupo                     │
+ * │  group-transform="GridTransformer::x"  Transformer do título do grupo       │
  * │  group-total              Subtotais por grupo                               │
  * │  card-view               Habilita visualização em cards                     │
  * │  card-default             Cards como visualização padrão                    │
@@ -1982,6 +1983,8 @@ class MadGridCompiler
         if (isset($a['handler']))   $c[] = static::kv('handler',    static::emit($a['handler']));
         if (isset($a['group-by']))  $c[] = static::kv('groupBy',    static::emit($a['group-by']));
         if (isset($a['group-mask'])) $c[] = static::kv('groupMask', static::emit($a['group-mask']));
+        // group-transform: transformer do título do grupo, por nível (fórum #484).
+        if (isset($a['group-transform'])) $c[] = static::kv('groupTransform', static::emit($a['group-transform']));
         // Ordenação/filtros declarativos — sobrevivem ao AJAX (props públicas
         // do MadDataGrid), ao contrário do :query closure (ver queryIgnored).
         if (isset($a['order-by']))  $c[] = static::kv('orderBy',    static::emit($a['order-by']));
@@ -5775,6 +5778,14 @@ class MadGridCompiler
                 $cfgParts[] = "'group-mask' => " . static::emit($tableAttrs['group-mask']);
             } else {
                 $cfgParts[] = "'group-mask' => " . static::qs(static::str($tableAttrs, 'group-mask'));
+            }
+        }
+        // group-transform — mesma forma do group-mask (fórum #484)
+        if (isset($tableAttrs['group-transform'])) {
+            if ($tableAttrs['group-transform']['type'] === 'php') {
+                $cfgParts[] = "'group-transform' => " . static::emit($tableAttrs['group-transform']);
+            } else {
+                $cfgParts[] = "'group-transform' => " . static::qs(static::str($tableAttrs, 'group-transform'));
             }
         }
         // empty-text
