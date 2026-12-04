@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.378.8] — 2026-12-04
+
+### Melhorias
+
+- **App gerado:** todas as telas respondem mais rápido. A cada pedido, o app relia todos os arquivos de telas, serviços e modelos do projeto; agora lê só os que mudaram. Quanto maior o projeto, maior o ganho. Republique o projeto para aplicar.
+
 ## [5.378.7] — 2026-12-04
 
 ### Correções

@@ -180,17 +180,19 @@ abstract class AbstractClassRegistry
             return [];
         }
 
-        $ns  = static::baseNamespace();
-        $out = [];
-        $it  = new \RecursiveIteratorIterator(
+        $ns    = static::baseNamespace();
+        $out   = [];
+        $cache = static::indexCache($base);
+        $it    = new \RecursiveIteratorIterator(
             new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS)
         );
 
         foreach ($it as $file) {
-            if (! $file->isFile() || $file->getExtension() !== 'php') {
+            if ($file->getExtension() !== 'php' || ! $file->isFile()) {
                 continue;
             }
-            $rel  = substr($file->getPathname(), strlen($base) + 1, -4); // "Iam/UserForm"
+            $path = $file->getPathname();
+            $rel  = substr($path, strlen($base) + 1, -4); // "Iam/UserForm"
             $rel  = str_replace(['/', '\\'], '\\', $rel);
             $fqcn = $ns.$rel;
             // ⚠️ NÃO carregar o arquivo aqui.
@@ -211,14 +213,23 @@ abstract class AbstractClassRegistry
             // sem executar uma linha. O arquivo é carregado quando (e se) a
             // classe for de fato usada, então um arquivo quebrado tira do ar
             // apenas a própria tela.
-            $simbolo = static::declaredSymbol($file->getPathname());
+            //
+            // A resposta do tokenizer fica em disco ({@see ClassIndexCache}): em
+            // PHP-FPM/mod_php o índice nasce do zero a CADA pedido, e analisar
+            // ~490 arquivos custava mais que a própria tela. Só o arquivo que
+            // mudou é lido de novo.
+            $kind = $cache->kind($rel, $file, static function () use ($path, $fqcn): string {
+                $simbolo = static::declaredSymbol($path);
+
+                return $simbolo !== null && $simbolo['fqcn'] === $fqcn ? $simbolo['kind'] : '';
+            });
             // Mesma regra do antigo `acceptsLoaded()`: entra no índice só o
             // arquivo cujo FQCN DECLARADO bate com o caminho, e só o TIPO que a
             // camada aceita (o ServiceRegistry aceita interface/trait — services
             // podem ser contratos; o resto só classe). Flat (classe global)
             // continua fora — o autoloader da camada tem fallback por path.
             // A diferença é que agora isso é decidido LENDO, não executando.
-            if ($simbolo === null || $simbolo['fqcn'] !== $fqcn || !static::acceptsKind($simbolo['kind'])) {
+            if ($kind === '' || ! static::acceptsKind($kind)) {
                 continue;
             }
             $segments = explode('\\', $rel);
@@ -228,7 +239,22 @@ abstract class AbstractClassRegistry
             $out[] = ['fqcn' => $fqcn, 'domain' => $domain, 'class' => $class];
         }
 
+        $cache->save();
+
         return $out;
+    }
+
+    /**
+     * Índice em disco da camada. Mora numa pasta que todo app Laravel já deixa
+     * gravável: `bootstrap/cache` primeiro, por ser de cada versão publicada, e
+     * `storage/framework/cache` (que costuma ser dividido entre versões e
+     * servidores) só quando a primeira não aceita escrita.
+     */
+    protected static function indexCache(string $layerPath): ClassIndexCache
+    {
+        $root = substr($layerPath, 0, -strlen('/'.static::relativeDir()));
+
+        return new ClassIndexCache([$root.'/bootstrap/cache', $root.'/storage/framework/cache'], static::class);
     }
 
     /**
