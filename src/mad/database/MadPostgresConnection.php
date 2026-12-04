@@ -34,6 +34,8 @@ use PDO;
  */
 class MadPostgresConnection extends PostgresConnection
 {
+    use SharesPhysicalConnection;
+
     public function bindValues($statement, $bindings)
     {
         if (! $this->emulatesPrepares()) {

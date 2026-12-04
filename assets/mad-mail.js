@@ -188,7 +188,8 @@
 
             try {
                 if (!S.echo) {
-                    S.echo = new window.Echo({
+                    // Conexão dividida com o chat e os avisos (MadEcho, mad-notify.js).
+                    S.echo = window.MadEcho ? window.MadEcho.connect(rv, S.cfg.csrf) : new window.Echo({
                         broadcaster: 'reverb',
                         key: rv.key,
                         wsHost: rv.host,

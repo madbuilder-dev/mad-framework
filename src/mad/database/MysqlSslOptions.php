@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mad\Database;
 
+use Mad\Support\MadEnv;
+
 /**
  * MysqlSslOptions — opções PDO de TLS/SSL para conexões MySQL/MariaDB.
  *
@@ -153,27 +155,17 @@ final class MysqlSslOptions
     /** Valor de env já trimado; setado-mas-vazio conta como ausente. */
     private static function env(string $key): ?string
     {
-        $value = trim((string) env($key, ''));
-
-        return $value !== '' ? $value : null;
+        return MadEnv::get($key);
     }
 
     /**
      * Booleano de env tolerante a "false"/"0"/"off"; ausente ou ilegível = true.
-     * O `env()` do Laravel JÁ converte "true"/"false" em bool — sem o teste de
-     * is_bool(), o `(string) false` viraria '' e cairia no default true, isto é,
-     * DB_MAD_SSL_VERIFY=false não desligaria nada.
      */
     private static function boolEnv(string $key): bool
     {
-        $raw = env($key);
-        if (is_bool($raw)) {
-            return $raw;
-        }
+        $raw = MadEnv::get($key);
 
-        $raw = trim((string) $raw);
-
-        return $raw !== ''
+        return $raw !== null
             ? (filter_var($raw, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true)
             : true;
     }

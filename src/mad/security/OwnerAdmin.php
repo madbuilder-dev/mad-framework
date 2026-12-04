@@ -3,6 +3,7 @@
 namespace Mad\Security;
 
 use Illuminate\Support\Facades\DB;
+use Mad\Support\MadCache;
 
 /**
  * OwnerAdmin — "o administrador do dono do app", regra ÚNICA.
@@ -22,7 +23,8 @@ use Illuminate\Support\Facades\DB;
  * Três leituras, uma regra:
  *  - session()  → o usuário DESTA sessão (lista de grupos gravada no login e no
  *                 middleware do token MCP);
- *  - isUserId() → um usuário pelo id, lendo o banco (o GED recebe o id);
+ *  - isUserId() → um usuário pelo id (o GED recebe o id), pelo banco, uma vez
+ *                 por pedido;
  *  - userId()   → QUAL cadastro é o dono, sem ambiguidade: o mais antigo
  *                 (menor id) com login `admin` e grupo 1. É o mesmo que a
  *                 migration do login único mantém intacto quando acha logins
@@ -68,8 +70,23 @@ final class OwnerAdmin
             return false;
         }
 
+        return (bool) MadCache::once(
+            'owner_admin:' . $userId,
+            static fn (): bool => self::readIsOwner($userId),
+            on: ['mad_iam_user', 'mad_iam_user_group'],
+        );
+    }
+
+    /**
+     * O grupo vem sempre do banco, e nunca da lista da sessão: ela só é refeita
+     * depois da checagem do horário de acesso, que já pergunta aqui. Só quem tem
+     * o login `admin` chega a essa consulta.
+     */
+    private static function readIsOwner(int $userId): bool
+    {
         try {
-            $login = DB::connection(self::CONN)->table('mad_iam_user')->where('id', $userId)->value('login');
+            $login = self::loadedLogin($userId)
+                ?? DB::connection(self::CONN)->table('mad_iam_user')->where('id', $userId)->value('login');
             if ((string) $login !== self::LOGIN) {
                 return false;
             }
@@ -81,6 +98,22 @@ final class OwnerAdmin
         } catch (\Throwable) {
             return false;
         }
+    }
+
+    /**
+     * O login do usuário logado, da linha que o template já leu neste pedido
+     * (o da sessão é o do momento do login). Null = outro usuário, template
+     * anterior sem a classe, ou cadastro ilegível.
+     */
+    private static function loadedLogin(int $userId): ?string
+    {
+        $current = 'App\\Service\\Iam\\CurrentUser';
+        if ((int) self::sessionValue('userid') !== $userId || ! class_exists($current) || ! method_exists($current, 'find')) {
+            return null;
+        }
+        $user = $current::find($userId);
+
+        return $user === null ? null : (string) $user->login;
     }
 
     /**

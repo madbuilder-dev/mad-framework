@@ -75,7 +75,7 @@ final class RestConnectionCatalog
      * A fonte é `config('database.connections')` — as conexões por data model
      * (MAD_DATA_MODELS) já estão materializadas ali e, ao contrário do `.env`,
      * o config sobrevive ao `config:cache`. Antes isto dependia de
-     * `getenv('DB_CONNECTION_NAMES')`, que os apps do MadBuilder nunca setam
+     * `DB_CONNECTION_NAMES`, que os apps do MadBuilder nunca setam
      * (usam MAD_DATA_MODELS) e que volta `false` com config cacheado — os
      * bancos de data model ficavam invisíveis no Database Manager. O env legado
      * continua sendo unido, para quem já dependia dele.
@@ -97,7 +97,7 @@ final class RestConnectionCatalog
             $names[] = $name;
         }
 
-        $legacy = array_filter(array_map('trim', explode(',', (string) getenv('DB_CONNECTION_NAMES'))));
+        $legacy = array_filter(array_map('trim', explode(',', (string) \Mad\Support\MadEnv::get('DB_CONNECTION_NAMES'))));
 
         return array_values(array_unique(array_merge($names, $legacy)));
     }

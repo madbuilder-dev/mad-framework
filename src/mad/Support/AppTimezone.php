@@ -81,8 +81,7 @@ final class AppTimezone
     /** Id IANA validado de `APP_TIMEZONE`, ou null quando ausente/inválido. */
     public static function configured(): ?string
     {
-        $raw = env(self::ENV);
-        $tz = is_string($raw) ? trim($raw) : '';
+        $tz = MadEnv::get(self::ENV) ?? '';
 
         return $tz !== '' && self::isValid($tz) ? $tz : null;
     }

@@ -78,16 +78,30 @@ class MadServiceProvider extends ServiceProvider
         // que o PSR-4 falhou, então não intercepta nada que já resolva.
         \Mad\Registry\ControlNamespaceFallback::register();
 
-        // Cache de rotas mais velho que as rotas do app/framework: apaga antes de
-        // o Laravel decidir entre carregar o cache ou as rotas (fórum #270).
-        \Mad\Support\MadRouteCacheGuard::forgetStale($this->app);
-
         // Defaults de config do pacote (chaves novas p/ apps que só atualizam o
         // vendor). Nível raiz apenas; skip quando config:cache — ver o arquivo.
         $this->mergeConfigFrom(__DIR__ . '/../../config/mad-defaults.php', 'mad');
 
+        // Cache de rotas mais velho que as rotas do app/framework: apaga antes de
+        // o Laravel decidir entre carregar o cache ou as rotas (fórum #270).
+        // Depois dos defaults acima: a configuração entra na conferência.
+        \Mad\Support\MadRouteCacheGuard::forgetStale($this->app);
+        if ($this->app->runningInConsole()) {
+            \Mad\Support\MadRouteCacheGuard::fingerprint($this->app);
+        }
+
+        // Régua de consultas do pedido (cabeçalhos Server-Timing e X-Mad-Db).
+        // No register: as consultas da subida dos providers também contam.
+        if (config('app.debug') && ! $this->app->runningInConsole()) {
+            \Mad\Support\QueryMeter::install($this->app);
+        }
+        // Memória do pedido e cache com carimbo: quem grava numa tabela vigiada
+        // carimba sozinho.
+        \Mad\Support\MadCache::listen($this->app['events']);
+
         $this->registerTrace();
         $this->registerDatabaseDrivers();
+        $this->registerSharedConnections();
         $this->registerMigrator();
         $this->registerDestructiveMigrate();
 
@@ -99,6 +113,7 @@ class MadServiceProvider extends ServiceProvider
                 UploadsPruneEmptyCommand::class,
                 RestDriverInstallCommand::class,
                 \Mad\Console\RequestLogPurgeCommand::class,
+                \Mad\Console\RouteCacheVerifiedCommand::class,
             ]);
         }
 
@@ -187,6 +202,11 @@ class MadServiceProvider extends ServiceProvider
         }
         if (method_exists($handler, 'renderable')) {
             $handler->renderable(function (\Symfony\Component\ErrorHandler\Error\FatalError $e, $request) {
+                // Fatal na tela que rodava dentro do casco: a página abre de novo
+                // sem o conteúdo embutido e mostra o erro dentro do app.
+                if (\Mad\Http\ShellContent::running()) {
+                    return \Mad\Http\ShellContent::retryPlain();
+                }
                 if (!\Mad\Support\MadOutOfMemory::is($e) || (!$request->ajax() && !$request->expectsJson())) {
                     return null;
                 }
@@ -231,7 +251,7 @@ class MadServiceProvider extends ServiceProvider
         \Mad\Ui\MadRecordInUse::listen($this->app['events']);
         $this->bootVibePreview();
         $this->bootApiRequestLog();
-        self::applyTrustedProxies(config('mad.trusted_proxies', env('TRUSTED_PROXIES')));
+        self::applyTrustedProxies(config('mad.trusted_proxies', \Mad\Support\MadEnv::get('TRUSTED_PROXIES')));
     }
 
     /**
@@ -562,8 +582,9 @@ class MadServiceProvider extends ServiceProvider
         }
 
         $enabled = config('mad.api.auth.enabled');
+        // config/mad.php anterior à chave: a do mad-defaults.php do pacote.
         if ($enabled === null) {
-            $enabled = env('MAD_API_AUTH_ENABLED', true);
+            $enabled = config('mad.api_auth_enabled', true);
         }
         if (! (filter_var($enabled, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? false)) {
             return false;
@@ -790,6 +811,14 @@ class MadServiceProvider extends ServiceProvider
                 ? $command
                 : new \Mad\Console\MadViewClearCommand($app['files']);
         });
+
+        // `route:cache` (e o `optimize`) guardam também o mapa de endereços e a
+        // herança de permissão, que só existem quando os arquivos de rota rodam.
+        $this->app->extend(\Illuminate\Foundation\Console\RouteCacheCommand::class, function ($command, $app) {
+            return $command instanceof \Mad\Console\MadRouteCacheCommand
+                ? $command
+                : new \Mad\Console\MadRouteCacheCommand($app['files']);
+        });
     }
 
     private function registerMigrator(): void
@@ -830,6 +859,31 @@ class MadServiceProvider extends ServiceProvider
             });
             $this->app->bind('db.connector.firebird', fn () => new FirebirdConnector);
         }
+    }
+
+    /**
+     * `mad.shared_connections` (MAD_DB_SHARED_CONNECTIONS, desligada por
+     * padrão): as conexões do config que são o mesmo banco usam uma conexão só
+     * com o servidor. Ver {@see \Mad\Database\MadDatabaseManager}.
+     */
+    private function registerSharedConnections(): void
+    {
+        if (! config('mad.shared_connections')) {
+            return;
+        }
+
+        foreach (['mysql' => \Mad\Database\MadMySqlConnection::class, 'mariadb' => \Mad\Database\MadMariaDbConnection::class] as $driver => $class) {
+            if (Connection::getResolver($driver) === null) {
+                Connection::resolverFor($driver, static fn ($pdo, $database, $prefix, $config) => new $class($pdo, $database, $prefix, $config));
+            }
+        }
+
+        // Lido já, antes de qualquer boot: a conexão que uma empresa trocar
+        // depois deixa de ser igual à daqui e fica de fora.
+        $declared = (array) config('database.connections');
+        $this->app->extend('db', static fn ($db, $app) => $db::class === \Illuminate\Database\DatabaseManager::class
+            ? new \Mad\Database\MadDatabaseManager($app, $app['db.factory'], $declared)
+            : $db);
     }
 
     /**
@@ -916,8 +970,14 @@ class MadServiceProvider extends ServiceProvider
     private function bootTransactionCorrelation(): void
     {
         Event::listen(TransactionBeginning::class, fn () => TransactionId::push());
-        Event::listen(TransactionCommitted::class, fn () => TransactionId::pop());
-        Event::listen(TransactionRolledBack::class, fn () => TransactionId::pop());
+        // O aviso às conexões que dividem a transação não tem um início em par.
+        $pop = static function (TransactionCommitted|TransactionRolledBack $e): void {
+            if (! \Mad\Database\PhysicalConnection::isAnnouncement($e->connection)) {
+                TransactionId::pop();
+            }
+        };
+        Event::listen(TransactionCommitted::class, $pop);
+        Event::listen(TransactionRolledBack::class, $pop);
     }
 
     /**
@@ -1034,6 +1094,12 @@ class MadServiceProvider extends ServiceProvider
         Route::get('/arquivos/{path}', \Mad\Http\Controllers\MadPublicFileController::class)
             ->where('path', '_public/.+')
             ->name('mad.public-file');
+
+        // Canais ao vivo (Reverb): a autorização de vários num pedido só. Quem
+        // decide cada canal é a rota `/broadcasting/auth*` dele (do app).
+        Route::middleware(['web', 'mad.auth', 'mad.session.readonly'])
+            ->post('/broadcasting/auth-batch', \Mad\Http\Controllers\BroadcastAuthBatchController::class)
+            ->name('mad.broadcasting.batch');
 
         // Download dos exports da grade (CSV/XLSX/PDF). Arquivo fora do público,
         // servido só logado; 410 Gone quando já foi purgado (mad:grid:purge-exports).

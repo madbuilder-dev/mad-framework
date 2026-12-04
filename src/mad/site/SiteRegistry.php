@@ -211,6 +211,28 @@ class SiteRegistry
         return array_values(array_map(static fn ($p): string => trim((string) $p, '/'), $cfg));
     }
 
+    /**
+     * As páginas como estão guardadas, para o cache de rotas
+     * ({@see \Mad\Routing\MadRoutes::exportState()}).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function pages(): array
+    {
+        return self::$pages;
+    }
+
+    /**
+     * Repõe o que {@see pages()} devolveu. Os provedores de endereços extras
+     * ficam: são registrados no boot do app, não nos arquivos de rota.
+     *
+     * @param array<string, array<string, mixed>> $pages
+     */
+    public static function restorePages(array $pages): void
+    {
+        self::$pages = $pages;
+    }
+
     /** Reset explícito — testes e processos de vida longa. */
     public static function reset(): void
     {

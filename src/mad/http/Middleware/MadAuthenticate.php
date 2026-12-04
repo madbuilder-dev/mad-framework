@@ -156,7 +156,8 @@ class MadAuthenticate
             $user = null;
             if (method_exists($guard, 'getProvider')) {
                 try {
-                    $user = $guard->getProvider()->retrieveById($userId);
+                    $provider = $guard->getProvider();
+                    $user = $this->loadedUser($provider, $userId) ?? $provider->retrieveById($userId);
                 } catch (\Throwable) {
                     $user = null;
                 }
@@ -173,6 +174,32 @@ class MadAuthenticate
         } catch (\Throwable) {
             // guard exótico sem setUser/provider: segue sem ponte.
         }
+    }
+
+    /**
+     * O cadastro que a checagem do usuário da sessão já leu neste pedido, para
+     * não consultá-lo de novo. Só quando o provider devolveria a mesma linha: é
+     * o MESMO modelo dele (`AUTH_MODEL` próprio continua sendo lido por ele), sem
+     * consulta ajustada (`withQuery`), e o cadastro passa pelos filtros do Model
+     * — na lixeira, ou escondido por um filtro do app, o `CurrentUser` devolve
+     * null e quem responde é o provider, como sempre.
+     *
+     * Ponte por `class_exists` sobre o NOME, como as outras: app com o template
+     * anterior não tem a classe e segue com a leitura do provider.
+     */
+    private function loadedUser(object $provider, int $userId): ?\Illuminate\Contracts\Auth\Authenticatable
+    {
+        $current = 'App\\Service\\Iam\\CurrentUser';
+        if (! method_exists($provider, 'getModel') || ! class_exists($current) || ! method_exists($current, 'find')) {
+            return null;
+        }
+        if (method_exists($provider, 'getQueryCallback') && $provider->getQueryCallback() !== null) {
+            return null;
+        }
+        $user = $current::find($userId);
+
+        return $user instanceof \Illuminate\Contracts\Auth\Authenticatable
+            && $user::class === ltrim((string) $provider->getModel(), '\\') ? $user : null;
     }
 
     /**

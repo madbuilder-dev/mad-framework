@@ -232,7 +232,7 @@ final class MadSearch
         // App publicado antes desta versão: o config/mad.php dele não tem a
         // chave, então a variável de ambiente é lida direto.
         if ($config === null) {
-            $config = function_exists('env') ? env('MAD_SEARCH_PROVIDERS', []) : (getenv('MAD_SEARCH_PROVIDERS') ?: []);
+            $config = \Mad\Support\MadEnv::get('MAD_SEARCH_PROVIDERS') ?? [];
         }
         if (is_string($config)) {
             $config = explode(',', $config);

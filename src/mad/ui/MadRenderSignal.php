@@ -23,10 +23,9 @@ use Symfony\Component\HttpFoundation\Response;
  *  • `X-Mad-Render: error` + `X-Mad-Render-Error: <classe>: <mensagem>` — caiu
  *    no cartão de erro.
  *
- * A navegação direta (o casco) NÃO leva nenhum dos dois: ela não monta a tela,
- * e montá-la só para sinalizar custaria uma montagem a mais por abertura (e
- * rodaria duas vezes o que o `mount()` grava). Quem quer o sinal pede o
- * conteúdo, que é o mesmo pedido que o navegador faz logo em seguida.
+ * A navegação direta (o casco) NÃO leva nenhum dos dois: eles são da resposta da
+ * tela, que vai guardada dentro do casco ({@see \Mad\Http\ShellContent}) ou é
+ * pedida pelo navegador logo em seguida. Nos dois casos a tela monta uma vez só.
  *
  * Quem recebe: SÓ o app que roda dentro do Teste Online (`MAD_FRAMEABLE`, a
  * mesma variável que libera o `<iframe>` e que o cabeçalho das respostas 5xx já
@@ -61,13 +60,13 @@ final class MadRenderSignal
     public static function enabled(): bool
     {
         try {
-            // config('mad.frameable') vale com o cache de configuração; o env()
-            // direto fica só para o app cujo config/mad.php é anterior à chave.
+            // A variável direta fica só para o app cujo config/mad.php é
+            // anterior à chave `mad.frameable`.
             $value = function_exists('config') ? config('mad.frameable') : null;
 
             return $value !== null
                 ? (bool) $value
-                : function_exists('env') && (bool) env('MAD_FRAMEABLE', false);
+                : \Mad\Support\MadEnv::bool('MAD_FRAMEABLE');
         } catch (\Throwable) {
             return false;
         }

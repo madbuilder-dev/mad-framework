@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Mad\Component\MadComponent;
 use Mad\Component\MadComponentHandler;
+use Mad\Http\ShellContent;
 use Mad\Security\MadCsrf;
 use Mad\Security\PermissionGate;
 use Mad\Ui\MadForbidden;
@@ -286,9 +287,27 @@ class MadAppController
         }
 
         if ($this->isDirectNavigation($request)) {
-            return $this->renderShell();
+            $shell = $this->renderShell();
+
+            // A tela vai dentro do casco: o navegador não faz o segundo pedido.
+            // O casco primeiro, como sempre foi a ordem dos dois.
+            if (ShellContent::wanted($request, $class) && $shell->getStatusCode() === 200
+                && ShellContent::fits((string) $shell->getContent())) {
+                $content = ShellContent::capture($request, fn () => $this->renderContent($request, $class, $method));
+                if ($content !== null) {
+                    ShellContent::embed($shell, $content);
+                }
+            }
+
+            return $shell;
         }
 
+        return $this->renderContent($request, $class, $method);
+    }
+
+    /** O conteúdo da tela: o que o pedido com `X-Mad-Partial` (ou um POST) devolve. */
+    private function renderContent(Request $request, string $class, ?string $method)
+    {
         // Reconstrói $_REQUEST da Request do Laravel (mesma razão do branch
         // static=1: no SAPI é inócuo; em testes vem vazio/sujo).
         $_REQUEST = array_merge($request->query(), $request->post());
@@ -419,8 +438,9 @@ class MadAppController
 
     /**
      * Shell completo (casco do tema + menu) renderizado via Blade pelo
-     * {@see \App\Http\Controllers\ShellController}. O conteúdo da tela é
-     * auto-carregado pelo Mad.bootShell() via re-fetch com X-Mad-Partial.
+     * {@see \App\Http\Controllers\ShellController}. O conteúdo da tela vai
+     * dentro dele ({@see ShellContent}); quando não pode ir, o Mad.bootShell()
+     * o pede com X-Mad-Partial.
      */
     private function renderShell(): Response
     {

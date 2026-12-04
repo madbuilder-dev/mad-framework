@@ -54,11 +54,7 @@ final class VibePreview
                 return $v;
             }
         }
-        $v = getenv($env);
-        if ($v === false) {
-            $v = $_ENV[$env] ?? $_SERVER[$env] ?? null;
-        }
-        return $v;
+        return MadEnv::get($env);
     }
 
     private static function truthy(mixed $v): bool

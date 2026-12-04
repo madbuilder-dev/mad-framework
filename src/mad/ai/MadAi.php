@@ -591,12 +591,12 @@ final class MadAi
         $maxTokens = (int) ($pref('ai_max_tokens') ?? $ai['max_tokens'] ?? 0); // 0 = default do provider
 
         $anthropicModel = $pref('ai_anthropic_model') ?? (string) ($ai['anthropic_model'] ?? $ai['model'] ?? self::DEFAULT_ANTHROPIC_MODEL);
-        $anthropicKey   = $secret('ai_anthropic_api_key', 'Preferências › IA › API key (Anthropic)') ?? (string) ($ai['anthropic_api_key'] ?? $ai['api_key'] ?? (getenv('ANTHROPIC_API_KEY') ?: ''));
-        $anthropicUrl   = (string) ($ai['anthropic_base_url'] ?? $ai['base_url'] ?? (getenv('ANTHROPIC_URL') ?: 'https://api.anthropic.com/v1'));
+        $anthropicKey   = $secret('ai_anthropic_api_key', 'Preferências › IA › API key (Anthropic)') ?? (string) ($ai['anthropic_api_key'] ?? $ai['api_key'] ?? (\Mad\Support\MadEnv::get('ANTHROPIC_API_KEY') ?? ''));
+        $anthropicUrl   = (string) ($ai['anthropic_base_url'] ?? $ai['base_url'] ?? (\Mad\Support\MadEnv::get('ANTHROPIC_URL') ?? 'https://api.anthropic.com/v1'));
 
         $openrouterModel = $pref('ai_openrouter_model') ?? (string) ($ai['openrouter_model'] ?? self::DEFAULT_OPENROUTER_MODEL);
-        $openrouterKey   = $secret('ai_openrouter_api_key', 'Preferências › IA › API key (OpenRouter)') ?? (string) ($ai['openrouter_api_key'] ?? (getenv('OPENROUTER_API_KEY') ?: ''));
-        $openrouterUrl   = (string) ($ai['openrouter_base_url'] ?? (getenv('OPENROUTER_URL') ?: ''));
+        $openrouterKey   = $secret('ai_openrouter_api_key', 'Preferências › IA › API key (OpenRouter)') ?? (string) ($ai['openrouter_api_key'] ?? (\Mad\Support\MadEnv::get('OPENROUTER_API_KEY') ?? ''));
+        $openrouterUrl   = (string) ($ai['openrouter_base_url'] ?? (\Mad\Support\MadEnv::get('OPENROUTER_URL') ?? ''));
 
         $openrouter = [
             'driver' => 'openrouter',
@@ -623,13 +623,13 @@ final class MadAi
             $entry     = [
                 'driver' => $meta['driver'],
                 'key'    => $secret($meta['pref_key'], MadAiProviders::secretLabel($id))
-                    ?? ($configKey !== '' ? $configKey : (string) (getenv($meta['env']) ?: '')),
+                    ?? ($configKey !== '' ? $configKey : (\Mad\Support\MadEnv::get($meta['env']) ?? '')),
             ];
             if ($model !== '') {
                 $entry['models'] = ['text' => ['default' => $model, 'cheapest' => $model, 'smartest' => $model]];
             }
             $url = trim((string) ($ai[$meta['config_url']] ?? ''));
-            $url = $url !== '' ? $url : (string) (getenv($meta['env_url']) ?: '');
+            $url = $url !== '' ? $url : (\Mad\Support\MadEnv::get($meta['env_url']) ?? '');
             if ($url !== '') {
                 $entry['url'] = $url;
             }

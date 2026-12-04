@@ -12,6 +12,36 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.380.0] — 2026-12-04
+
+### Novidades
+
+- **App gerado:** com `APP_DEBUG=true`, a resposta de cada tela diz quantas consultas ela fez, quanto demoraram e quantas se repetiram. Veja na aba Timing do pedido, nas ferramentas do navegador.
+- **App gerado:** novo `MadCache`, para o seu código guardar o que seria consultado de novo: no pedido, na sessão de quem está logado ou para todos. O valor é refeito quando alguém grava na tabela.
+- **App gerado:** `php artisan mad:route:cache` guarda as rotas em cache, confere com as rotas reais e só ativa se forem idênticas. Qualquer diferença apaga o cache. Para desligar: `--clear`.
+- **App gerado:** `MAD_DB_SHARED_CONNECTIONS=true` faz as conexões que são o mesmo banco (PostgreSQL, MySQL, MariaDB) usarem uma só. Desligada por padrão; leia o item em Atenção antes de ligar.
+
+### Melhorias
+
+- **App gerado:** abrir o app e trocar de tela faz bem menos consultas ao banco: as fixas de cada tela caíram de 10 para 4, e as do menu e do topo da página, de 24 para 4. Quanto mais longe o banco, maior o ganho. Republique o projeto para aplicar.
+- **Layout:** abrir uma tela pelo endereço (F5, link, favorito) faz um pedido ao servidor em vez de dois: o conteúdo já vem com a página. Para voltar ao jeito antigo, `MAD_SHELL_EMBED_CONTENT=false`.
+- **Layout:** tela que demora segundos para montar pode ficar de fora com `MAD_SHELL_EMBED_EXCEPT=NomeDaTela`, para o menu aparecer antes do conteúdo.
+- **Chat:** abrir o app com muitas conversas não faz mais consultas por conversa e por mensagem.
+- **Chat:** chat, correio e avisos dividem uma conexão ao vivo e pedem autorização dos canais de uma vez, em vez de um pedido por canal.
+
+### Correções
+
+- **Rotas:** `php artisan route:cache` e `optimize` deixavam telas de fora do cache, que davam 404. Agora guardam todas, com os endereços e as permissões dos formulários.
+- **App gerado:** com `config:cache`, chaves de IA, Driver REST, certificado do MySQL e proxies definidos só no `.env` paravam de valer. Agora continuam valendo.
+- **Menu:** app sem o menu de mensagens, de avisos ou a busca no topo não pede mais essas listas a cada página aberta.
+
+### Atenção
+
+- **App gerado:** preferência, unidade ou empresa alterada direto no banco, por fora do app, pode levar até 10 minutos para aparecer. Pelo app vale na hora.
+- **Layout:** com o conteúdo vindo junto da página, uma tela lenta atrasa também o menu. Use `MAD_SHELL_EMBED_EXCEPT` nas telas que demoram.
+- **App gerado:** com `MAD_DB_SHARED_CONNECTIONS` ligada, desfazer uma transação desfaz também o que foi gravado pelas outras conexões no meio dela, como log e notificação. O banco próprio de cada empresa nunca é dividido.
+- **Rotas:** cache de rotas gerado por versão anterior é descartado sozinho. Para ter o ganho de volta, rode `php artisan mad:route:cache` ao publicar.
+
 ## [5.379.0] — 2026-12-04
 
 ### Novidades

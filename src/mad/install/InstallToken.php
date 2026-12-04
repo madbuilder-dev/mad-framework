@@ -31,14 +31,14 @@ final class InstallToken
     }
 
     /**
-     * INSTALL_TOKEN pelo config (`mad.install.token`), que vale com o cache de
-     * configuração; o env() direto fica para o config/mad.php anterior à chave.
+     * INSTALL_TOKEN pelo config (`mad.install.token`); a variável direta fica
+     * para o config/mad.php anterior à chave.
      */
     private static function envToken(): string
     {
         $value = function_exists('config') ? config('mad.install.token') : null;
 
-        return (string) ($value ?? env('INSTALL_TOKEN', ''));
+        return (string) ($value ?? \Mad\Support\MadEnv::get('INSTALL_TOKEN') ?? '');
     }
 
     /**

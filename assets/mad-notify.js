@@ -1,4 +1,177 @@
 /* ============================================================
+   MadEcho — a conexão ao vivo (Reverb) que chat, correio e avisos dividem.
+
+     · MadEcho.connect(reverb, csrf)  → a instância do Echo daquele servidor. Uma
+       conexão por página, não uma por recurso.
+     · MadEcho.afterContent(fn)       → roda fn quando o conteúdo da tela chegou
+       (`mad:navigated`), ou no teto de tempo se a tela não avisar.
+
+   Cada canal privado precisa da autorização do servidor, e o cliente do Reverb
+   faz um pedido por canal. Aqui os canais assinados no mesmo instante vão juntos
+   em `/broadcasting/auth-batch`; quem decide cada um continua sendo a rota de
+   sempre, e um canal recusado não atrapalha os outros. App sem a rota em lote
+   (rotas em cache de uma versão anterior) segue com um pedido por canal.
+   ============================================================ */
+(function () {
+    'use strict';
+
+    if (window.MadEcho) return;
+
+    var AUTH       = '/broadcasting/auth';
+    var AUTH_NOTIF = '/broadcasting/auth-notifications';
+    var AUTH_BATCH = '/broadcasting/auth-batch';
+
+    var CONTENT_WAIT_MS = 2500;  // teto da espera pelo conteúdo da tela
+    var JOIN_MS         = 25;    // janela em que os canais se juntam
+    var MAX_CHANNELS    = 100;   // BroadcastAuthBatchController::MAX
+
+    var shared = {};             // conexão por servidor (chave + endereço)
+
+    // ── espera do conteúdo ────────────────────────────────────────────────
+    var waiting = [], contentIn = false;
+
+    window.addEventListener('mad:navigated', function arrived() {
+        contentIn = true;
+        window.removeEventListener('mad:navigated', arrived);
+        waiting.splice(0).forEach(function (fn) {
+            try { fn(); } catch (e) { console.error('[MadEcho]', e); } // um recurso não segura os outros
+        });
+    });
+
+    function afterContent(fn) {
+        if (contentIn) { fn(); return; }
+        var timer = null, done = false;
+        var once = function () {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            fn();
+        };
+        timer = setTimeout(once, CONTENT_WAIT_MS);
+        waiting.push(once);
+    }
+
+    // ── autorização dos canais ────────────────────────────────────────────
+
+    /** Token da página: o do <head> acompanha o login refeito sem recarregar. */
+    function headersFor(csrf) {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        return {
+            'Accept': 'application/json',
+            'X-CSRF-TOKEN': (meta && meta.content) || csrf || '',
+            'X-Requested-With': 'XMLHttpRequest',
+        };
+    }
+
+    function denied(status) {
+        var err = new Error('Canal ao vivo não autorizado (HTTP ' + status + ')');
+        err.status = status;
+        return err;
+    }
+
+    function authorizerFor(base, csrf) {
+        var queue = [], timer = null, batchMissing = false;
+
+        function single(item) {
+            var path = item.channel.indexOf('private-notifications.') === 0 ? AUTH_NOTIF : AUTH;
+            var body = new URLSearchParams();
+            body.append('socket_id', item.socket);
+            body.append('channel_name', item.channel);
+            fetch(base + path, { method: 'POST', headers: headersFor(csrf), body: body, credentials: 'same-origin' })
+                .then(function (res) {
+                    if (!res.ok) throw denied(res.status);
+                    return res.json();
+                })
+                .then(function (data) { item.done(null, data); }, function (err) { item.done(err, null); });
+        }
+
+        function together(items) {
+            if (batchMissing || items.length === 1) { items.forEach(single); return; }
+
+            var headers = headersFor(csrf);
+            headers['Content-Type'] = 'application/json';
+            fetch(base + AUTH_BATCH, {
+                method: 'POST',
+                headers: headers,
+                credentials: 'same-origin',
+                body: JSON.stringify({ channels: items.map(function (i) { return { channel_name: i.channel, socket_id: i.socket }; }) }),
+            }).then(function (res) {
+                if (res.status === 404 || res.status === 405) batchMissing = true;
+                if (!res.ok) throw denied(res.status);
+                return res.json();
+            }).then(function (data) {
+                var results = data && data.results;
+                if (!results || results.length !== items.length) throw denied(500);
+                return results;
+            }).then(function (results) {
+                items.forEach(function (item, i) {
+                    var r = results[i] || {};
+                    if (r.status === 200 && r.data) item.done(null, r.data);
+                    else item.done(denied(r.status || 403), null);
+                });
+            }, function (err) {
+                // Sessão expirada, token ou limite de pedidos valem para todos. O
+                // resto é problema do lote: cada canal tenta a rota dele.
+                if ([401, 403, 419, 429].indexOf(err && err.status) !== -1) {
+                    items.forEach(function (item) { item.done(err, null); });
+                } else {
+                    items.forEach(single);
+                }
+            });
+        }
+
+        function flush() {
+            timer = null;
+            var items = queue.splice(0);
+            while (items.length) together(items.splice(0, MAX_CHANNELS));
+        }
+
+        return function (channel) {
+            return {
+                authorize: function (socketId, callback) {
+                    queue.push({ channel: channel.name, socket: socketId, done: callback });
+                    if (timer === null) timer = setTimeout(flush, JOIN_MS);
+                },
+            };
+        };
+    }
+
+    // ── conexão ───────────────────────────────────────────────────────────
+
+    /** null sem a biblioteca do Echo ou sem servidor configurado. */
+    function connect(rv, csrf) {
+        if (!rv || !rv.key || typeof window.Echo !== 'function') return null;
+
+        var endpoint = rv.authEndpoint || AUTH;
+        var options = {
+            broadcaster: 'reverb',
+            key: rv.key,
+            wsHost: rv.host,
+            wsPort: rv.port,
+            wssPort: rv.port,
+            forceTLS: (rv.scheme === 'https'),
+            enabledTransports: ['ws', 'wss'],
+            namespace: 'App.Events',
+            authEndpoint: endpoint,
+            auth: { headers: { 'X-CSRF-TOKEN': csrf || '', 'X-Requested-With': 'XMLHttpRequest' } },
+        };
+
+        // App com endereço de autorização próprio: conexão só dele, como sempre foi.
+        var m = /^(.*)\/broadcasting\/auth(?:-notifications)?$/.exec(endpoint);
+        if (!m) return new window.Echo(options);
+
+        var id = [rv.key, rv.host, rv.port, rv.scheme, m[1]].join('|');
+        if (!shared[id]) {
+            options.authorizer = authorizerFor(m[1], csrf);
+            shared[id] = new window.Echo(options);
+        }
+        return shared[id];
+    }
+
+    window.MadEcho = { connect: connect, afterContent: afterContent };
+})();
+
+/* ============================================================
    MadNotify — classe JS fina das notificações (sino do notch header).
    FONTE: packages/mad-framework/assets/mad-notify.js
    Servido em public/lib/mad/mad-notify.js (composer mad:sync) e carregado UMA vez
@@ -21,11 +194,8 @@
         cfg: null,
         echo: null,
         echoBound: null,   // canal já assinado (evita assinatura dupla)
-        echoWait: null,    // espera do conteúdo da tela antes de conectar
+        echoWait: false,   // esperando o conteúdo da tela para conectar
     };
-
-    // Teto da espera pelo conteúdo da tela antes de abrir o canal ao vivo.
-    var ECHO_WAIT_MS = 2500;
 
     function refreshMenu() {
         if (typeof MadTemplate !== 'undefined' && MadTemplate.updateNotificationsMenu) {
@@ -46,25 +216,20 @@
         },
 
         /**
-         * Conecta o canal ao vivo quando o conteúdo da tela chegou
-         * (`mad:navigated`), ou em ECHO_WAIT_MS se a tela não avisar: autenticar
-         * o canal é um pedido ao servidor e não deve disputar a fila com o
-         * conteúdo que o usuário está esperando.
+         * Conecta o canal ao vivo quando o conteúdo da tela chegou, ou no teto de
+         * tempo do MadEcho: autenticar o canal é um pedido ao servidor e não deve
+         * disputar a fila com o conteúdo que o usuário está esperando.
          */
         deferEcho: function () {
             var rv = S.cfg && S.cfg.reverb;
             if (!rv || !rv.key || S.echoBound || S.echoWait) return;
 
             var self = this;
-            var go = function () {
-                if (!S.echoWait) return;
-                window.removeEventListener('mad:navigated', go);
-                clearTimeout(S.echoWait.timer);
-                S.echoWait = null;
+            S.echoWait = true;
+            window.MadEcho.afterContent(function () {
+                S.echoWait = false;
                 self.setupEcho();
-            };
-            S.echoWait = { timer: setTimeout(go, ECHO_WAIT_MS) };
-            window.addEventListener('mad:navigated', go);
+            });
         },
 
         /** Abre o detalhe de uma notificação e reatualiza o sino (abrir = ler). */
@@ -140,28 +305,17 @@
 
             try {
                 if (!S.echo) {
-                    // Reusa a instância do correio/chat se já existir (mesma app Reverb),
-                    // senão cria uma dedicada com o endpoint de auth das notificações.
+                    // A conexão que chat, correio e avisos dividem (MadEcho); um Echo
+                    // já aberto por código do app tem preferência.
                     if (window.MadMailEcho) {
                         S.echo = window.MadMailEcho;
                     } else if (window.Echo && typeof window.Echo.private === 'function') {
                         S.echo = window.Echo;
                     } else {
-                        S.echo = new window.Echo({
-                            broadcaster: 'reverb',
-                            key: rv.key,
-                            wsHost: rv.host,
-                            wsPort: rv.port,
-                            wssPort: rv.port,
-                            forceTLS: (rv.scheme === 'https'),
-                            enabledTransports: ['ws', 'wss'],
-                            namespace: 'App.Events',
+                        S.echo = window.MadEcho.connect({
+                            key: rv.key, host: rv.host, port: rv.port, scheme: rv.scheme,
                             authEndpoint: rv.authEndpoint || '/broadcasting/auth-notifications',
-                            auth: { headers: {
-                                'X-CSRF-TOKEN': (S.cfg && S.cfg.csrf) || '',
-                                'X-Requested-With': 'XMLHttpRequest',
-                            } },
-                        });
+                        }, S.cfg.csrf);
                     }
                     window.MadNotifyEcho = S.echo;
                 }

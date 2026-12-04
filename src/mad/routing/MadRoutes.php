@@ -81,11 +81,22 @@ class MadRoutes
      */
     private static array $uris = [];
 
+    /**
+     * Roteador a que os mapas acima pertencem ({@see forCurrentRouter()}).
+     *
+     * @var \WeakReference<\Illuminate\Routing\Router>|null
+     */
+    private static ?\WeakReference $router = null;
+
+    /** Os mapas estáticos que vão para o cache de rotas. */
+    private const STATE = ['routeMap', 'methodRoutes', 'resourceForms', 'siteRoutes', 'documents', 'documentSlugs', 'uris'];
+
     // ─── Registro ─────────────────────────────────────────────────────────────
 
     /** Tela única (show): GET /{slug} por locale. */
     public static function screen(string $key, string $class, ?string $method = null, array $opts = []): void
     {
+        self::forCurrentRouter();
         foreach (self::slugsFor($key, $opts) as $slug) {
             self::$uris['app/' . $slug] = true;
             Route::get('/app/' . $slug, [MadAppController::class, 'run'])
@@ -115,6 +126,7 @@ class MadRoutes
      */
     public static function expose(string $key, string $class, array $opts = []): void
     {
+        self::forCurrentRouter();
         foreach (self::slugsFor($key, $opts) as $slug) {
             self::$uris['app/' . $slug] = true;
             $route = Route::match(['get', 'post'], '/app/' . $slug . '/{method?}', [MadAppController::class, 'run'])
@@ -157,6 +169,7 @@ class MadRoutes
      */
     public static function exposeDocument(string $key, string $class, array $opts = []): void
     {
+        self::forCurrentRouter();
         self::$documents[$class] = true;
 
         foreach (self::slugsFor($key, $opts) as $slug) {
@@ -211,6 +224,7 @@ class MadRoutes
      */
     public static function exposeSite(string $path, string $class, array $opts = []): void
     {
+        self::forCurrentRouter();
         $path = trim(trim($path), '/');
         $fqcn = self::resolveSiteClass($class);
         $name = $path === '' ? 'site.home' : 'site.' . self::siteRouteSlug($path);
@@ -272,6 +286,7 @@ class MadRoutes
      */
     public static function exposeMethod(string $path, string $class, string $method): void
     {
+        self::forCurrentRouter();
         $path   = trim($path, '/');
         $method = self::normalizeMethodName($method);
         if ($path === '' || $method === '') {
@@ -288,6 +303,7 @@ class MadRoutes
     /** CRUD: GET /{slug} (list), /{slug}/{new} (form), /{slug}/{id}/{edit} (form::onEdit). */
     public static function resource(string $key, string $listClass, ?string $formClass = null, array $opts = []): void
     {
+        self::forCurrentRouter();
         $listMethod = $opts['listMethod'] ?? null;
         $editMethod = $opts['editMethod'] ?? 'onEdit';
         $editParam  = $opts['editParam']  ?? 'id';
@@ -351,6 +367,7 @@ class MadRoutes
      */
     public static function exposeClass(string $class): \Illuminate\Routing\Route
     {
+        self::forCurrentRouter();
         self::$uris['app/' . $class] = true;
 
         return Route::match(['get', 'post'], '/app/' . $class . '/{method?}', [MadAppController::class, 'run'])
@@ -373,11 +390,63 @@ class MadRoutes
      */
     public static function exposeService(string $slug, string $class): void
     {
+        self::forCurrentRouter();
         Route::match(['get', 'post'], '/app/services/' . $slug . '/{method?}', [MadAppController::class, 'run'])
             ->where('method', '[A-Za-z][A-Za-z0-9_]*')
             ->defaults('class', $class);
 
         self::$routeMap[$class] = ['kind' => 'list', 'path' => '/services/' . $slug, 'methodRoute' => true];
+    }
+
+    // ─── Cache de rotas ───────────────────────────────────────────────────────
+
+    /**
+     * Os mapas são estáticos, mas valem para UM app: outro roteador começa do
+     * zero. O `route:cache` sobe um segundo app no mesmo processo para montar a
+     * lista; com os mapas do primeiro ainda cheios, {@see classAlias()} achava
+     * que `app/<Classe>` já existia e o cache saía sem essas rotas.
+     */
+    private static function forCurrentRouter(): void
+    {
+        $router = Route::getFacadeRoot();
+        if (! is_object($router) || self::$router?->get() === $router) {
+            return;
+        }
+        foreach (self::STATE as $map) {
+            self::${$map} = [];
+        }
+        SiteRegistry::restorePages([]);
+        self::$router = \WeakReference::create($router);
+    }
+
+    /**
+     * O que o registro das rotas deixa na memória além das próprias rotas: o
+     * mapa classe → endereço, a herança de permissão dos formulários e as
+     * páginas do site. Com as rotas em cache os arquivos de rota não rodam, e
+     * sem isto todo link sairia pelo nome da classe e todo formulário de
+     * cadastro seria negado. Vai dentro do arquivo do cache (MadRouteCacheCommand).
+     *
+     * @return array<string, array<array-key, mixed>>
+     */
+    public static function exportState(): array
+    {
+        $state = ['sitePages' => SiteRegistry::pages()];
+        foreach (self::STATE as $map) {
+            $state[$map] = self::${$map};
+        }
+
+        return $state;
+    }
+
+    /** @param array<string, array<array-key, mixed>> $state o que {@see exportState()} devolveu */
+    public static function restoreState(array $state): void
+    {
+        foreach (self::STATE as $map) {
+            self::${$map} = $state[$map] ?? [];
+        }
+        SiteRegistry::restorePages($state['sitePages'] ?? []);
+        $router = Route::getFacadeRoot();
+        self::$router = is_object($router) ? \WeakReference::create($router) : null;
     }
 
     // ─── Consultas ────────────────────────────────────────────────────────────
