@@ -6211,7 +6211,8 @@ document.addEventListener('alpine:init', () => {
  *     no mesmo lugar (fw#329). Num painel fixo a página não rola para mostrar
  *     o resto, então ali ela sai mesmo sem caber na altura e rola por dentro.
  * Cabendo como está, nenhum estilo em linha é gravado. Folha de borda a borda
- * (calendário e lista do combo no celular) é desenho, não estouro: fica.
+ * (calendário e lista do combo no celular) é desenho, não estouro: fica. O
+ * calendário dentro do balão de um filtro tem regra própria: não cobre os botões.
  *
  * `anchor` é o gatilho; sem ele vale o elemento contra o qual o CSS posiciona
  * a superfície. Um ancestral com rolagem (a área de conteúdo ao lado do menu
@@ -6333,8 +6334,39 @@ window.madFloatPlace = function (panel, anchor) {
         setLeft(Math.max(min, Math.min(left, max - rect.width)));
     }
 
+    // Calendário no balão de um filtro (Barra e Chips, fórum #476): colado ao
+    // campo, cobria Cancelar e Aplicar e passava do fim da tela. Abre embaixo, em
+    // cima ou ao lado do BALÃO; não cabendo em lugar nenhum, por cima do campo e
+    // nunca dos botões, rolando por dentro se faltar altura.
+    var pop = panel.closest && panel.matches('.mad-drp-popup') ? panel.closest('.mad-dashf-pop') : null;
+    if (pop) {
+        rect = box();
+        var q = pop.getBoundingClientRect();
+        var acts = pop.querySelector('.mad-dashf-pop-actions');
+        // +4: a entrada desliza 4 px, e é medida no começo dela.
+        var hi = GAP + 4, lo = vh - GAP, w = rect.width, h = rect.height;
+        var x = Math.max(GAP, Math.min(q.left, vw - GAP - w)), y;
+        var right = q.right + GAP + w <= vw - GAP;
+        if (q.bottom + GAP + h <= lo) y = q.bottom + GAP;
+        else if (q.top - GAP - h >= hi) y = q.top - GAP - h;
+        else if (right || q.left - GAP - w >= GAP) {
+            x = right ? q.right + GAP : q.left - GAP - w;
+            h = Math.min(h, lo - hi);
+            y = Math.max(hi, Math.min(q.top, lo - h));
+        } else {
+            var free = (acts ? acts.getBoundingClientRect().top : q.bottom) - GAP;
+            var under = lo - q.bottom - GAP;
+            h = Math.min(h, Math.max(free - hi, under));
+            y = free - hi >= under ? free - h : q.bottom + GAP;
+        }
+        if (h < rect.height - EPS) { put('maxHeight', px(h)); put('overflowY', 'auto'); }
+        setLeft(x);
+        put('bottom', 'auto');
+        put('top', px(y - origin().y));
+    }
+
     // Vertical: só quando a superfície abre colada ao gatilho, embaixo ou em cima.
-    if (ar) {
+    if (ar && !pop) {
         rect = box();
         // Dentro de um painel fixo vale a tela: a superfície sai dele logo abaixo.
         var ceil = clip && !clipFixed ? Math.max(GAP, clip.top) : GAP;
@@ -10250,13 +10282,18 @@ document.addEventListener('alpine:init', () => {
                 if (type === 'checkbox' || type === 'radio') out.push({ el, kind: 'check', v: !!el.checked });
                 else if (el.tagName === 'SELECT') out.push({ el, kind: 'select', v: Array.from(el.options).filter((o) => o.selected).map((o) => o.value) });
                 else out.push({ el, kind: 'value', v: String(el.value == null ? '' : el.value) });
+                // Período: quem manda nas duas datas é o calendário (fórum #476).
+                const drp = type === 'hidden' && el.closest && el.closest('[x-data^="madDateRangePicker"]');
+                const range = drp && window.Alpine && window.Alpine.$data(drp);
+                if (range && range.restore) out.push({ el, kind: 'range', range, v: [range.startDate, range.endDate] });
             });
             return out;
         },
         _popPut(list) {
-            list.forEach(({ el, kind, v }) => {
+            list.forEach(({ el, kind, v, range }) => {
                 if (el.isConnected === false) return;
-                if (kind === 'check') {
+                if (kind === 'range') range.restore(v[0], v[1]);
+                else if (kind === 'check') {
                     if (!!el.checked === v) return;
                     el.checked = v;
                     el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -18140,6 +18177,17 @@ document.addEventListener('alpine:init', () => {
                 if (inp) {
                     inp.dispatchEvent(new Event('input', { bubbles: true }));
                 }
+            },
+
+            // Balão de filtro fechado sem Aplicar: as datas da abertura, também quando
+            // só a primeira tinha sido escolhida. Sem evento: quem chama avisa.
+            restore: function(start, end) {
+                this.startDate = start;
+                this.endDate = end;
+                this.selectingEnd = false;
+                this.hoveredDate = null;
+                this.isOpen = false;
+                this._syncTyped();
             },
 
             isInRange: function(d) {

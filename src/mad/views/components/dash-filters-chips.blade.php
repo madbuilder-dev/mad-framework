@@ -3,6 +3,7 @@
 {{-- Single outer <mad-form> envolve tudo (period com wrap-form="false") pra evitar
      multiplos tokens __mad_form em $_REQUEST. --}}
 @php
+    use Mad\Support\CssUnits;
     use Mad\View\MadBlade;
     // Variáveis da view (e $that) para as expressões dos campos (`:filters="$that->…"`):
     // cada campo é renderizado à parte e, sem elas, dava "Undefined variable".
@@ -92,9 +93,13 @@
                     </div>
 
                     @foreach ($regularFields as $f)
-                        @php $tname = $safeType($f['attrs']['name'] ?? ''); @endphp
+                        @php
+                            $tname = $safeType($f['attrs']['name'] ?? '');
+                            // Largura em percentual é a parte do campo no painel; no balão ele é o único.
+                            $fieldHtml = CssUnits::fullPercent(static fn () => MadBlade::renderString(base64_decode($f['raw_html_b64']), $__madScope));
+                        @endphp
                         <div x-show="tipo === '{{ $tname }}'" data-mad-filter-type="{{ $tname }}" @if (!$loop->first) x-cloak @endif>
-                            {!! MadBlade::renderString(base64_decode($f['raw_html_b64']), $__madScope) !!}
+                            {!! $fieldHtml !!}
                         </div>
                     @endforeach
 

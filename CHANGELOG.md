@@ -12,6 +12,14 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.378.7] — 2026-12-04
+
+### Correções
+
+- **Listagem e dashboard:** nos filtros dos estilos Barra e Chips, o campo com Largura em percentual abria espremido no balão. Agora ocupa o balão inteiro, o intervalo de datas também. A largura gravada na tela não muda; em px, sem largura e nos outros estilos, tudo fica como estava.
+- **Listagem e dashboard:** nesses balões, o calendário da data e do intervalo de datas cobria Cancelar e Aplicar e podia passar do fim da tela. Agora abre ao lado do balão e, no celular, vem junto com os botões.
+- **Listagem e dashboard:** fechar o filtro de intervalo de datas sem aplicar, com só a primeira data escolhida, deixava a data final filtrando sozinha. Agora voltam as duas datas de antes.
+
 ## [5.378.6] — 2026-12-03
 
 ### Correções

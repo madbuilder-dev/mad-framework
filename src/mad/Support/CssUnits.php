@@ -91,6 +91,41 @@ final class CssUnits
         return $fallback;
     }
 
+    /** Ligado só durante fullPercent(): percentual em width/max-width do campo vale 100%. */
+    private static bool $fullPercent = false;
+
+    /**
+     * Roda `$render` com a largura em percentual dos campos valendo 100%.
+     *
+     * `width="35%"` é a parte do campo no PAINEL de filtros. No balão de um
+     * filtro só (Barra e Chips), o mesmo 35% contava sobre o balão e o campo
+     * abria com uns 90px (fórum #476). Px, campo sem largura e min()/max()/
+     * clamp() (que já trazem o seu limite) saem como sempre. Só o que aparece
+     * muda: o valor escrito na tela é o mesmo.
+     *
+     * @template T
+     * @param callable():T $render
+     * @return T
+     */
+    public static function fullPercent(callable $render): mixed
+    {
+        $before = self::$fullPercent;
+        self::$fullPercent = true;
+        try {
+            return $render();
+        } finally {
+            self::$fullPercent = $before;
+        }
+    }
+
+    /** Comprimento do wrapper do campo, já com a regra do fullPercent(). */
+    private static function fieldLength(mixed $v): string
+    {
+        $len = is_scalar($v) ? self::length((string) $v) : '';
+
+        return self::$fullPercent && preg_match('/^(?:[\d.]+%|calc\(.*%.*\))$/i', $len) ? '100%' : $len;
+    }
+
     /**
      * Fragmento `style` do wrapper `.mad-field`: `width:` + `max-width:` +
      * `--mad-label-gap`.
@@ -114,12 +149,12 @@ final class CssUnits
     {
         $out = '';
 
-        $w = is_scalar($width) ? self::length((string) $width) : '';
+        $w = self::fieldLength($width);
         if ($w !== '') {
             $out .= 'width:' . $w . ';';
         }
 
-        $mw = is_scalar($maxWidth) ? self::length((string) $maxWidth) : '';
+        $mw = self::fieldLength($maxWidth);
         if ($mw !== '') {
             $out .= 'max-width:' . $mw . ';';
         }

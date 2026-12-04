@@ -15424,6 +15424,48 @@ html[data-theme="dark"] .mad-dt > tbody > tr:not(.mad-dt-group) > td { color: #d
     gap: 6px;
     margin-top: 10px;
 }
+/* Celular, calendário aberto no balão (fórum #476): a folha do calendário cobria
+   Cancelar e Aplicar. O balão inteiro vira a folha, com o calendário dentro e os
+   botões sempre à vista no pé. O !important vence o left/top do madFloatPlace. */
+@media (max-width: 768px) {
+    .mad-dashf-pop:has(.mad-drp-popup:not([style*="display: none"], [x-cloak])) {
+        position: fixed !important;
+        inset: auto 0 0 0 !important;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        max-height: 85vh !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch;
+        border-radius: 16px 16px 0 0;
+        padding-bottom: 0;
+    }
+    .mad-dashf-pop .mad-drp-popup {
+        position: static !important;
+        z-index: auto;
+        max-height: none !important;
+        overflow: visible;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+        transition: none !important;
+        transform: none !important;
+    }
+    .mad-dashf-pop .mad-drp-popup::before { content: none; }
+    /* Data simples: o calendário é vizinho do campo na mesma linha. Vai para baixo. */
+    .mad-dashf-pop .mad-input-group:has(> .mad-drp-popup) { flex-wrap: wrap; }
+    .mad-dashf-pop .mad-input-group > .mad-drp-popup { flex: 0 0 100%; }
+    .mad-dashf-pop .mad-drp-popup--single .mad-drp-cal { width: 100%; }
+    .mad-dashf-pop:has(.mad-drp-popup:not([style*="display: none"], [x-cloak])) .mad-dashf-pop-actions {
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        margin: 0 -14px;
+        padding: 10px 14px;
+        background: var(--mad-bg, #fff);
+        border-top: 1px solid var(--mad-border, #e5e7eb);
+    }
+}
 
 /* --- Toolbar style --- */
 /* Os campos ficam num grupo que quebra linha (.mad-dashf-fields) e as ações

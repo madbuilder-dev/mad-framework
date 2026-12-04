@@ -5,6 +5,7 @@
 {{-- __mad_form em $_REQUEST (ultimo ganha → schema parcial → getData() filtra  --}}
 {{-- fora os campos de outras popovers).                                        --}}
 @php
+    use Mad\Support\CssUnits;
     use Mad\View\MadBlade;
     // Variáveis da view (e $that) para as expressões dos campos (`:filters="$that->…"`):
     // cada campo é renderizado à parte e, sem elas, dava "Undefined variable".
@@ -89,7 +90,11 @@
                             <i data-lucide="{{ $icon }}" class="mad-dashf-mini-ico" aria-hidden="true"></i>
                         @endif
                     </button>
-                    @php $isMulti = !empty($field['attrs']['multiple']); @endphp
+                    @php
+                        $isMulti = !empty($field['attrs']['multiple']);
+                        // Largura em percentual é a parte do campo no painel; no balão ele é o único.
+                        $fieldHtml = CssUnits::fullPercent(static fn () => MadBlade::renderString(base64_decode($field['raw_html_b64']), $__madScope));
+                    @endphp
                     {{-- multi: largura FIXA — o campo cresce ao mostrar os nomes
                          escolhidos quando a lista fecha, e o popover alargando
                          movia o botão Aplicar para fora do clique. --}}
@@ -106,7 +111,7 @@
                         {{-- Seleção múltipla: a lista do select abre PARA BAIXO por cima do
                              popover (teleportada) e cobriria os botões — ações vão pro topo. --}}
                         @if (!$isMulti)
-                            {!! MadBlade::renderString(base64_decode($field['raw_html_b64']), $__madScope) !!}
+                            {!! $fieldHtml !!}
                         @endif
                         <div class="mad-dashf-pop-actions" @if ($isMulti) style="margin:0 0 10px" @endif>
                             @if ($active)
@@ -116,7 +121,7 @@
                             <mad-btn type="submit" variant="primary" size="sm" icon="check">{{ $chrome['apply'] }}</mad-btn>
                         </div>
                         @if ($isMulti)
-                            {!! MadBlade::renderString(base64_decode($field['raw_html_b64']), $__madScope) !!}
+                            {!! $fieldHtml !!}
                         @endif
                     </div>
                 </div>
