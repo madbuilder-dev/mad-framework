@@ -16,21 +16,23 @@ use Throwable;
  * grupo se comporta como a do Laravel.
  *
  * Cada conexão segue sendo um objeto, com nome, eventos e log próprios; o que se
- * divide é o PDO e o nível da transação ({@see PhysicalConnection}):
+ * divide é o PDO ({@see PhysicalConnection}), e só enquanto ninguém do grupo tem
+ * transação aberta. A transação é só de quem a abriu: com ela aberta, outra
+ * conexão do grupo que rode qualquer comando ou abra a própria transação sai do
+ * grupo e segue na própria conexão com o servidor, como sem a chave. Assim o
+ * que ela grava (cache, trava, fila, log, sessão) vale na hora para os outros
+ * processos e não some no rollback alheio.
  *
- *  - `beginTransaction` numa com a transação de outra aberta vira SAVEPOINT;
- *  - o COMMIT que grava é o do último nível aberto. Quem confirma antes da de
- *    dentro terminar fica esperando por ela;
- *  - `rollBack` desfaz do nível de quem chamou para cima, inclusive o que as
- *    outras fizeram depois dele. A que perdeu a transação recebe
- *    {@see SharedTransactionLostException} no próximo comando ou no commit dela,
- *    nunca uma gravação solta;
- *  - no Postgres um erro invalida a transação inteira. Consulta de quem não é
- *    dono da transação aberta roda dentro de um SAVEPOINT próprio: o erro que o
- *    código engole (uma tabela de log que não existe) não derruba a da outra.
+ * Antes (5.380.0) a de fora entrava na transação aberta. Um processo que
+ * esperava outro (a rota do próprio app chamada por HTTP) gravar a linha que
+ * ela tinha tocado travava os dois até o Postgres derrubar a conexão parada
+ * com transação aberta (`idle_in_transaction_session_timeout`): "no connection
+ * to the server" no rollback.
  *
- * Sai do grupo, e volta a ter a própria conexão, quem usa o PDO cru ou roda um
- * comando que não cabe em transação enquanto outra tem uma aberta.
+ * Também sai do grupo quem usa o PDO cru com a transação de outra aberta.
+ * Os ramos que tratam níveis de donos diferentes no mesmo PDO (SAVEPOINT de
+ * quem não é dono, {@see SharedTransactionLostException}) ficam para o objeto
+ * antigo depois de um purge e para a conexão que caiu no meio da transação.
  *
  * @mixin \Illuminate\Database\Connection
  */
@@ -143,6 +145,19 @@ trait SharesPhysicalConnection
         return $this;
     }
 
+    /**
+     * A transação aberta é de outra conexão do grupo e esta não tem nível nela:
+     * segue na própria conexão com o servidor, fora da transação alheia.
+     */
+    private function stayOutOfForeignTransaction(): void
+    {
+        $physical = $this->physical;
+        if ($physical !== null && $physical->transactions > 0 && $this->ownFrames === []
+            && $physical->hasForeignFrame($this)) {
+            $this->leavePhysical($physical->connector);
+        }
+    }
+
     private function internally(Closure $callback): mixed
     {
         $previous = $this->internal;
@@ -158,6 +173,9 @@ trait SharesPhysicalConnection
 
     protected function run($query, $bindings, Closure $callback)
     {
+        if (! $this->pretending()) {
+            $this->stayOutOfForeignTransaction();
+        }
         if ($this->physical !== null && ! $this->pretending()) {
             $this->assertTransactionAlive();
             $this->keepForeignTransactionWhole((string) $query);
@@ -251,9 +269,15 @@ trait SharesPhysicalConnection
 
     // ─── Transações ───────────────────────────────────────────────────────
 
-    /** Conta como aberta a transação que outra desfez e esta ainda não encerrou. */
+    /**
+     * A transação de outra não conta: esta, como sem a chave, não está em
+     * nenhuma. Conta como aberta a que outra desfez e esta ainda não encerrou.
+     */
     public function transactionLevel()
     {
+        if ($this->physical !== null && $this->ownFrames === [] && $this->physical->hasForeignFrame($this)) {
+            return 0;
+        }
         $own = $this->ownFrame();
 
         return $own?->cancelled ? max($this->transactions, $own->level) : $this->transactions;
@@ -261,6 +285,7 @@ trait SharesPhysicalConnection
 
     public function transaction(Closure $callback, $attempts = 1)
     {
+        $this->stayOutOfForeignTransaction();
         if ($this->physical === null) {
             return parent::transaction($callback, $attempts);
         }
@@ -311,6 +336,7 @@ trait SharesPhysicalConnection
 
     protected function createTransaction()
     {
+        $this->stayOutOfForeignTransaction();
         if ($this->physical === null) {
             parent::createTransaction();
 
@@ -367,6 +393,9 @@ trait SharesPhysicalConnection
         }
 
         $own = $this->ownFrame();
+        if ($own === null && $physical->hasForeignFrame($this)) {
+            return; // a transação aberta é de outra: nesta não há nada a desfazer
+        }
         if ($own?->cancelled) {
             // Já foi desfeita no servidor: falta só esta conexão saber.
             do {

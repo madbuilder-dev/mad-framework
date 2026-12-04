@@ -40,11 +40,17 @@ class MadDatabaseManager extends DatabaseManager
         $default = $this->reconnector;
         $this->reconnector = function ($connection) use ($default) {
             // Objeto antigo, de antes de um purge: volta pelo grupo da atual. Com
-            // o PDO copiado, cada um contaria as transações por si.
+            // o PDO copiado, cada um contaria as transações por si. Com a
+            // transação de outra aberta, segue na própria conexão: a transação é
+            // só de quem a abriu.
             if (method_exists($connection, 'joinPhysical')) {
                 $current = $this->connection($connection->getNameWithReadWriteType());
                 if ($current !== $connection && ($physical = self::physicalOf($current)) !== null) {
-                    $connection->joinPhysical($physical);
+                    if ($physical->transactions === 0) {
+                        $connection->joinPhysical($physical);
+                    } else {
+                        $connection->setPdo($physical->connector);
+                    }
 
                     return;
                 }

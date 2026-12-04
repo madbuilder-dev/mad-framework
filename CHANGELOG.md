@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.381.2] — 2026-12-04
+
+### Correções
+
+- **App gerado:** com `MAD_DB_SHARED_CONNECTIONS=true`, o que se gravava por outra conexão (cache, trava, fila, log) no meio de uma transação ficava preso nela, e outro processo podia esperar até o banco cair ("no connection to the server"). Agora a transação vale só para a conexão que a abriu.
+
 ## [5.381.1] — 2026-12-04
 
 ### Correções
