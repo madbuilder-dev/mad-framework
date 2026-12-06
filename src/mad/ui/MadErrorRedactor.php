@@ -57,6 +57,47 @@ final class MadErrorRedactor
     }
 
     /**
+     * Como {@see describe()}, mas sem NENHUM valor da consulta: todo `?` do SQL
+     * vira `••••` e o valor também sai da mensagem do driver. Para consulta
+     * cujos valores vêm do que a pessoa digitou (a busca do combo em árvore):
+     * o texto buscado não é segredo de coluna, mas também não vai para o log.
+     */
+    public static function describeWithoutValues(\Throwable $e): string
+    {
+        if (! $e instanceof \Illuminate\Database\QueryException) {
+            return self::describe($e);
+        }
+
+        $bindings = array_values((array) $e->getBindings());
+        $driver   = $e->getPrevious() instanceof \Throwable
+            ? $e->getPrevious()->getMessage()
+            : self::beforeConnectionDetails($e->getMessage());
+        foreach ($bindings as $value) {
+            $text = is_scalar($value) || $value instanceof \Stringable ? (string) $value : '';
+            if ($text !== '' && ! is_numeric($text)) {
+                $driver = str_replace($text, self::MASK, $driver);
+            }
+        }
+        $sql = (string) $e->getSql();
+        $out = '';
+        $quote = null;
+        for ($i = 0, $n = strlen($sql); $i < $n; $i++) {
+            $char = $sql[$i];
+            if ($quote !== null) {
+                $quote = $char === $quote ? null : $quote;
+            } elseif ($char === "'" || $char === '"' || $char === '`') {
+                $quote = $char;
+            } elseif ($char === '?') {
+                $char = self::MASK;
+            }
+            $out .= $char;
+        }
+
+        return get_class($e) . ': ' . self::text($driver)
+            . ' (Connection: ' . (string) $e->getConnectionName() . ', SQL: ' . self::text($out) . ')';
+    }
+
+    /**
      * Mensagem da exceção sem segredo.
      *
      * Para erro de banco a mensagem é REMONTADA a partir das partes (texto do

@@ -2268,6 +2268,8 @@ function _madSelectFactory() {
         _listeners: {}, _outside: null, _onScroll: null, _ctrlRect: null,
         _isTouch: false, _uid: '', _native: null, _taBuf: '', _taTimer: null,
         _kbPick: false, _onFocusOut: null, _dis: 0, _disObs: null,
+        // Hierarquia (`parent-column`, fórum #492) — ver _treeRows.
+        tree: false, treeToken: '', _tn: {}, _tk: {}, _tx: {}, _ts: null, _tv: 0, _tGen: 0,
 
         init() {
             // Resolve o <select> via $root (NÃO via $refs): o select pode já ter sido
@@ -2368,6 +2370,9 @@ function _madSelectFactory() {
             // `no-search`: só onde a busca é filtro de uma lista já carregada.
             // Nos demais modos digitar É o campo (busca no servidor, tags, chips).
             this.searchable = !(d.madNosearch !== undefined && (this.mode === 'single' || this.mode === 'check'));
+            // Hierarquia: a lista vem do servidor, um nível por vez (data-mad-tree).
+            this.treeToken = (!this.multiple && !this.ajax && d.madTree) ? d.madTree : '';
+            this.tree = !!this.treeToken;
         },
         _seedLabels() {
             var el = this._native, o = el.options;
@@ -2455,6 +2460,7 @@ function _madSelectFactory() {
         },
         get visibleOptions() {
             this._v; this.query;
+            if (this.tree) return this._treeRows();
             var base;
             if (this.ajax) {
                 base = this.results;
@@ -2603,6 +2609,7 @@ function _madSelectFactory() {
             this.open = true; this.activeIndex = this._currentIndex(); this._kbPick = false;
             this._measure(); this._attachOutside();
             if (this.ajax && this.minLen === 0 && !this.results.length) this._fetch('');
+            if (this.tree) this._treeStart();
             this._emit('dropdown_open');
             var self = this;
             this.$nextTick(function () { self._reicon(); if (self.activeIndex > 0) self._revealActive(); });
@@ -2649,6 +2656,8 @@ function _madSelectFactory() {
             var el = this._native;
             if (this.open && this._kbPick && !this.multiple && !this._readonly()) {
                 var ao = this.activeIndex >= 0 ? this.visibleOptions[this.activeIndex] : null;
+                // Hierarquia: conta pai que não é escolha e "Carregar mais" não entram.
+                if (ao && ao.tree && !ao.pick) ao = null;
                 if (ao && ao.value !== (this.selectedValues[0] || '')) {
                     if (ao.value === '') this.clear(false);
                     else { this._ensureOption(ao.value); el.value = ao.value; this._commit(); this._emit('item_add', ao.value); }
@@ -2671,6 +2680,7 @@ function _madSelectFactory() {
         onSearchInput() {
             this.activeIndex = 0; this._kbPick = false;
             if (!this.open) this.openDropdown();
+            if (this.tree) { this._treeSearchInput(); return; }
             if (!this.ajax) return;
             var q = (this.query || '').trim();
             if (q.length < this.minLen) { this.results = []; this.loading = false; return; }
@@ -2779,6 +2789,7 @@ function _madSelectFactory() {
             if (!this.open && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter')) { if (e.key !== 'Enter') e.preventDefault(); this.openDropdown(); if (this.searchable) this._focusControl(); return; }
             if (!this.open) return;
             var opts = this.visibleOptions;
+            if (this.tree && (e.key === 'Enter' || e.key === 'ArrowRight' || e.key === 'ArrowLeft') && this._treeKey(e, opts)) return;
             if (e.key === 'ArrowDown') { e.preventDefault(); this.activeIndex = Math.min(opts.length - 1, this.activeIndex + 1); this._kbPick = true; this._scrollActive(); }
             else if (e.key === 'ArrowUp') { e.preventDefault(); this.activeIndex = Math.max(0, this.activeIndex - 1); this._kbPick = true; this._scrollActive(); }
             else if (e.key === 'Enter') {
@@ -2803,7 +2814,7 @@ function _madSelectFactory() {
             if (!this.open) this.openDropdown();
             var opts = this.visibleOptions, buf = this._taBuf;
             for (var i = 0; i < opts.length; i++) {
-                if (!opts[i].empty && String(opts[i].text).trim().toLowerCase().indexOf(buf) === 0) { this.activeIndex = i; this._kbPick = true; this._scrollActive(); return; }
+                if (!opts[i].empty && !opts[i].more && String(opts[i].text).trim().toLowerCase().indexOf(buf) === 0) { this.activeIndex = i; this._kbPick = true; this._scrollActive(); return; }
             }
         },
         _scrollActive() {
@@ -2848,15 +2859,242 @@ function _madSelectFactory() {
         },
         noResIcon(name) { return name ? '<i data-lucide="' + name + '" style="width:14px;height:14px;"></i> ' : ''; },
         // Realça o trecho que casa com a busca (escapa HTML, envolve em <mark>).
-        highlight(text) {
+        // `plain`: só escapa (linha "Carregar mais" da árvore).
+        highlight(text, plain) {
             var t = String(text == null ? '' : text);
             var esc = function (s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
             var safe = esc(t);
             var q = (this.query || '').trim();
-            if (!q) return safe;
+            if (!q || plain) return safe;
             var safeQ = esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             try { return safe.replace(new RegExp('(' + safeQ + ')', 'ig'), '<mark class="mad-sel-hl">$1</mark>'); }
             catch (e) { return safe; }
+        },
+
+        // ── Hierarquia (`parent-column`, fórum #492) ──
+        // O servidor manda um nível por vez, por página (`op=children`), a
+        // busca com o caminho dos pais (`op=search`) e, ao abrir com valor, o
+        // caminho até ele (`op=open`). Aqui ficam os itens já vistos (_tn), os
+        // filhos de cada pai já carregado (_tk; '' = raiz), quem está aberto
+        // (_tx) e a busca atual (_ts). O navegador só manda o token do campo
+        // e dados (pai, página, texto, valor); a consulta fica no servidor.
+        _treeRows() {
+            this._tv;
+            var self = this, rows = [], q = (this.query || '').trim();
+            if (q) {
+                var s = this._ts;
+                if (!s || s.q !== q) return rows;
+                s.keys.forEach(function (k) {
+                    var n = self._tn[k];
+                    if (n) rows.push({ value: k, text: n.text, hl: n.hl, img: n.img, tree: true, found: true, level: 0, branch: n.branch, pick: n.pick, path: s.paths[k] || '' });
+                });
+                if (s.more || (s.loading && s.page >= 0)) rows.push(this._treeMoreRow('\u0000q', 0, s.loading));
+                return rows;
+            }
+            var seen = {};
+            var walk = function (pk, level) {
+                var list = self._tk[pk];
+                if (!list || level > 64) return;
+                list.keys.forEach(function (k) {
+                    var n = self._tn[k];
+                    if (!n || seen[k]) return;
+                    seen[k] = 1;
+                    var open = n.branch && !!self._tx[k];
+                    rows.push({ value: k, text: n.text, hl: n.hl, img: n.img, tree: true, level: level, branch: n.branch, pick: n.pick, open: open });
+                    if (open) walk(k, level + 1);
+                });
+                if (list.more || (list.loading && pk !== '')) rows.push(self._treeMoreRow(pk, level, list.loading));
+            };
+            walk('', 0);
+            var eo = this.emptyOption;
+            if (rows.length && eo) rows.unshift(eo);
+            return rows;
+        },
+        _treeMoreRow(pk, level, busy) {
+            return {
+                value: '\u0000more:' + pk, more: true, pk: pk, tree: true, level: level, pick: false, busy: !!busy,
+                text: busy ? madT('loading', 'Carregando…') : madT('tree_more', 'Carregar mais')
+            };
+        },
+        _treeGet(params) {
+            var el = this._native, p = { token: this.treeToken };
+            Object.keys(params).forEach(function (k) { p[k] = params[k]; });
+            if (el.dataset.madDepValue !== undefined) p.depValue = el.dataset.madDepValue;
+            return fetch(_madServiceUrl('db-combo', 'tree', p))
+                .then(function (r) { return r.text(); })
+                .then(function (t) { var d = _madExtractJson(t) || {}; _madOptionsError(el, d.error); return d; });
+        },
+        _treeNode(it) {
+            var v = String(it.value);
+            var n = {
+                value: v, text: String(it.text == null ? v : it.text), branch: !!it.branch, pick: !!it.pick,
+                hl: _madSelHlNorm(it.hl), img: _madSelImgNorm(it.img)
+            };
+            this._tn[v] = n;
+            this._labelMap[v] = n.text;
+            if (n.hl) this._hlMap[v] = n.hl; else delete this._hlMap[v];
+            if (n.img) this._imgMap[v] = n.img; else delete this._imgMap[v];
+            return n;
+        },
+        // `pinned`: o valor do campo que o servidor pôs no fim do nível por estar
+        // além da 1ª página. Fica no fim (antes de "Carregar mais") até a página
+        // dele chegar; aí toma o lugar dele na ordem, sem repetir.
+        _treeAdd(pk, items, more, page) {
+            var self = this;
+            if (!this._tk[pk]) this._tk[pk] = { keys: [], more: false, page: -1, loading: false };
+            var list = this._tk[pk], pin = list.pin || (list.pin = []);
+            var keys = list.keys.filter(function (k) { return pin.indexOf(k) < 0; });
+            (items || []).forEach(function (it) {
+                var n = self._treeNode(it), at = pin.indexOf(n.value);
+                if (it.pinned) {
+                    if (at < 0 && keys.indexOf(n.value) < 0) pin.push(n.value);
+                    return;
+                }
+                if (at >= 0) pin.splice(at, 1);
+                if (keys.indexOf(n.value) < 0) keys.push(n.value);
+            });
+            list.keys = keys.concat(pin);
+            if (page >= list.page) { list.more = !!more; list.page = page; }
+            list.loading = false;
+            this._tv++;
+        },
+        _treeStart() {
+            if (!this._tk['']) this._treeOpenAt(this.selectedValues[0] || '', false);
+        },
+        // Raiz + o caminho até `v` aberto (v vazio: só a raiz). `expand` abre
+        // também o próprio `v` (conta pai clicada no resultado da busca).
+        _treeOpenAt(v, expand) {
+            var self = this, gen = this._tGen;
+            if (!this._tk['']) this._tk[''] = { keys: [], more: false, page: -1, loading: false };
+            this.loading = true; this._tv++;
+            this._treeGet(v ? { op: 'open', reveal: v } : { op: 'children' })
+                .then(function (d) {
+                    if (gen !== self._tGen) return;
+                    self._treeAdd('', d.items, d.more, 0);
+                    (d.open || []).forEach(function (o) {
+                        var k = String(o.value);
+                        self._treeAdd(k, o.items, o.more, 0);
+                        self._tx[k] = true;
+                    });
+                    if (expand && v && !self._tx[v]) self.treeToggle(v);
+                    if (!self.open || (self.query || '').trim()) return;
+                    var vo = self.visibleOptions, at = -1;
+                    for (var i = 0; v && i < vo.length; i++) { if (vo[i].value === v) { at = i; break; } }
+                    self.activeIndex = at >= 0 ? at : self._currentIndex();
+                    self.$nextTick(function () { self._revealActive(); });
+                })
+                .catch(function () {
+                    var l = self._tk[''];
+                    if (gen === self._tGen && l && l.page < 0) delete self._tk[''];
+                })
+                .finally(function () {
+                    if (gen !== self._tGen) return;
+                    self.loading = false; self._tv++;
+                    self.$nextTick(function () { self._reicon(); });
+                });
+        },
+        _treeLoad(pk, page) {
+            var self = this, gen = this._tGen;
+            if (!this._tk[pk]) this._tk[pk] = { keys: [], more: false, page: -1, loading: false };
+            if (this._tk[pk].loading) return;
+            this._tk[pk].loading = true; this._tv++;
+            this._treeGet({ op: 'children', parent: pk, page: page })
+                .then(function (d) { if (gen === self._tGen) self._treeAdd(pk, d.items, d.more, page); })
+                .catch(function () {
+                    // 1ª página que não veio: fecha o item, o próximo clique tenta de novo.
+                    if (gen === self._tGen && page === 0 && pk !== '') { delete self._tk[pk]; self._tx[pk] = false; }
+                })
+                .finally(function () {
+                    if (gen !== self._tGen) return;
+                    var l = self._tk[pk]; if (l) l.loading = false;
+                    self._tv++;
+                });
+        },
+        treeToggle(v) {
+            v = String(v);
+            if (this._tx[v]) { this._tx[v] = false; this._tv++; return; }
+            this._tx[v] = true; this._tv++;
+            if (!this._tk[v]) this._treeLoad(v, 0);
+        },
+        _treeSearchInput() {
+            var q = (this.query || '').trim(), self = this;
+            clearTimeout(this._debounce);
+            if (!q) { this._ts = null; this.loading = false; this._tv++; this.activeIndex = this._currentIndex(); return; }
+            this.loading = true;
+            this._debounce = setTimeout(function () { self._treeSearch(q, 0); }, 300);
+        },
+        _treeSearch(q, page) {
+            var self = this, gen = this._tGen;
+            if (page === 0 || !this._ts || this._ts.q !== q) this._ts = { q: q, keys: [], paths: {}, more: false, page: -1, loading: true };
+            else this._ts.loading = true;
+            this._tv++;
+            this._treeGet({ op: 'search', q: q, page: page })
+                .then(function (d) {
+                    var s = self._ts;
+                    if (gen !== self._tGen || !s || s.q !== q) return;
+                    (d.items || []).forEach(function (it) {
+                        var n = self._treeNode(it);
+                        if (s.keys.indexOf(n.value) < 0) s.keys.push(n.value);
+                        s.paths[n.value] = Array.isArray(it.path) ? it.path.map(String).join(' \u203a ') : '';
+                    });
+                    s.more = !!d.more; s.page = page;
+                    if (page === 0) { self.activeIndex = s.keys.length ? 0 : -1; self._kbPick = false; }
+                })
+                .catch(function () {})
+                .finally(function () {
+                    var s = self._ts;
+                    if (s && s.q === q) s.loading = false;
+                    if ((self.query || '').trim() === q) self.loading = false;
+                    self._tv++;
+                    self.$nextTick(function () { self._reicon(); });
+                });
+        },
+        _treeMore(pk) {
+            if (pk === '\u0000q') { var s = this._ts; if (s && !s.loading) this._treeSearch(s.q, s.page + 1); return; }
+            var l = this._tk[pk];
+            if (l && !l.loading) this._treeLoad(pk, l.page + 1);
+        },
+        // Clique/Enter numa linha da árvore: item que é escolha entra no
+        // campo; conta pai que não é escolha abre/fecha (no resultado da
+        // busca, abre a árvore nela); "Carregar mais" traz a próxima página.
+        pickRow(opt) {
+            if (!opt || opt.busy) return;
+            if (opt.more) { this._treeMore(opt.pk); return; }
+            if (opt.empty || opt.pick) { this.selectOption(opt.value); return; }
+            if (opt.found) { this.query = ''; this._ts = null; this._treeOpenAt(opt.value, true); return; }
+            if (opt.branch) this.treeToggle(opt.value);
+        },
+        // Teclado da árvore (WAI-ARIA tree): → abre / desce ao 1º filho;
+        // ← fecha / sobe ao pai; Enter em conta pai que não é escolha abre/fecha.
+        _treeKey(e, opts) {
+            var ao = this.activeIndex >= 0 ? opts[this.activeIndex] : null;
+            if (!ao || !ao.tree) return false;
+            if (e.key === 'Enter') {
+                if (ao.pick) return false;
+                e.preventDefault(); this.pickRow(ao); return true;
+            }
+            if ((this.query || '').trim() || ao.found || ao.more) return false;
+            if (e.key === 'ArrowRight') {
+                if (!ao.branch) return false;
+                e.preventDefault();
+                var next = opts[this.activeIndex + 1];
+                if (!ao.open) this.treeToggle(ao.value);
+                else if (next && next.tree && next.level > ao.level) { this.activeIndex++; this._kbPick = true; this._scrollActive(); }
+                return true;
+            }
+            e.preventDefault();
+            if (ao.branch && ao.open) { this.treeToggle(ao.value); return true; }
+            for (var i = this.activeIndex - 1; i >= 0; i--) {
+                if (opts[i].tree && !opts[i].more && opts[i].level < ao.level) { this.activeIndex = i; this._kbPick = true; this._scrollActive(); break; }
+            }
+            return true;
+        },
+        // Cascata: o pai mudou — esquece o que veio e relê ao abrir.
+        treeReset() {
+            this._tGen++; clearTimeout(this._debounce);
+            this._tn = {}; this._tk = {}; this._tx = {}; this._ts = null;
+            this.loading = false; this._tv++;
+            if (this.open) this._treeStart();
         },
 
         // ── internals ──
@@ -3016,11 +3254,22 @@ var _MAD_SEL_CONTROL_TPL =
       '<div class="mad-sel-dropdown-inner">' +
         '<ul class="mad-sel-list" role="listbox">' +
           '<template x-for="(opt,i) in visibleOptions" :key="opt.value">' +
-            '<li class="mad-sel-option" role="option" :class="{\'is-active\':i===activeIndex,\'is-selected\':isSelected(opt.value),\'is-empty\':opt.empty}" ' +
-              '@mouseenter="activeIndex=i" @mousedown.prevent="selectOption(opt.value)" x-effect="paintHl($el, opt.hl)">' +
+            '<li class="mad-sel-option" role="option" :class="{\'is-active\':i===activeIndex,\'is-selected\':isSelected(opt.value),\'is-empty\':opt.empty,\'is-tree\':opt.tree,\'is-branch\':opt.branch,\'is-found\':opt.found,\'is-more\':opt.more,\'is-group\':opt.tree&&!opt.pick&&!opt.more}" ' +
+              ':style="opt.tree ? {\'--mad-sel-level\': opt.level} : {}" :aria-level="opt.tree && !opt.more && !opt.found ? opt.level + 1 : null" ' +
+              ':aria-expanded="opt.branch && !opt.found ? String(!!opt.open) : null" ' +
+              '@mouseenter="activeIndex=i" @mousedown.prevent="opt.tree ? pickRow(opt) : selectOption(opt.value)" x-effect="paintHl($el, opt.hl)">' +
+              '<template x-if="opt.tree && !opt.found && !opt.more">' +
+                '<span class="mad-sel-tree-toggle" :class="{\'is-open\':opt.open,\'is-leaf\':!opt.branch}" aria-hidden="true" @mousedown.prevent.stop="opt.branch && treeToggle(opt.value)">' +
+                  '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l4 4-4 4"/></svg>' +
+                '</span>' +
+              '</template>' +
               '<template x-if="checkbox"><input type="checkbox" class="mad-sel-checkbox" tabindex="-1" :checked="isSelected(opt.value)" @click.prevent></template>' +
               '<template x-if="opt.img">' + '<img class="mad-sel-img" alt="" aria-hidden="true" width="20" height="20" loading="lazy" decoding="async" :src="opt.img" @error="$el.classList.add(\'is-broken\')">' + '</template>' +
-              '<span class="mad-sel-option-text" x-html="highlight(opt.text)"></span>' +
+              '<template x-if="!opt.found"><span class="mad-sel-option-text" x-html="highlight(opt.text, opt.more)"></span></template>' +
+              '<template x-if="opt.found"><span class="mad-sel-tree-found">' +
+                '<span class="mad-sel-option-text" x-html="highlight(opt.text)"></span>' +
+                '<template x-if="opt.path"><span class="mad-sel-tree-path" x-text="opt.path"></span></template>' +
+              '</span></template>' +
               '<template x-if="opt.hl && opt.hl.badge"><span class="mad-sel-badge" x-text="opt.hl.badge"></span></template>' +
             '</li>' +
           '</template>' +
@@ -5718,6 +5967,15 @@ document.addEventListener('change', function(e) {
         // Limpa o combo filho
         var ms = dep._madSelect;
         if (ms) { ms.clear(true); ms.clearOptions(); }
+
+        // Hierarquia (`parent-column`): a árvore relê do servidor com o valor
+        // novo do pai na próxima abertura (o pai vazio deixa a lista vazia).
+        if (dep.dataset.madTree !== undefined) {
+            dep.dataset.madDepValue = parentValue || '';
+            if (ms && ms.treeReset) ms.treeReset();
+            dep.dispatchEvent(new Event('change', { bubbles: true }));
+            return;
+        }
 
         if (!parentValue || !token) return;
 

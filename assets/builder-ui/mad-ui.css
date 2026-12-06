@@ -1732,6 +1732,41 @@ textarea.mad-textarea:read-only:focus {
 .mad-sel-option.is-selected { font-weight: 600; }
 /* Linha em branco da lista (a `<option value="">`): volta o campo a vazio. */
 .mad-sel-option.is-empty { color: var(--mad-text-subtle); }
+/* Hierarquia (`parent-column`, fórum #492): recuo por nível, seta que abre e
+   fecha a conta pai, conta pai que não é escolha com o texto mais fraco, a
+   linha "Carregar mais" e, na busca, o caminho dos pais embaixo do item. */
+.mad-sel-option.is-tree { gap: 4px; padding-left: calc(4px + var(--mad-sel-level, 0) * 18px); }
+.mad-sel-tree-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--mad-radius-sm);
+  color: var(--mad-text-subtle);
+}
+.mad-sel-tree-toggle:hover { background: var(--mad-bg-muted); color: var(--mad-text); }
+.mad-sel-tree-toggle svg { transition: transform .12s ease; }
+.mad-sel-tree-toggle.is-open svg { transform: rotate(90deg); }
+.mad-sel-tree-toggle.is-leaf { visibility: hidden; }
+.mad-sel-option.is-tree.is-group { color: var(--mad-text-muted); font-weight: 600; }
+.mad-sel-option.is-more {
+  color: var(--mad-primary-ink, var(--mad-primary));
+  font-size: var(--mad-text-xs);
+  min-height: 30px;
+  padding-left: calc(28px + var(--mad-sel-level, 0) * 18px);
+}
+.mad-sel-option.is-found { padding-left: 10px; }
+.mad-sel-tree-found { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.mad-sel-tree-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--mad-text-xs);
+  font-weight: 400;
+  color: var(--mad-text-subtle);
+}
 .mad-sel-hl {
   background: color-mix(in srgb, var(--mad-primary, #3b82f6) 24%, transparent);
   color: inherit;

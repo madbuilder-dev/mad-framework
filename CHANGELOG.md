@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.383.0] — 2026-12-06
+
+### Novidades
+
+- **Combo:** `<mad-dbcombo-field>` ganha `parent-column` para mostrar listas em árvore, como um plano de contas: recuo por nível, conta pai que abre e fecha sem ser escolhida (ou escolhível com `parent-selectable`), busca com o caminho dos pais e carregamento por nível.
+
 ## [5.382.0] — 2026-12-04
 
 ### Novidades

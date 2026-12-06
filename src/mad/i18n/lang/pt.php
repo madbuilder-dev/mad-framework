@@ -1166,6 +1166,7 @@ return [
             'thousands_sep'             => '.',
             'add_tag'                   => 'Adicionar: ',
             'all_selected'              => 'Todos os itens já foram selecionados.',
+            'tree_more'                 => 'Carregar mais',
             'and'                       => ' e ',
             'camera_https'              => 'Câmera não disponível. Use HTTPS ou digite o código manualmente.',
             'camera_unavailable'        => 'Câmera não disponível',

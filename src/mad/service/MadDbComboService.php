@@ -144,6 +144,51 @@ class MadDbComboService extends MadComponent
         echo json_encode($payload);
     }
 
+    /**
+     * Hierarquia (`parent-column`, fórum #492): um nível da árvore, a busca com
+     * o caminho dos pais, ou a abertura com o caminho até o valor do campo.
+     *
+     * O navegador manda o token do campo (`data-mad-tree`, finalidade
+     * `db-tree`) e só dados: `op` (children|search|open), `parent` (o item
+     * aberto), `page`, `q` (busca), `reveal` (o valor do campo) e `depValue`
+     * (o valor do campo pai, na cascata). A consulta, as colunas e o filtro
+     * vêm do token (\Mad\Form\TreeOptions); o texto da busca vai como
+     * parâmetro do LIKE, nunca no SQL.
+     *
+     * Chamado via: /app/services/db-combo/tree?static=1
+     */
+    public static function tree(array $param = []): void
+    {
+        $out   = ['items' => [], 'more' => false];
+        $error = null;
+        $tree  = \Mad\Form\TreeOptions::fromToken((string) ($param['token'] ?? ''), (string) ($param['depValue'] ?? ''));
+        if ($tree !== null) {
+            $page = is_numeric($param['page'] ?? null) ? (int) $param['page'] : 0;
+            try {
+                $out = match ((string) ($param['op'] ?? 'children')) {
+                    'search' => $tree->search((string) ($param['q'] ?? ''), $page),
+                    'open'   => $tree->open((string) ($param['reveal'] ?? '')),
+                    default  => $tree->children((string) ($param['parent'] ?? ''), $page),
+                };
+            } catch (\Throwable $e) {
+                $out = ['items' => [], 'more' => false];
+                // O texto da busca e os valores da consulta não vão para o log:
+                // o SQL sai com os valores mascarados.
+                $error = OptionsLoadError::handle(
+                    new \RuntimeException(\Mad\Ui\MadErrorRedactor::describeWithoutValues($e)),
+                    'mad-dbcombo-field (árvore)',
+                    ['model' => 'hierarquia', 'display' => '', 'order_by' => '']
+                );
+            }
+        }
+
+        header('Content-Type: application/json');
+        if ($error !== null) {
+            $out['error'] = $error;
+        }
+        echo json_encode($out);
+    }
+
     /** Nunca renderiza — endpoint estatico puro. */
     protected function view(): string|array
     {

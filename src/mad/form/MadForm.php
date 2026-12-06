@@ -5275,6 +5275,12 @@ class MadForm
         }
         if (!empty($source['one'])) {
             $entry = self::_singleEntry($entry, $source);
+            // Hierarquia sem `parent-selectable` (fórum #492): a conta pai
+            // aparece na árvore, mas não é escolha — o Salvar confere de novo.
+            $pc = \Mad\Form\TreeOptions::column($source['parentColumn'] ?? '');
+            if ($pc !== '') {
+                $entry['pc'] = $pc;
+            }
         }
         $this->_known[self::DECLARED]['q'][$name] = $entry;
     }
@@ -5635,7 +5641,7 @@ class MadForm
             }
         }
         if (!isset($source['m'])) {
-            return self::_outsideOptions($source, [$value]) !== [];
+            return self::_outsideOptions($source, [$value]) !== [] || self::_treeParentRefused($source, $value, null);
         }
 
         $filters = is_array($source['f'] ?? null) ? $source['f'] : [];
@@ -5658,7 +5664,50 @@ class MadForm
             };
         }
 
-        return ReferenceGuard::outsideSource((string) $source['m'], (string) ($source['k'] ?? 'id'), [$value], $narrow) !== [];
+        return ReferenceGuard::outsideSource((string) $source['m'], (string) ($source['k'] ?? 'id'), [$value], $narrow) !== []
+            || self::_treeParentRefused($source, $value, $narrow);
+    }
+
+    /**
+     * Combo em árvore (`parent-column`) sem `parent-selectable`: `$value` é
+     * uma conta pai — tem filho na mesma lista que o campo mostra? O navegador
+     * não deixa escolher; isto cobre a requisição alterada (fórum #492). Falha
+     * ao consultar recusa, como as outras conferências da fonte.
+     *
+     * @param array<string,mixed> $source a anotação do campo (com `pc`)
+     */
+    private static function _treeParentRefused(array $source, string $value, ?\Closure $narrow): bool
+    {
+        $pc = \Mad\Form\TreeOptions::column($source['pc'] ?? '');
+        if ($pc === '') {
+            return false;
+        }
+        $key = \Mad\Form\TreeOptions::column((string) ($source['k'] ?? '') ?: 'id') ?: 'id';
+        try {
+            if (isset($source['m'])) {
+                $class = \Mad\Form\ModelOptionsLoader::resolveModelClass((string) $source['m']);
+                $query = $class::query();
+                if ($narrow !== null) {
+                    $narrow($query);
+                }
+            } elseif (isset($source['qs'])) {
+                $connection = (string) ($source['qc'] ?? '');
+                $query = \Illuminate\Support\Facades\DB::connection($connection !== '' ? $connection : null)->query()
+                    ->fromRaw('(' . (string) $source['qs'] . ') as mad_q', array_values((array) ($source['qb'] ?? [])));
+            } else {
+                return false;
+            }
+
+            return $query->where($pc, '=', $value)->where($key, '<>', $value)->exists();
+        } catch (\Throwable $e) {
+            try {
+                logger()->warning('[MadForm] a conta pai de um combo em árvore não pôde ser conferida: ' . \Mad\Ui\MadErrorRedactor::describeWithoutValues($e));
+            } catch (\Throwable) {
+                // sem logger: a recusa vale do mesmo jeito
+            }
+
+            return true;
+        }
     }
 
     /**

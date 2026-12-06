@@ -75,6 +75,15 @@
      *     :option-highlights="[['when' => ['field' => 'status', 'op' => 'eq', 'value' => 'inativo'], 'tone' => 'danger']]"
      *     Ver \Mad\Form\MadOptionHighlightCompiler.
      *     Lista posta por código (`$this->form->setItems()`) não tem registro para avaliar: sai sem destaque.
+     *
+     *   parent-column     string  Hierarquia (fórum #492): coluna do model com a chave do item pai
+     *       (mesma tabela, ex. o plano de contas: `parent-column="conta_pai_id"`). A lista vira
+     *       árvore com recuo por nível; cada nível é carregado ao abrir o item, por página
+     *       (`tree-page-size`), e a busca mostra o item achado com o caminho dos pais. Sem a prop
+     *       o combo é a lista simples de sempre. Com `:query`, o SELECT precisa trazer a coluna.
+     *   parent-selectable bool    A conta pai (item com filhos) também pode ser escolhida. Padrão:
+     *       não — ela aparece, abre e fecha, e o Salvar recusa o valor dela.
+     *   tree-page-size    int     Itens por página em cada nível e na busca (10 a 200; padrão 50).
      */
 
     $name          = $name          ?? '';
@@ -184,6 +193,14 @@
     // Em branco grava NULL (a chave de outra tabela nunca é ''): coluna
     // inteira recusava o '' e o salvar quebrava. empty-as="empty" = antigo.
     $emptyAs = strtolower(trim((string) ($emptyAs ?? 'null'))) ?: 'null';
+
+    // Hierarquia (`parent-column`, fórum #492): a lista vira árvore carregada
+    // por nível (\Mad\Form\TreeOptions). Coluna que não é nome de coluna: a
+    // lista simples de sempre. Lista posta pelo código (`setItems()`) vence.
+    $__treeParent = \Mad\Form\TreeOptions::column($parentColumn ?? '');
+    $__treePick   = $__treeParent !== '' && !empty($parentSelectable ?? false);
+    $__treeToken  = '';
+    $__treeAttrs  = '';
     \Mad\Form\MadFormRegistry::register($name, 'select', [
         'label'    => strip_tags($label),
         'required' => $required,
@@ -199,7 +216,7 @@
             'filters'       => $filters,
             'dependsOn'     => (string) $dependsOn,
             'dependsColumn' => (string) $dependsColumn,
-        ] : '',
+        ] + ($__treeParent !== '' && !$__treePick ? ['parentColumn' => $__treeParent] : []) : '',
     ]);
 
     // `:query` escrita na tela (antes de :filters virar $query, logo abaixo).
@@ -263,6 +280,67 @@
     }
     if ($__codeItems !== null) {
         $options = $__codeItems;
+    } elseif ($__treeParent !== '' && ($model || \Mad\Database\QuerySource::isQuery($query))) {
+        // Hierarquia: nada da lista é lido aqui — o navegador pede a raiz ao
+        // abrir e cada nível ao abrir um item. Só o valor do campo (texto,
+        // marca, imagem) sai no <select>; fora da lista, a opção neutra.
+        $__treeDep = '';
+        if ($dependsOn) {
+            $ctx = \Mad\Component\MadRenderContext::current();
+            $__treeDep = isset($ctx[$dependsOn]) ? (string) $ctx[$dependsOn] : '';
+            if ($__treeDep === '' && strpos($dependsOn, '->') !== false) {
+                $__pv = \Mad\Form\RelationPathValue::chosen($dependsOn)
+                    ?? \Mad\Form\RelationPathValue::fromRecord($dependsOn);
+                if (is_scalar($__pv)) {
+                    $__treeDep = (string) $__pv;
+                }
+            }
+        }
+        try {
+            if (\Mad\Database\QuerySource::isQuery($query)) {
+                $__treeSrc = $query;
+            } else {
+                $__m = class_exists($model) ? $model : \Mad\Form\ModelOptionsLoader::resolveModelClass($model);
+                $__treeSrc = $__m::query();
+                if (!empty($filters)) {
+                    \Mad\Database\QuerySource::applyArrayFilters($__treeSrc, $filters);
+                }
+            }
+            $__treeCfg = \Mad\Form\TreeOptions::config($__treeSrc, [
+                'database'         => $database,
+                'model'            => $__tagQuery ? '' : (string) $model,
+                'key'              => $keyField,
+                'display'          => $display,
+                'parent'           => $__treeParent,
+                'order'            => $orderBy,
+                'orderDir'         => $orderDir,
+                'parentSelectable' => $__treePick,
+                'pageSize'         => $treePageSize ?? null,
+                'dependsColumn'    => $dependsOn ? $dependsColumn : '',
+                'highlights'       => $__hlRules,
+                'imageColumn'      => $__imgCol,
+            ]);
+            $__treeToken = \Mad\Form\TreeOptions::token($__treeCfg);
+            if ($selected !== '') {
+                $__treeSel = \Mad\Form\TreeOptions::make($__treeCfg, $__treeDep)->lookup([$selected]);
+                if (isset($__treeSel[$selected])) {
+                    $options = [$selected => $__treeSel[$selected]['text']];
+                    if (isset($__treeSel[$selected]['hl'])) {
+                        $__hlMarks[$selected] = $__treeSel[$selected]['hl'];
+                    }
+                    if (isset($__treeSel[$selected]['img'])) {
+                        $__imgs[$selected] = $__treeSel[$selected]['img'];
+                    }
+                }
+            }
+            $__treeAttrs = ' data-mad-tree="' . e($__treeToken) . '"'
+                . ($dependsOn ? ' data-mad-dep-value="' . e($__treeDep) . '"' : '')
+                . ($__treePick ? ' data-mad-tree-pick-parent' : '');
+        } catch (\Throwable $e) {
+            $options = [];
+            $__treeToken = '';
+            $__optError = \Mad\Form\OptionsLoadError::handle($e, 'mad-dbcombo-field', $__optCtx);
+        }
     } elseif (\Mad\Database\QuerySource::isQuery($query)) {
         // Novo padrão: builder pronto fornece o WHERE; soft-delete preservado.
         try {
@@ -340,7 +418,8 @@
     // aplique a MESMA regra de carregamento do 1º render — a regra é config de
     // servidor, o cliente continua vendo só o token opaco.
     $dependsToken = '';
-    if ($dependsOn) {
+    // Hierarquia: a cascata recarrega a ÁRVORE (data-mad-dep-value), não a lista simples.
+    if ($dependsOn && $__treeToken === '') {
         // Finalidade 'db-combo': só o MadDbComboService aceita (colado no
         // db-search, listava o model sem a regra de carregamento do combo).
         $dependsToken = \Mad\Http\MadStateCrypt::encryptFor('db-combo', [
@@ -498,7 +577,7 @@
             data-mad-autofill-token="{{ $autoFillToken }}"
             data-mad-autofill-fields="{{ implode(',', array_column($autoFill, 'field')) }}"
         @endif
-        {!! $noResultsAttrs !!}{!! $__relMarker !!}{!! $__exprMarker !!}
+        {!! $noResultsAttrs !!}{!! $__relMarker !!}{!! $__exprMarker !!}{!! $__treeAttrs !!}
         {!! $attrs !!}
     >
         @if(!$noEmpty)
