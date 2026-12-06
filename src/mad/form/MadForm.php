@@ -278,6 +278,13 @@ class MadForm
      */
     private const DENIED = '@denied';
 
+    /**
+     * Nome reservado, em `$_known`, dos campos com "Somente leitura para"
+     * (`readonly-groups`/`readonly-users`, fórum #496), com a regra e o valor
+     * padrão literal da tag: `[campo => [hash => ['g' => …, 'u' => …, 'd' => …]]]`.
+     */
+    private const RO_FOR = '@rofor';
+
     /** Tipo com que `<mad-html-editor-field>` se registra (MadFormRegistry::register). */
     private const HTML_EDITOR = 'html-editor';
 
@@ -1417,7 +1424,7 @@ class MadForm
             $name = (string) $name;
             // "Visível para" negado: a coluna fica com o valor do banco, valha o
             // que valer o token (`$schema` vem do navegador).
-            if ($this->isDenied($name)) {
+            if ($this->isDenied($name) || $this->isReadonlyFor($name)) {
                 $untouched[] = $name;
                 continue;
             }
@@ -2237,6 +2244,71 @@ class MadForm
         $rules = $this->_known[self::DENIED][$field] ?? null;
 
         return is_array($rules) && !\Mad\Security\VisibleFor::allowsAll($rules);
+    }
+
+    /**
+     * Anota a regra "Somente leitura para" do campo (fórum #496). Vale para quem
+     * está travado e para quem não está: o Salvar reavalia para o usuário
+     * LOGADO, então o estado desta tela levado para a sessão de quem está
+     * travado não libera o campo. Mais de uma regra no mesmo campo: basta uma
+     * travar.
+     *
+     * @param  list<string>  $groups
+     * @param  list<string>  $users
+     *
+     * @internal chamado por MadFormRegistry::readonlyFor()
+     */
+    public function restrictEdit(string $name, array $groups, array $users, ?string $default = null): void
+    {
+        if ($name === '' || $name[0] === '@' || ($groups === [] && $users === [])) {
+            return;
+        }
+        if (!is_array($this->_known[self::RO_FOR] ?? null)) {
+            $this->_known[self::RO_FOR] = [];
+        }
+        $rule = ['g' => array_values($groups), 'u' => array_values($users)];
+        if ($default !== null) {
+            $rule['d'] = $default;
+        }
+        $this->_known[self::RO_FOR][$name][md5(serialize($rule))] = $rule;
+    }
+
+    /**
+     * O campo tem "Somente leitura para" e o usuário LOGADO está travado? A
+     * regra vem do estado cifrado (nunca do navegador) e é reavaliada a cada
+     * requisição: quem saiu do grupo edita no próximo desenho.
+     */
+    public function isReadonlyFor(string $field): bool
+    {
+        $rules = $this->_known[self::RO_FOR][$field] ?? null;
+
+        return $rules !== null && \Mad\Security\ReadonlyFor::locksAny($rules);
+    }
+
+    /**
+     * Campo travado: o que o navegador manda só entra no cadastro novo, com o
+     * campo ainda sem valor e igual ao "Valor padrão" literal da tag — o mesmo
+     * que a tela mostrou. Registro aberto, valor posto pelo código ou qualquer
+     * outro valor: fica o que o formulário já tem.
+     */
+    private function _takesLockedDefault(string $field, mixed $value): bool
+    {
+        if (isset($this->_known[self::LOADED]['k'][$field]) || !is_scalar($value)) {
+            return false;
+        }
+        $current = $this->fields[$field] ?? null;
+        if ($current !== null && $current !== '' && $current !== []) {
+            return false;
+        }
+        foreach ((array) ($this->_known[self::RO_FOR][$field] ?? []) as $rule) {
+            if (is_array($rule) && isset($rule['d']) && (string) $rule['d'] !== '' && (string) $rule['d'] === (string) $value) {
+                $this->noteBrowserValue($field, $value);
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -3111,6 +3183,12 @@ class MadForm
             $this->_refused[$field] = 'o campo é de um bloco que o usuário não vê (Visível para)';
 
             return false;
+        }
+        // "Somente leitura para" (fórum #496): o campo está na tela, desabilitado,
+        // e o navegador manda o valor dele junto com os outros — recusado calado.
+        // No cadastro novo, só o "Valor padrão" da tag passa.
+        if ($this->isReadonlyFor($field)) {
+            return $this->_takesLockedDefault($field, $value);
         }
         if (!$this->declares() || isset($this->_known[self::DECLARED]['k'][$field])) {
             // Caminho de arquivo que o campo não tem (fw#533): descartado.
@@ -4182,7 +4260,7 @@ class MadForm
     private function _lockedForUser(string $name): bool
     {
         return !empty($this->readonly[$name]) || !empty($this->disabled[$name])
-            || isset($this->_known[self::DECLARED]['l'][$name]);
+            || isset($this->_known[self::DECLARED]['l'][$name]) || $this->isReadonlyFor($name);
     }
 
     /**

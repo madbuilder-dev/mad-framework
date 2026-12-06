@@ -48,6 +48,11 @@ final class VisibleForCompiler
 
     public static function compile(string $value): string
     {
+        // "Somente leitura para" (fórum #496): antes do "Visível para" — a
+        // marcação que ele deixa fica dentro do `if` do bloco restrito.
+        if (strpos($value, 'readonly-groups') !== false || strpos($value, 'readonly-users') !== false) {
+            $value = self::readonlyFor($value);
+        }
         if (strpos($value, 'visible-groups') === false && strpos($value, 'visible-users') === false) {
             return $value;
         }
@@ -131,6 +136,110 @@ final class VisibleForCompiler
         }
 
         return $value;
+    }
+
+    /**
+     * "Somente leitura para" (fórum #496) — `readonly-groups="vendas"` e
+     * `readonly-users="joao.silva"` no CAMPO. A tag perde os dois atributos e
+     * ganha `:disabled` com a chamada que anota a regra no formulário da tela e
+     * diz se o usuário logado está travado:
+     *
+     *     <mad-select-field name="status" :disabled="\Mad\Form\MadFormRegistry::readonlyFor('status', ['vendas'], [], null)">
+     *
+     * A chamada roda quando os parâmetros da tag são montados, antes de o
+     * campo se desenhar, a cada requisição e para o usuário logado. `disabled`
+     * que a tag já tinha continua valendo (`:disabled` vira `trava || (antes)`).
+     * O 4º argumento é o "Valor padrão" literal da tag (`default`, ou `value`
+     * nos campos em que ele é o valor inicial): no cadastro novo, o travado
+     * grava esse valor e nenhum outro.
+     *
+     * Fora de campo (grade, Lista de itens, seção, botão) os atributos só saem.
+     */
+    private static function readonlyFor(string $value): string
+    {
+        if (!preg_match_all('/<(mad-[a-z0-9-]+)' . self::END . '(' . self::ATTRS . ')(\/?)>/i', $value, $m, PREG_OFFSET_CAPTURE | PREG_SET_ORDER)) {
+            return $value;
+        }
+        // Do último para o primeiro: as posições dos anteriores não mudam.
+        for ($i = count($m) - 1; $i >= 0; $i--) {
+            $attrs = $m[$i][2][0];
+            if (!preg_match('/(?:^|\s):?readonly-(?:groups|users)\s*=/', $attrs)) {
+                continue;
+            }
+            [$open, $prefix] = self::lockedTag($m[$i][1][0], $attrs, $m[$i][3][0]);
+            $start = $m[$i][0][1];
+            $value = substr($value, 0, $start) . $prefix . $open . substr($value, $start + strlen($m[$i][0][0]));
+        }
+
+        return $value;
+    }
+
+    /**
+     * A abertura da tag com a trava, e o PHP que vai antes dela (só no caso
+     * raro em que a chamada não cabe no atributo).
+     *
+     * @return array{0: string, 1: string}
+     */
+    private static function lockedTag(string $tagName, string $attrs, string $slash): array
+    {
+        $tag   = strtolower($tagName);
+        $g     = self::rule($attrs, 'readonly-groups');
+        $u     = self::rule($attrs, 'readonly-users');
+        $rest  = (string) preg_replace('/\s+:?readonly-(?:groups|users)\s*=\s*(?:"[^"]*"|\'[^\']*\')/', '', $attrs);
+        $name  = self::attr($attrs, 'name');
+        $plain = '<' . $tagName . $rest . $slash . '>';
+        if ($name === null || $name === '' || ($g === '[]' && $u === '[]') || !self::isField($tag)
+            || in_array($tag, self::ROWS_FIELD, true) || preg_match('/^mad-(field-list|detail|sheet|grid|data-grid|kanban)(-|$)/', $tag)) {
+            return [$plain, ''];
+        }
+
+        $call = '\\Mad\\Form\\MadFormRegistry::readonlyFor(' . var_export($name, true) . ', ' . $g . ', ' . $u . ', '
+            . var_export(self::defaultOf($tag, $attrs), true) . ')';
+
+        // O `disabled` que a tag já tem (literal ou `:`), atributo a atributo:
+        // um "disabled" dentro do valor de outro atributo não conta.
+        $disabled = null;
+        preg_match_all('/(\s+)(:?)([A-Za-z0-9_.:@-]+)(\s*=\s*(?:"[^"]*"|\'[^\']*\'))?/', $rest, $am, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        foreach ($am as $a) {
+            if (strtolower($a[3][0]) === 'disabled') {
+                $disabled = $a;
+            }
+        }
+        $expr = $call;
+        if ($disabled !== null) {
+            $raw = isset($disabled[4]) ? trim((string) preg_replace('/^\s*=\s*/', '', $disabled[4][0])) : '';
+            $val = $raw === '' ? '' : substr($raw, 1, -1);
+            if ($disabled[2][0] === ':') {
+                $expr = $call . ' || (' . $val . ')';
+            } elseif ($raw === '' || !in_array(strtolower(trim($val)), ['false', '0', 'no', ''], true)) {
+                $expr = $call . ' || true';
+            }
+            $rest = substr($rest, 0, $disabled[0][1]) . substr($rest, $disabled[0][1] + strlen($disabled[0][0]));
+        }
+
+        if (!str_contains($expr, '"')) {
+            return ['<' . $tagName . $rest . ' :disabled="' . $expr . '"' . $slash . '>', ''];
+        }
+
+        // A lista veio de uma expressão com aspas duplas: a regra é anotada
+        // antes da tag e o campo sai desabilitado para todos (na dúvida, trava).
+        return ['<' . $tagName . $rest . ' disabled' . $slash . '>', '<?php ' . $call . '; ?>'];
+    }
+
+    /** "Valor padrão" literal do campo, ou null (sem um, o travado não grava nada no cadastro novo). */
+    private static function defaultOf(string $tag, string $attrs): ?string
+    {
+        $short = substr($tag, 4);
+        if (in_array($short, MadBladeCompiler::DEFAULT_IS_VALUE_TAGS, true)) {
+            $v = self::attr($attrs, 'value');
+            if ($v !== null) {
+                return $v;
+            }
+
+            return self::attr($attrs, 'default');
+        }
+
+        return null;
     }
 
     private static function wrapTabTitle(string $value, string $panel, string $g, string $u): string

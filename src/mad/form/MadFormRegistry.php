@@ -466,6 +466,37 @@ class MadFormRegistry
         self::restrictFields($names, $groups, $users, false);
     }
 
+    /**
+     * "Somente leitura para" (fórum #496): o campo `$name` fica travado para
+     * os grupos/logins da regra. Anota a regra nos formulários da tela (vai no
+     * estado cifrado; o Salvar a reavalia para o usuário LOGADO) e devolve se o
+     * usuário logado está travado agora — vira o `disabled` do campo.
+     *
+     * `$default` é o "Valor padrão" literal da tag: no cadastro novo, é o único
+     * valor que o travado consegue gravar.
+     *
+     * Campo do editor de um Detail Form (linha) não trava: a regra é do
+     * formulário da tela.
+     *
+     * @internal chamado pelo Blade compilado (VisibleForCompiler)
+     *
+     * @param  list<string>|string  $groups
+     * @param  list<string>|string  $users
+     */
+    public static function readonlyFor(string $name, array|string $groups, array|string $users, ?string $default = null): bool
+    {
+        $groups = array_values(is_array($groups) ? $groups : \Mad\Security\VisibleFor::parse($groups));
+        $users  = array_values(is_array($users) ? $users : \Mad\Security\VisibleFor::parse($users));
+        if ($name === '' || ($groups === [] && $users === []) || self::$editorDepth > 0) {
+            return false;
+        }
+        foreach (self::screenForms() as $form) {
+            $form->restrictEdit($name, $groups, $users, $default);
+        }
+
+        return \Mad\Security\ReadonlyFor::locks($groups, $users);
+    }
+
     private static function restrictFields(array $names, array|string $groups, array|string $users, bool $denied): void
     {
         $groups = array_values(is_array($groups) ? $groups : \Mad\Security\VisibleFor::parse($groups));

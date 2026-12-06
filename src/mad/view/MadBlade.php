@@ -733,7 +733,8 @@ class MadBladeCompiler extends BladeCompiler
      *    estado inicial;
      *  - as tags que leem `default` de verdade (`mad-tabs`, `mad-sidebar-nav`…).
      */
-    private const DEFAULT_IS_VALUE_TAGS = [
+    /** @internal também lido pelo VisibleForCompiler (valor padrão do "Somente leitura para") */
+    public const DEFAULT_IS_VALUE_TAGS = [
         'input-field', 'textarea-field', 'password-field', 'search-field', 'seek-field',
         'number-field', 'numeric-field', 'money-field', 'spinner-field', 'range-field',
         'date-field', 'datetime-field', 'time-field', 'color-field', 'html-editor-field',

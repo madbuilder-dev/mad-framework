@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.385.0] — 2026-12-06
+
+### Novidades
+
+- **Permissões:** "Somente leitura para" no campo: `readonly-groups="vendas"` (código do grupo) e/ou `readonly-users="joao.silva"` listam os grupos ou logins que veem o campo, mas não podem alterar. Para eles o campo aparece desabilitado, com o valor, e o Salvar confere no servidor e mantém o valor do banco, mesmo que o envio venha alterado; no cadastro novo vale o Valor padrão do campo. Os outros editam, e o administrador sempre edita.
+
 ## [5.384.0] — 2026-12-06
 
 ### Novidades

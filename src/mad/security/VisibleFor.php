@@ -68,6 +68,22 @@ final class VisibleFor
             return true;
         }
 
+        return self::matches($groups, $users, $login, $uid);
+    }
+
+    /**
+     * O usuário da sessão está nas listas? Login sem diferenciar maiúsculas, ou
+     * um dos grupos EFETIVOS pelo código (ou pelo nome, ver {@see byName()}).
+     * Mesma regra do "Visível para" e do "Somente leitura para"
+     * ({@see ReadonlyFor}); quem chama decide sessão e administrador.
+     *
+     * @param  list<string>  $groups
+     * @param  list<string>  $users
+     *
+     * @internal
+     */
+    public static function matches(array $groups, array $users, string $login, int $uid): bool
+    {
         $me = mb_strtolower($login);
         foreach ($users as $u) {
             if (mb_strtolower(trim((string) $u)) === $me) {
@@ -266,7 +282,8 @@ final class VisibleFor
         }
     }
 
-    private static function session(string $key): mixed
+    /** @internal valor da sessão do usuário logado (null sem sessão) */
+    public static function session(string $key): mixed
     {
         try {
             return (function_exists('session') && app()->bound('session')) ? session($key) : null;
