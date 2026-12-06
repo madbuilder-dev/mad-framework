@@ -9,6 +9,8 @@
     $confirmClose = (bool) ($confirmClose ?? false);
     // Fórum #245: opt-in por tela com protected static bool $draggable = true.
     $draggable = (bool) ($draggable ?? false);
+    // Fórum #493: opt-in por tela com protected static string $modalPosition = 'top'.
+    $position  = ($position ?? 'center') === 'top' ? 'top' : 'center';
     $help    = $help    ?? '';
     // Para onde a camada que É a tela volta ao fechar (fw#638):
     // {class, method, url} ou null (MadComponentWrapper::returnTo).
@@ -16,7 +18,7 @@
     $wrapId  = 'madwrap-' . preg_replace('/[^a-z0-9]/', '-', strtolower($id));
 @endphp
 <div id="{{ $wrapId }}" data-mad-wrapper="modal"@if($back) data-mad-back="{{ json_encode($back, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}"@endif>
-    <mad-modal :name="$id" :title="$title" :size="$size" :close-on-backdrop="$closeOnBackdrop" :confirm-close="$confirmClose" :draggable="$draggable" :help="$help">
+    <mad-modal :name="$id" :title="$title" :size="$size" :close-on-backdrop="$closeOnBackdrop" :confirm-close="$confirmClose" :draggable="$draggable" :position="$position" :help="$help">
         {!! $content !!}
     </mad-modal>
 </div>

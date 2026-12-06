@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.384.0] — 2026-12-06
+
+### Novidades
+
+- **Layout:** a tela em modal pode abrir no topo, centralizada na horizontal e colada em cima da tela: `protected static string $modalPosition = 'top';` na tela, ou `position="top"` no `<mad-modal>`. No celular a janela cabe na altura da tela; arrastar continua valendo. Sem a opção, a modal abre no centro, como sempre.
+
 ## [5.383.0] — 2026-12-06
 
 ### Novidades

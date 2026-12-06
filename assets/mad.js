@@ -5709,11 +5709,13 @@ const MadModalDrag = {
         return { left: r.left - off.x, right: r.right - off.x, top: r.top - off.y, bottom: r.bottom - off.y };
     },
 
-    /** Deslocamento que mantém a janela inteira à vista (maior que a tela: fica no centro). */
+    /** Deslocamento que mantém a janela inteira à vista (maior que a tela: fica no centro).
+     *  A modal no topo (fórum #493) nasce colada na borda: o lugar dela de
+     *  origem continua valendo, sem pular os 8px da margem no 1º arraste. */
     _clamp(base, x, y) {
         const m = MadModalDrag.MARGIN;
-        const minX = m - base.left, maxX = window.innerWidth - m - base.right;
-        const minY = m - base.top, maxY = window.innerHeight - m - base.bottom;
+        const minX = Math.min(m, base.left) - base.left, maxX = window.innerWidth - m - base.right;
+        const minY = Math.min(m, base.top) - base.top, maxY = window.innerHeight - m - base.bottom;
         return {
             x: minX > maxX ? 0 : Math.round(Math.min(maxX, Math.max(minX, x))),
             y: minY > maxY ? 0 : Math.round(Math.min(maxY, Math.max(minY, y))),

@@ -1,4 +1,4 @@
-@props(['name' => '', 'title' => '', 'size' => 'md', 'footer' => '', 'dismissible' => true, 'closeOnBackdrop' => true, 'confirmClose' => false, 'draggable' => false, 'class' => '', 'help' => ''])
+@props(['name' => '', 'title' => '', 'size' => 'md', 'footer' => '', 'dismissible' => true, 'closeOnBackdrop' => true, 'confirmClose' => false, 'draggable' => false, 'position' => 'center', 'class' => '', 'help' => ''])
 @php
     // Mesmo contrato do <mad-drawer>: `dismissible` = X e Esc;
     // `close-on-backdrop` = clique na área escurecida (desligado na tela com
@@ -17,6 +17,10 @@
     // Na tela com $wrapper = MODAL vem de `protected static bool $draggable`.
     $draggable = (bool) $title && (is_bool($draggable) ? $draggable
         : (filter_var($draggable, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? ($draggable === '')));
+    // `position` (fórum #493): `top` abre a janela centralizada na horizontal e
+    // colada no topo da tela. Qualquer outro valor: no centro, como sempre.
+    // Na tela com $wrapper = MODAL vem de `protected static string $modalPosition`.
+    $atTop = is_string($position) && strtolower(trim($position)) === 'top';
     $sizes = ['sm' => '380px', 'md' => '520px', 'lg' => '680px', 'xl' => '900px'];
     // idem drawer: `size` fora do mapa é medida livre e ia crua pro style.
     $maxW  = \Mad\Support\CssUnits::length((string) ($sizes[$size] ?? $size), $sizes['md']);
@@ -30,7 +34,7 @@
          modal do TOPO por aqui — nome e se pode ser dispensada. O clique fora
          é do MadOverlayBackdrop (mad.js): só com data-mad-close-on-backdrop="1"
          e com o botão descendo E subindo na área escura. --}}
-    <div class="mad-modal-overlay {{ $class }}"
+    <div class="mad-modal-overlay{{ $atTop ? ' mad-modal-overlay--top' : '' }} {{ $class }}"
          data-mad-overlay="modal" data-mad-overlay-name="{{ $name }}" data-mad-dismissible="{{ $dismissible ? '1' : '0' }}"
          data-mad-close-on-backdrop="{{ $closeOnBackdrop ? '1' : '0' }}"{!! $confirmCloseAttrs !!}
          x-show="open"

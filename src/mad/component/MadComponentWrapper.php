@@ -38,9 +38,23 @@ class MadComponentWrapper
             'closeOnBackdrop' => $component::getCloseOnBackdrop(),
             'confirmClose'    => self::confirmDiscard($component),
             'draggable'       => self::staticFlag($component, 'draggable'),
+            'position'        => self::modalPosition($component),
             'help'            => \Mad\Help\ManualRepository::headerButtonScreen($component),
             'back'            => self::returnTo($component),
         ]);
+    }
+
+    /**
+     * Onde a janela da tela em modal abre (fórum #493). Opt-in na classe:
+     *
+     *     protected static string $modalPosition = 'top';
+     *
+     * `top`: centralizada na horizontal e colada no topo da tela. Qualquer
+     * outro valor, ou a tela que não declara, abre no centro, como sempre.
+     */
+    private static function modalPosition(MadComponent $component): string
+    {
+        return strtolower(self::staticString($component, 'modalPosition')) === 'top' ? 'top' : 'center';
     }
 
     private static function buildDrawer(MadComponent $component, string $html, string $title = ''): string
@@ -177,7 +191,8 @@ class MadComponentWrapper
      * '...';`), lido por reflexão como o {@see staticFlag()}: sem declaração
      * na base. Ausente, de instância, null ou não-texto: ''.
      *
-     *   $returnTo — tela para onde a gaveta/modal aberta pela URL volta ao fechar (fw#638).
+     *   $returnTo      — tela para onde a gaveta/modal aberta pela URL volta ao fechar (fw#638).
+     *   $modalPosition — 'top': a modal da tela abre colada no topo (fórum #493).
      */
     private static function staticString(MadComponent $component, string $name): string
     {

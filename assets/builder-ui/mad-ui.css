@@ -3944,6 +3944,16 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
   flex-direction: column;
   overflow: hidden;
 }
+/* Modal no topo (fórum #493): <mad-modal position="top"> / $modalPosition = 'top'
+   da tela. Centralizada na horizontal, colada no topo da tela; só os cantos de
+   baixo arredondados. Sem a opção a modal segue no centro. */
+.mad-modal-overlay--top { align-items: flex-start; padding-top: 0; }
+.mad-modal-overlay--top > .mad-modal {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+}
 .mad-modal-header {
   display: flex;
   align-items: center;
@@ -16670,6 +16680,7 @@ html[data-theme="dark"] .mad-dt > tbody > tr:not(.mad-dt-group) > td { color: #d
   .mad-dg-footer .mad-page-btn { min-width: 36px; min-height: 40px; }
   .mad-modal { max-height: calc(100dvh - 32px); }
   .mad-modal-header, .mad-modal-body, .mad-modal-footer { padding: 12px; }
+  .mad-modal-overlay--top > .mad-modal { max-height: calc(100dvh - 16px); }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
