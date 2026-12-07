@@ -125,6 +125,10 @@
     $hasActions = !empty($actions) || !empty($actionGroups);
     $hasTotals      = !empty($totals);
     $hasGroupBy     = !empty($groupBy);
+    // Grade com quebra (fórum #506): o manage_row não sabe em que grupo a linha
+    // salva entra — a grade relê a página em que está (mad.js). Sem quebra o
+    // atributo não sai e o wrapper fica byte a byte igual.
+    $_groupPageAttr = $hasGroupBy ? ' data-mad-dg-group-page="' . (int) $page . '"' : '';
     $hasGroupFooters = !empty(array_filter($groupData, fn($item) => $item['type'] === 'group-total'));
     // Relatório por janelas (MadGridWindow): ['html', 'more', 'totals', 'sortWithinGroup'] ou null.
     $gridWindow = $gridWindow ?? null;
@@ -250,7 +254,7 @@
         ? json_encode(['lost' => mad_t('mad.error.cell_no_answer'), 'dropped' => mad_t('mad.error.cell_edit_dropped')], JSON_UNESCAPED_UNICODE)
         : '';
 @endphp
-<div class="mad-dg-wrap" data-grid-key="{{ $storageKey }}"@if($selectable) x-on:mad-grid-bulk="onBulkEvent($event.detail)"@endif{{ $rowClick ? ' data-row-click' : '' }}{!! $_autoRefreshAttrs !!}{!! $_lookAttrs !!}@if(isset($focusRowId) && $focusRowId !== null && $focusRowId !== '') data-mad-focus-row="{{ $_rowPrefix }}{{ $focusRowId }}"@endif
+<div class="mad-dg-wrap" data-grid-key="{{ $storageKey }}"@if($selectable) x-on:mad-grid-bulk="onBulkEvent($event.detail)"@endif{{ $rowClick ? ' data-row-click' : '' }}{!! $_autoRefreshAttrs !!}{!! $_groupPageAttr !!}{!! $_lookAttrs !!}@if(isset($focusRowId) && $focusRowId !== null && $focusRowId !== '') data-mad-focus-row="{{ $_rowPrefix }}{{ $focusRowId }}"@endif
      x-data="madDataGrid({ sticky: {{ $sticky ?? false ? 'true' : 'false' }}, storageKey: '{{ $storageKey }}', cols: {{ $colsConfigJson }}, colCount: {{ $colCount }}, search: '{{ addslashes($searchValue ?? '') }}'{{ $cardView ? ', cardView: true' : '' }}{{ $cardDefault ? ', cardDefault: true' : '' }}{{ $cardBelow > 0 ? ', cardBelow: ' . $cardBelow : '' }}{{ $rowClick ? ', rowClick: true' : '' }}{{ $_editTextJson !== '' ? ', editText: ' . $_editTextJson : '' }}@if(!empty($gridViews)), gvText: {{ json_encode(['nameInvalid' => mad_t('mad.gridview.name_invalid')]) }}@if(is_array($gridViews['client'] ?? null)), viewClient: {{ json_encode($gridViews['client']) }}@endif @endif @if($reorderActive ?? false), reorder: true, rowPrefix: {{ json_encode($_rowPrefix) }}, reorderText: {{ json_encode(['drag' => mad_t('mad.grid.drag_row'), 'failed' => mad_t('mad.grid.reorder_failed')]) }}@endif @if($selectable), selectable: true, selected: {{ json_encode($selected) }}, pageIds: {{ json_encode($selPageIds) }}, bulk: {{ json_encode(array_map(fn($b) => (!empty($b['hidden']) || !empty($b['deny'])) ? null : ['m' => (string) ($b['method'] ?? ''), 'c' => (string) ($b['confirm'] ?? ''), 'min' => (int) ($b['min'] ?? 1)] + (($b['preset'] ?? '') === 'export' ? ['x' => 1] : []) + (!empty($b['labels']) ? ['l' => (object) $b['labels']] : []), $bulkActions)) }}, selText: {{ json_encode(['none' => __('grid.selected_none'), 'one' => __('grid.selected_one'), 'many' => __('grid.selected_many'), 'off' => __('grid.selected_off_page'), 'offAsk' => __('grid.bulk_off_page_ask'), 'more' => __('grid.bulk_more')]) }}, selTotal: {{ $selTotal }}, selAll: {{ $selAll ? 'true' : 'false' }}, bulkText: {{ json_encode(['stop' => __('grid.bulk_stop'), 'stopping' => __('grid.bulk_stopping'), 'failed' => __('grid.bulk_job_failed')]) }}@endif })"
      x-init="init($el)"
      @mad-dg-page="handlePage($event)"

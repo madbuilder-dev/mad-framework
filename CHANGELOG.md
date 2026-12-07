@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.387.1] — 2026-12-07
+
+### Correções
+
+- **Listagem (grid):** numa listagem agrupada, o registro salvo no formulário agora aparece no grupo certo, com o título do grupo, a contagem e os subtotais atualizados. Antes ele ficava solto no topo da lista até recarregar a página.
+
 ## [5.387.0] — 2026-12-07
 
 ### Novidades

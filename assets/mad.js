@@ -409,6 +409,79 @@ window._madGridTotalsStale = function (wrap, ops) {
     return true;
 };
 
+// manage_row numa grade com quebra (`group-by`, fórum #506). A <tr> avulsa não
+// sabe em que grupo entra: posta no topo ficava fora de qualquer grupo (sem o
+// cabeçalho, quando o grupo ainda não estava na tela), a edição que trocava o
+// campo da quebra deixava a linha no grupo antigo, e contagem, subtotais e
+// total geral ficavam os de antes até o F5. A grade relê a página em que está
+// (onPage, com os filtros, a busca e a ordem de agora — a mesma releitura do
+// auto-refresh) e a linha salva ganha o destaque de sempre quando volta.
+//
+// Só quando a gravação veio de FORA da grade (cortina, janela, outra tela). A
+// resposta da própria grade (edição na célula, ação da linha) segue trocando a
+// linha no lugar: quem está editando célula não perde o editor aberto, e a
+// ação da grade que precisa de mais redesenha a grade ela mesma.
+//   _madGridGroupedWrap(op, row, scope)  a .mad-dg-wrap da op, se ela tem
+//                                 quebra (`data-mad-dg-group-page`, a página
+//                                 atual) e a resposta não é dela (`scope`)
+//   _madGridGroupedReload(wrap, op) true = a releitura vai sair (uma por grade
+//                                 a cada rajada de ops); false = sem componente
+//                                 ou wire — o chamador segue o caminho de
+//                                 sempre (a linha avulsa).
+// (tests/js/grid-group-manage-row.test.mjs, tests/e2e/grid-group-manage-row.e2e.mjs)
+window._madGridGroupedWrap = function (op, row, scope) {
+    let wrap = row && typeof row.closest === 'function' ? row.closest('.mad-dg-wrap') : null;
+    if (!wrap) {
+        const tbody = _madGridEl(op && op.gridKey, '.mad-dg-body');
+        wrap = tbody && typeof tbody.closest === 'function' ? tbody.closest('.mad-dg-wrap') : null;
+    }
+    if (!wrap || !wrap.hasAttribute('data-mad-dg-group-page')) return null;
+    if (scope && typeof scope.contains === 'function' && scope.contains(wrap)) return null;
+    // A op que a grade guardou (editor aberto na linha) volta sem escopo: só
+    // relê se ela já tinha vindo de fora (`_madGrouped`, marcada ao guardar).
+    if (op && op._released && !op._madGrouped) return null;
+    return wrap;
+};
+
+window._madGridGroupedReload = function (wrap, op) {
+    const comp = wrap && typeof wrap.closest === 'function' ? wrap.closest('[mad-component]') : null;
+    if (!comp || !window.MadWire || typeof window.MadWire.call !== 'function') return false;
+    // Várias linhas na mesma resposta (gravação em lote): uma releitura só.
+    if (wrap._madGroupReload) {
+        wrap._madGroupReload.push(op);
+        return true;
+    }
+    const batch = wrap._madGroupReload = [op];
+    const page = parseInt(wrap.getAttribute('data-mad-dg-group-page'), 10) || 1;
+    const key = wrap.getAttribute('data-grid-key') || '';
+    const compId = comp.getAttribute('mad-id') || '';
+    setTimeout(function () {
+        wrap._madGroupReload = null;
+        Promise.resolve(window.MadWire.call(comp, 'onPage', [page])).then(function (r) {
+            if (r && r.ok === false) return;
+            // O componente foi redesenhado: a grade de agora, não a de antes.
+            const live = compId ? document.querySelector('[mad-id="' + _madCssId(compId) + '"]') : null;
+            const grid = (live && key ? live.querySelector('.mad-dg-wrap[data-grid-key="' + _madCssId(key) + '"]') : null)
+                || (live ? live.querySelector('.mad-dg-wrap') : null);
+            if (!grid) return;
+            batch.forEach(function (o) {
+                const sel = _madCssId(o.rowId);
+                const tr = _madGridOwn(grid, 'tr[data-row-id="' + sel + '"]');
+                [[tr, 'mad-dg-row-highlight'],
+                 [_madGridOwn(grid, '[data-card-id="' + sel + '"]'), 'mad-dg-card-highlight-anim']].forEach(function (pair) {
+                    const el = pair[0];
+                    if (!el) return;
+                    el.classList.add(pair[1]);
+                    setTimeout(function () { el.classList.remove(pair[1]); }, 2500);
+                    _madRevealRow(el);
+                });
+                if (tr && o.cellError) _madMarkCellError(tr, o.cellError);
+            });
+        });
+    }, 0);
+    return true;
+};
+
 // Edição na célula × redesenho da linha (framework#175). A resposta de um
 // salvamento (ou de outra ação) pode chegar com o usuário JÁ digitando de novo
 // na mesma linha. Trocar a <tr> ali apagava a digitação — e o `blur` do campo
@@ -2916,6 +2989,16 @@ const Mad = {
 
                 case 'manage_row': {
                     const existing = document.querySelector(`tr[data-row-id="${_madCssId(op.rowId)}"]`);
+                    // Grade com quebra, gravada de fora dela (cortina, janela):
+                    // relê a página — grupo, contagem e subtotais vêm do
+                    // servidor (fórum #506). Editor aberto nesta linha segura a
+                    // op como sempre e a devolve ao fechar.
+                    const groupedWrap = _madGridGroupedWrap(op, existing, scope);
+                    if (groupedWrap) {
+                        op._madGrouped = true;
+                        if (existing && _madGridHoldRow(existing, op)) break;
+                        if (_madGridGroupedReload(groupedWrap, op)) break;
+                    }
                     if (existing) {
                         if (!op.html) {
                             // renderSingleRow não achou o registro (escopo/tenant/
