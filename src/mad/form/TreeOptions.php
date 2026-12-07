@@ -27,6 +27,17 @@ use Mad\Http\MadStateCrypt;
  * que o filtro esconde): o item não some. Conta pai (item com filhos) não é
  * escolhida, a menos que o campo tenha `parent-selectable`; o Salvar confere
  * isso de novo no servidor (MadForm, anotação `pc`).
+ *
+ * Por código (`code-column` + `code-mask`, fórum #502): sem coluna pai, o pai
+ * sai do próprio código — `1.01.001` › `1.01.000` › `1.00.000` (ver
+ * \Mad\Form\TreeCodeMask). Mesma árvore, mesma busca, mesmo "Carregar mais";
+ * o Salvar confere pelas anotações `cc`/`cm`.
+ *
+ * "Pode ser escolhida quando" (`selectable-column` + `selectable-op` +
+ * `selectable-values`, fórum #502): uma regra coluna = valor(es) decide qual
+ * item entra no campo, no lugar de "ter filhos ou não" — a conta Título do
+ * plano de contas não entra, tenha filhos ou não. O valor da regra é dado,
+ * comparado no PHP; o Salvar confere de novo (anotação `sw`).
  */
 final class TreeOptions
 {
@@ -45,13 +56,21 @@ final class TreeOptions
     /** Chaves por consulta `IN (...)`. */
     private const CHUNK = 500;
 
+    /** Valores da regra "Pode ser escolhida quando", no máximo. */
+    private const RULE_VALUES = 50;
+
     private ?Model $proto = null;
 
     private bool $protoResolved = false;
 
+    private ?TreeCodeMask $codeMask = null;
+
     /** @param array<string,mixed> $c config normalizada (ver config()) */
     private function __construct(private array $c, private string $depValue)
     {
+        if (($c['p'] ?? '') === '' && ($c['cc'] ?? '') !== '') {
+            $this->codeMask = TreeCodeMask::parse($c['cm'] ?? '');
+        }
     }
 
     /**
@@ -84,21 +103,107 @@ final class TreeOptions
     }
 
     /**
+     * Regra "Pode ser escolhida quando" (fórum #502) das props da tag:
+     * `selectable-column` (coluna do model), `selectable-op` (`in` = "é um
+     * de", `not-in` = "não é nenhum de"; aceita também `=`/`eq` e
+     * `!=`/`<>`/`neq`) e `selectable-values` (lista separada por vírgula ou
+     * array). Coluna que não é nome de coluna, operador desconhecido ou lista
+     * vazia: null (sem regra — vale "ter filhos ou não").
+     *
+     * @return array{c: string, n: bool, v: list<string>}|null c = coluna, n = "não é", v = valores em minúsculas
+     */
+    public static function selectableRule(mixed $column, mixed $op, mixed $values): ?array
+    {
+        $col = self::column($column);
+        if ($col === '' || (is_string($column) && str_contains($column, '->'))) {
+            return null;
+        }
+        $op = strtolower(trim(is_string($op) ? $op : ''));
+        $negate = match ($op) {
+            '', 'in', '=', '==', 'eq', 'is' => false,
+            'not-in', 'not_in', 'notin', 'nin', '!=', '<>', 'neq', 'not', 'is-not' => true,
+            default => null,
+        };
+        if ($negate === null) {
+            return null;
+        }
+        $list = is_array($values) ? $values : (is_scalar($values) ? explode(',', (string) $values) : []);
+        $out  = [];
+        foreach ($list as $v) {
+            if (!is_scalar($v)) {
+                continue;
+            }
+            $v = mb_strtolower(trim((string) $v));
+            if ($v !== '' && mb_strlen($v) <= 200 && !in_array($v, $out, true)) {
+                $out[] = $v;
+            }
+            if (count($out) >= self::RULE_VALUES) {
+                break;
+            }
+        }
+        if ($out === []) {
+            return null;
+        }
+
+        return ['c' => $col, 'n' => $negate, 'v' => $out];
+    }
+
+    /** A regra já normalizada (token, anotação do Salvar) conferida de novo. Null: inválida. */
+    public static function ruleFrom(mixed $rule): ?array
+    {
+        if (!is_array($rule)) {
+            return null;
+        }
+
+        return self::selectableRule($rule['c'] ?? '', !empty($rule['n']) ? 'not-in' : 'in', is_array($rule['v'] ?? null) ? $rule['v'] : []);
+    }
+
+    /**
+     * O item com `$value` na coluna da regra pode ser escolhido? Comparação
+     * sem diferença de maiúsculas e sem espaços nas pontas; vazio/NULL é ''.
+     */
+    public static function ruleAllows(array $rule, mixed $value): bool
+    {
+        if ($value instanceof \BackedEnum) {
+            $value = $value->value;
+        } elseif ($value instanceof \UnitEnum) {
+            $value = $value->name;
+        } elseif (is_bool($value)) {
+            $value = $value ? '1' : '0';
+        }
+        $text = is_scalar($value) ? mb_strtolower(trim((string) $value)) : '';
+        $in   = in_array($text, (array) ($rule['v'] ?? []), true);
+
+        return !empty($rule['n']) ? !$in : $in;
+    }
+
+    /**
      * Config da árvore montada no desenho do campo — o que vai no token.
      *
      * @param mixed $query Eloquent/Query Builder já com o filtro da tag (sem a cascata)
      * @param array{database?:string, model?:string, key?:string, display?:string, parent?:string,
+     *              codeColumn?:string, codeMask?:string, selectable?:array|null,
      *              order?:string, orderDir?:string, parentSelectable?:bool, pageSize?:mixed,
      *              dependsColumn?:string, highlights?:array, imageColumn?:string} $o
      * @return array<string,mixed>
      *
-     * @throws \InvalidArgumentException coluna da chave, do pai ou da cascata que não é nome de coluna
+     * @throws \InvalidArgumentException coluna da chave, do pai, do código ou da cascata que não é nome de coluna; máscara inválida
      */
     public static function config(mixed $query, array $o): array
     {
         $parent = self::column($o['parent'] ?? '');
         $key    = self::column(($o['key'] ?? '') !== '' ? $o['key'] : 'id');
-        if ($parent === '' || $key === '') {
+        // Por código (fórum #502): só sem coluna pai — ela vence quando as duas vêm.
+        $code = '';
+        $mask = null;
+        if ($parent === '') {
+            $code = self::column($o['codeColumn'] ?? '');
+            $mask = TreeCodeMask::parse($o['codeMask'] ?? '');
+            if ($code === '' || str_contains((string) ($o['codeColumn'] ?? ''), '->') || $mask === null) {
+                throw new \InvalidArgumentException('Hierarquia: informe a coluna pai, ou a coluna do código com uma máscara como 9.99.999.');
+            }
+        }
+        if ($key === '') {
             throw new \InvalidArgumentException('Hierarquia: a coluna pai e a chave precisam ser nomes de coluna.');
         }
         $depends = '';
@@ -144,6 +249,14 @@ final class TreeOptions
             'qb' => $values,
             'dc' => $depends,
         ];
+        if ($mask !== null) {
+            $c['cc'] = $code;
+            $c['cm'] = $mask->mask();
+        }
+        $rule = is_array($o['selectable'] ?? null) ? self::ruleFrom($o['selectable']) : null;
+        if ($rule !== null) {
+            $c['sw'] = $rule;
+        }
         $hl = OptionHighlights::normalize($o['highlights'] ?? []);
         if ($hl !== []) {
             $c['hl'] = $hl;
@@ -188,13 +301,30 @@ final class TreeOptions
         if (($c['dc'] ?? '') !== '' && self::column($c['dc']) !== $c['dc']) {
             return null;
         }
+        // Sem coluna pai: a árvore é por código, com coluna e máscara válidas.
+        if (($c['p'] ?? '') === '') {
+            $code = (string) ($c['cc'] ?? '');
+            if ($code === '' || self::column($code) !== $code || TreeCodeMask::parse($c['cm'] ?? '') === null) {
+                return null;
+            }
+        } else {
+            unset($c['cc'], $c['cm']);
+        }
+        if (isset($c['sw'])) {
+            $rule = self::ruleFrom($c['sw']);
+            if ($rule === null) {
+                unset($c['sw']);
+            } else {
+                $c['sw'] = $rule;
+            }
+        }
         $c['qb'] = array_values(array_filter((array) ($c['qb'] ?? []), static fn ($v) => $v === null || is_scalar($v)));
         $c['n']  = self::pageSize($c['n'] ?? null);
 
         return new self($c, $depValue);
     }
 
-    /** Coluna do Model que guarda o pai. */
+    /** Coluna do Model que guarda o pai ('' na árvore por código). */
     public function parentColumn(): string
     {
         return (string) $this->c['p'];
@@ -204,6 +334,12 @@ final class TreeOptions
     public function parentSelectable(): bool
     {
         return !empty($this->c['pp']);
+    }
+
+    /** Árvore montada pelo código (`code-column` + `code-mask`)? */
+    public function byCode(): bool
+    {
+        return $this->codeMask !== null;
     }
 
     // ── leituras ────────────────────────────────────────────────────────────
@@ -221,11 +357,34 @@ final class TreeOptions
         $q = $this->base();
         if ($parent === null || $parent === '') {
             $this->whereRoot($q);
+        } elseif ($this->codeMask !== null) {
+            // Por código: os filhos do item aberto são os códigos cujo pai é
+            // o código dele. O código vem do banco e só vira padrão de LIKE
+            // depois de conferido contra a máscara (TreeCodeMask).
+            $code     = $this->codeOfKey($parent);
+            $patterns = $code === null ? [] : $this->codeMask->childPatterns($code);
+            if ($patterns === []) {
+                return ['items' => [], 'more' => false];
+            }
+            $cc = (string) $this->c['cc'];
+            $q->where(static function ($w) use ($cc, $patterns): void {
+                foreach ($patterns as $p) {
+                    $w->orWhere($cc, 'like', $p);
+                }
+            })->where($cc, '<>', $code)->where($this->c['k'], '<>', $parent);
         } else {
             $q->where($this->c['p'], '=', $parent)->where($this->c['k'], '<>', $parent);
         }
 
         return $this->page($q, $page);
+    }
+
+    /** O código do item `$key` na lista do campo (null: fora da lista ou sem código). */
+    private function codeOfKey(string $key): ?string
+    {
+        $v = $this->base()->where($this->c['k'], '=', $key)->value((string) $this->c['cc']);
+
+        return is_scalar($v) && !is_bool($v) && (string) $v !== '' ? (string) $v : null;
     }
 
     /**
@@ -388,11 +547,68 @@ final class TreeOptions
     /** Sem pai, ou com um pai que não está na lista. */
     private function whereRoot(QueryBuilder $q): void
     {
+        if ($this->codeMask !== null) {
+            $this->whereRootByCode($q);
+
+            return;
+        }
         $p   = $this->c['p'];
         $sub = $this->base()->select($this->c['k']);
         $q->where(static function ($w) use ($p, $sub): void {
             $w->whereNull($p)->orWhereNotIn($p, $sub);
         });
+    }
+
+    /**
+     * Raiz da árvore por código: sem código, código do 1º nível, fora da
+     * máscara, ou cujo pai (o último nível preenchido zerado) não está na
+     * lista. Ou seja: tudo, menos o código de nível 2+ cujo pai está na lista.
+     */
+    private function whereRootByCode(QueryBuilder $q): void
+    {
+        $cc     = (string) $this->c['cc'];
+        $sub    = $this->base()->select($cc)->whereNotNull($cc);
+        $levels = [];
+        for ($j = 2, $n = $this->codeMask->levels(); $j <= $n; $j++) {
+            [$expr, $bindings] = $this->parentCodeSql($q, $j);
+            $levels[] = [
+                'like'     => $this->codeMask->levelPattern($j),
+                'notLike'  => $this->codeMask->levelPattern($j - 1),
+                'sql'      => $expr . ' in (' . $sub->toSql() . ')',
+                'bindings' => array_merge($bindings, $sub->getBindings()),
+            ];
+        }
+        $q->where(static function ($w) use ($cc, $levels): void {
+            $w->whereNull($cc)->orWhereNot(static function ($n) use ($cc, $levels): void {
+                foreach ($levels as $l) {
+                    $n->orWhere(static function ($w) use ($cc, $l): void {
+                        $w->where($cc, 'like', $l['like'])
+                            ->where($cc, 'not like', $l['notLike'])
+                            ->whereRaw($l['sql'], $l['bindings']);
+                    });
+                }
+            });
+        });
+    }
+
+    /**
+     * SQL do código do pai para um código do nível `$j`: o começo dele até o
+     * nível `$j` mais o fim zerado da máscara (`SUBSTR(codigo, 1, 5) || '000'`).
+     * O tamanho é um inteiro da máscara; o fim zerado vai como parâmetro.
+     *
+     * @return array{0: string, 1: list<string>}
+     */
+    private function parentCodeSql(QueryBuilder $q, int $j): array
+    {
+        $col = $q->getGrammar()->wrap((string) $this->c['cc']);
+        $len = (int) $this->codeMask->levelStart($j);
+        $tail = [$this->codeMask->zeroTail($j)];
+
+        return match (strtolower((string) $q->getConnection()->getDriverName())) {
+            'mysql', 'mariadb' => ['CONCAT(SUBSTRING(' . $col . ', 1, ' . $len . '), ?)', $tail],
+            'sqlsrv'           => ['(SUBSTRING(' . $col . ', 1, ' . $len . ') + ?)', $tail],
+            default            => ['(SUBSTR(' . $col . ', 1, ' . $len . ') || ?)', $tail],
+        };
     }
 
     private function ordered(QueryBuilder $q): QueryBuilder
@@ -525,8 +741,9 @@ final class TreeOptions
         }
         $isTemplate   = str_contains($display, '{');
         $displayChain = !$isTemplate && str_contains($display, '->');
-        $k = (string) $this->c['k'];
-        $p = (string) $this->c['p'];
+        $k  = (string) $this->c['k'];
+        $p  = (string) $this->c['p'];
+        $cc = $this->codeMask !== null ? (string) $this->c['cc'] : '';
 
         $out = [];
         foreach (array_values($objects) as $o) {
@@ -537,10 +754,12 @@ final class TreeOptions
             $text = ($isTemplate || $displayChain)
                 ? ModelOptionsLoader::mask($o, $displayChain ? '{' . $display . '}' : $display)
                 : (string) ($o->{$display} ?? '');
-            $parent = $o->{$p} ?? null;
+            $parent = $p !== '' ? ($o->{$p} ?? null) : null;
+            $code   = $cc !== '' ? ($o->{$cc} ?? null) : null;
             $out[]  = [
                 'key'    => (string) $key,
                 'parent' => ($parent === null || $parent === '' || !is_scalar($parent)) ? null : (string) $parent,
+                'code'   => ($code === null || !is_scalar($code) || is_bool($code)) ? null : (string) $code,
                 'text'   => $text !== '' ? $text : (string) $key,
                 'record' => $o,
             ];
@@ -588,6 +807,117 @@ final class TreeOptions
     }
 
     /**
+     * Por código: quais destas linhas têm filho na lista — algum código de
+     * nível abaixo cujo pai (o último nível preenchido zerado) é o código
+     * delas. Uma consulta por nível da máscara, com os códigos como parâmetro.
+     *
+     * @param  list<array{key:string, code:?string}> $rows
+     * @return array<string,true> chaves das linhas com filho
+     */
+    private function branchesByCode(array $rows): array
+    {
+        $mask   = $this->codeMask;
+        $levels = $mask->levels();
+        $byCode = [];
+        foreach ($rows as $r) {
+            $level = $mask->level($r['code']);
+            if ($level >= 1 && $level < $levels) {
+                $byCode[$r['code']][] = ['key' => $r['key'], 'level' => $level];
+            }
+        }
+        if ($byCode === []) {
+            return [];
+        }
+        $cc     = (string) $this->c['cc'];
+        $parent = [];
+        for ($j = 2; $j <= $levels; $j++) {
+            // Só código de nível abaixo de j pode ser pai de um código do nível j.
+            $cands = [];
+            foreach ($byCode as $code => $list) {
+                if ($list[0]['level'] < $j) {
+                    $cands[] = (string) $code;
+                }
+            }
+            foreach (array_chunk($cands, self::CHUNK) as $chunk) {
+                $q = $this->base();
+                [$expr, $bindings] = $this->parentCodeSql($q, $j);
+                $marks = implode(', ', array_fill(0, count($chunk), '?'));
+                $found = $q->selectRaw($expr . ' as mad_tree_parent', $bindings)
+                    ->where($cc, 'like', $mask->levelPattern($j))
+                    ->where($cc, 'not like', $mask->levelPattern($j - 1))
+                    ->whereRaw($expr . ' in (' . $marks . ')', array_merge($bindings, $chunk))
+                    ->distinct()
+                    ->pluck('mad_tree_parent');
+                foreach ($found as $v) {
+                    if (is_scalar($v)) {
+                        $parent[(string) $v] = true;
+                    }
+                }
+            }
+        }
+        $set = [];
+        foreach ($byCode as $code => $list) {
+            if (isset($parent[(string) $code])) {
+                foreach ($list as $r) {
+                    $set[$r['key']] = true;
+                }
+            }
+        }
+
+        return $set;
+    }
+
+    /**
+     * Por código: o caminho de cada linha — os pais que estão na lista, do
+     * pai direto para cima, até o primeiro que falta (dali para cima o item
+     * está na raiz, como na árvore).
+     *
+     * @param  list<array{key:string, code:?string, text:string}> $rows
+     * @return array<string, array{texts: list<string>, keys: list<string>}>
+     */
+    private function pathsByCode(array $rows): array
+    {
+        $chains = [];
+        $need   = [];
+        foreach ($rows as $r) {
+            $chains[$r['key']] = $this->codeMask->ancestors($r['code']);
+            foreach ($chains[$r['key']] as $a) {
+                $need[$a] = true;
+            }
+        }
+        $known = [];
+        foreach ($rows as $r) {
+            if ($r['code'] !== null && !isset($known[$r['code']])) {
+                $known[$r['code']] = ['key' => $r['key'], 'text' => $r['text']];
+            }
+        }
+        $ask = array_values(array_filter(array_map('strval', array_keys($need)), static fn (string $c): bool => !isset($known[$c])));
+        foreach (array_chunk($ask, self::CHUNK) as $chunk) {
+            foreach ($this->rows($this->ordered($this->base()->whereIn((string) $this->c['cc'], $chunk))) as $r) {
+                if ($r['code'] !== null && !isset($known[$r['code']])) {
+                    $known[$r['code']] = ['key' => $r['key'], 'text' => $r['text']];
+                }
+            }
+        }
+
+        $out = [];
+        foreach ($rows as $r) {
+            $texts = [];
+            $keys  = [];
+            foreach ($chains[$r['key']] as $a) {
+                if (!isset($known[$a])) {
+                    break;
+                }
+                array_unshift($texts, $known[$a]['text']);
+                array_unshift($keys, $known[$a]['key']);
+            }
+            $out[$r['key']] = ['texts' => $texts, 'keys' => $keys];
+        }
+
+        return $out;
+    }
+
+    /**
      * Caminho de cada linha: textos e chaves dos pais, da raiz até o pai direto.
      * Lê os pais que faltam, nível a nível, só dentro da lista do campo.
      *
@@ -596,6 +926,9 @@ final class TreeOptions
      */
     private function paths(array $rows): array
     {
+        if ($this->codeMask !== null) {
+            return $this->pathsByCode($rows);
+        }
         /** @var array<string, array{text:string, parent:?string}|false> $known */
         $known = [];
         foreach ($rows as $r) {
@@ -657,10 +990,12 @@ final class TreeOptions
         if ($rows === []) {
             return [];
         }
-        $branch = $this->branches(array_column($rows, 'key'));
+        $branch = $this->codeMask !== null ? $this->branchesByCode($rows) : $this->branches(array_column($rows, 'key'));
         $rules  = isset($this->c['hl']) ? OptionHighlights::normalize($this->c['hl']) : [];
         $imgCol = OptionImages::column($this->c['img'] ?? '');
         $record = ($rules !== [] || $imgCol !== '') ? OptionHighlights::hydrator((string) ($this->c['m'] ?? ''), (string) ($this->c['db'] ?? '')) : null;
+        // "Pode ser escolhida quando": a regra decide, no lugar de "ter filhos".
+        $pickRule = isset($this->c['sw']) ? self::ruleFrom($this->c['sw']) : null;
 
         $out = [];
         foreach ($rows as $r) {
@@ -669,7 +1004,9 @@ final class TreeOptions
                 'value'  => $r['key'],
                 'text'   => $r['text'],
                 'branch' => $isBranch,
-                'pick'   => !$isBranch || !empty($this->c['pp']),
+                'pick'   => $pickRule !== null
+                    ? self::ruleAllows($pickRule, $r['record']->{$pickRule['c']} ?? null)
+                    : (!$isBranch || !empty($this->c['pp'])),
             ];
             if ($record !== null) {
                 $rec = $record($r['record']);

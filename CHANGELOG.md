@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.387.0] — 2026-12-07
+
+### Novidades
+
+- **Combo:** a Hierarquia do `<mad-dbcombo-field>` pode ser montada pelo código, sem coluna pai: com `code-column="codigo"` e `code-mask="9.99.999"`, a conta 1.01.001 fica dentro de 1.01.000, e esta dentro de 1.00.000 — na lista, na busca e no valor salvo.
+- **Combo:** "Pode ser escolhida quando" na Hierarquia: `selectable-column="tipo"`, `selectable-op="not-in"` e `selectable-values="T"` decidem quais itens entram no campo (ex.: conta Título não entra), no lugar de "ter filhas". O Salvar confere de novo.
+
 ## [5.386.0] — 2026-12-07
 
 ### Novidades

@@ -5359,6 +5359,19 @@ class MadForm
             if ($pc !== '') {
                 $entry['pc'] = $pc;
             }
+            // Por código (fórum #502): a conta com filho sai do código.
+            $tc = is_array($source['treeCode'] ?? null) ? $source['treeCode'] : [];
+            $cc = \Mad\Form\TreeOptions::column($tc['c'] ?? '');
+            $cm = \Mad\Form\TreeCodeMask::parse($tc['m'] ?? '');
+            if ($pc === '' && $cc !== '' && $cm !== null) {
+                $entry['cc'] = $cc;
+                $entry['cm'] = $cm->mask();
+            }
+            // "Pode ser escolhida quando" (fórum #502): a regra decide quem entra.
+            $sw = \Mad\Form\TreeOptions::ruleFrom($source['treeSelectable'] ?? null);
+            if ($sw !== null) {
+                $entry['sw'] = $sw;
+            }
         }
         $this->_known[self::DECLARED]['q'][$name] = $entry;
     }
@@ -5747,17 +5760,23 @@ class MadForm
     }
 
     /**
-     * Combo em árvore (`parent-column`) sem `parent-selectable`: `$value` é
-     * uma conta pai — tem filho na mesma lista que o campo mostra? O navegador
-     * não deixa escolher; isto cobre a requisição alterada (fórum #492). Falha
-     * ao consultar recusa, como as outras conferências da fonte.
+     * Combo em árvore sem `parent-selectable`: `$value` é uma conta pai — tem
+     * filho na mesma lista que o campo mostra (`pc`: pela coluna pai; `cc` +
+     * `cm`: pelo código, fórum #502)? Com a regra "Pode ser escolhida quando"
+     * (`sw`, fórum #502), é ela que decide: a coluna da regra do item tem de
+     * passar. O navegador não deixa escolher; isto cobre a requisição
+     * alterada (fórum #492). Falha ao consultar recusa, como as outras
+     * conferências da fonte.
      *
-     * @param array<string,mixed> $source a anotação do campo (com `pc`)
+     * @param array<string,mixed> $source a anotação do campo (com `pc`, `cc`/`cm` ou `sw`)
      */
     private static function _treeParentRefused(array $source, string $value, ?\Closure $narrow): bool
     {
-        $pc = \Mad\Form\TreeOptions::column($source['pc'] ?? '');
-        if ($pc === '') {
+        $pc   = \Mad\Form\TreeOptions::column($source['pc'] ?? '');
+        $cc   = $pc === '' ? \Mad\Form\TreeOptions::column($source['cc'] ?? '') : '';
+        $mask = $cc !== '' ? \Mad\Form\TreeCodeMask::parse($source['cm'] ?? '') : null;
+        $rule = \Mad\Form\TreeOptions::ruleFrom($source['sw'] ?? null);
+        if ($pc === '' && $mask === null && $rule === null) {
             return false;
         }
         $key = \Mad\Form\TreeOptions::column((string) ($source['k'] ?? '') ?: 'id') ?: 'id';
@@ -5774,6 +5793,31 @@ class MadForm
                     ->fromRaw('(' . (string) $source['qs'] . ') as mad_q', array_values((array) ($source['qb'] ?? [])));
             } else {
                 return false;
+            }
+
+            if ($rule !== null) {
+                // O item tem de estar na lista e passar na regra; o valor da
+                // coluna é comparado no PHP, nunca montado no SQL.
+                $row = (clone $query)->where($key, '=', $value)->first();
+                if ($row === null) {
+                    return true;
+                }
+
+                return !\Mad\Form\TreeOptions::ruleAllows($rule, $row->{$rule['c']} ?? null);
+            }
+            if ($mask !== null) {
+                $code     = (clone $query)->where($key, '=', $value)->value($cc);
+                $code     = is_scalar($code) && !is_bool($code) ? (string) $code : '';
+                $patterns = $mask->childPatterns($code);
+                if ($patterns === []) {
+                    return false;
+                }
+
+                return $query->where(static function ($w) use ($cc, $patterns): void {
+                    foreach ($patterns as $p) {
+                        $w->orWhere($cc, 'like', $p);
+                    }
+                })->where($cc, '<>', $code)->exists();
             }
 
             return $query->where($pc, '=', $value)->where($key, '<>', $value)->exists();

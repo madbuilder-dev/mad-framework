@@ -3254,9 +3254,12 @@ var _MAD_SEL_CONTROL_TPL =
       '<div class="mad-sel-dropdown-inner">' +
         '<ul class="mad-sel-list" role="listbox">' +
           '<template x-for="(opt,i) in visibleOptions" :key="opt.value">' +
-            '<li class="mad-sel-option" role="option" :class="{\'is-active\':i===activeIndex,\'is-selected\':isSelected(opt.value),\'is-empty\':opt.empty,\'is-tree\':opt.tree,\'is-branch\':opt.branch,\'is-found\':opt.found,\'is-more\':opt.more,\'is-group\':opt.tree&&!opt.pick&&!opt.more}" ' +
+            '<li class="mad-sel-option" role="option" :class="{\'is-active\':i===activeIndex,\'is-selected\':isSelected(opt.value),\'is-empty\':opt.empty,\'is-tree\':opt.tree,\'is-branch\':opt.branch,\'is-found\':opt.found,\'is-more\':opt.more,\'is-group\':opt.tree&&!opt.pick&&!opt.more,\'is-locked\':opt.tree&&!opt.pick&&!opt.branch&&!opt.more&&!opt.found}" ' +
               ':style="opt.tree ? {\'--mad-sel-level\': opt.level} : {}" :aria-level="opt.tree && !opt.more && !opt.found ? opt.level + 1 : null" ' +
               ':aria-expanded="opt.branch && !opt.found ? String(!!opt.open) : null" ' +
+              // "Pode ser escolhida quando" (fórum #502): item sem filho que a regra barra não abre nem entra
+              // (na busca, clicar nele ainda abre a árvore no lugar dele).
+              ':aria-disabled="opt.tree && !opt.pick && !opt.branch && !opt.more && !opt.found ? \'true\' : null" ' +
               '@mouseenter="activeIndex=i" @mousedown.prevent="opt.tree ? pickRow(opt) : selectOption(opt.value)" x-effect="paintHl($el, opt.hl)">' +
               '<template x-if="opt.tree && !opt.found && !opt.more">' +
                 '<span class="mad-sel-tree-toggle" :class="{\'is-open\':opt.open,\'is-leaf\':!opt.branch}" aria-hidden="true" @mousedown.prevent.stop="opt.branch && treeToggle(opt.value)">' +

@@ -84,6 +84,18 @@
      *   parent-selectable bool    A conta pai (item com filhos) também pode ser escolhida. Padrão:
      *       não — ela aparece, abre e fecha, e o Salvar recusa o valor dela.
      *   tree-page-size    int     Itens por página em cada nível e na busca (10 a 200; padrão 50).
+     *   code-column       string  Hierarquia por código (fórum #502), sem coluna pai: coluna do model
+     *       com o código que guarda o nível (`1.01.001`). Junto com `code-mask`.
+     *   code-mask         string  Tamanho de cada nível do código: grupos de 9 separados por `.`, `-`
+     *       ou `/` (ex.: `9.99.999`). O pai é o código com o último nível preenchido zerado:
+     *       `1.01.001` → `1.01.000` → `1.00.000`. Máscara inválida: lista simples.
+     *       Com `parent-column` preenchida, ela vence.
+     *   selectable-column string  "Pode ser escolhida quando" (fórum #502): coluna do model com a regra
+     *       de quem entra no campo, no lugar de "ter filhos ou não" (ex.: `tipo`). Junto com:
+     *   selectable-op     string  `in` (é um dos valores; padrão) ou `not-in` (não é nenhum deles).
+     *   selectable-values string  Valores separados por vírgula (ex.: `T`), sem diferença de
+     *       maiúsculas. O item que não passa aparece, abre e fecha, mas não entra no campo, e o
+     *       Salvar recusa. Vale com `parent-column` ou com `code-column`.
      */
 
     $name          = $name          ?? '';
@@ -198,7 +210,20 @@
     // por nível (\Mad\Form\TreeOptions). Coluna que não é nome de coluna: a
     // lista simples de sempre. Lista posta pelo código (`setItems()`) vence.
     $__treeParent = \Mad\Form\TreeOptions::column($parentColumn ?? '');
-    $__treePick   = $__treeParent !== '' && !empty($parentSelectable ?? false);
+    // Por código (fórum #502): só sem coluna pai; coluna ou máscara inválida = lista simples.
+    $__treeCode   = '';
+    $__treeMask   = null;
+    if ($__treeParent === '' && is_string($codeColumn ?? null) && !str_contains($codeColumn, '->')) {
+        $__treeMask = \Mad\Form\TreeCodeMask::parse($codeMask ?? '');
+        $__treeCode = $__treeMask !== null ? \Mad\Form\TreeOptions::column($codeColumn) : '';
+        if ($__treeCode === '') {
+            $__treeMask = null;
+        }
+    }
+    $__treeOn     = $__treeParent !== '' || $__treeCode !== '';
+    $__treePick   = $__treeOn && !empty($parentSelectable ?? false);
+    // "Pode ser escolhida quando" (fórum #502): só na árvore.
+    $__treeRule   = $__treeOn ? \Mad\Form\TreeOptions::selectableRule($selectableColumn ?? '', $selectableOp ?? '', $selectableValues ?? '') : null;
     $__treeToken  = '';
     $__treeAttrs  = '';
     \Mad\Form\MadFormRegistry::register($name, 'select', [
@@ -216,7 +241,13 @@
             'filters'       => $filters,
             'dependsOn'     => (string) $dependsOn,
             'dependsColumn' => (string) $dependsColumn,
-        ] + ($__treeParent !== '' && !$__treePick ? ['parentColumn' => $__treeParent] : []) : '',
+        ] + ($__treeRule !== null
+            // A regra decide quem entra (o Salvar confere a coluna dela).
+            ? ['treeSelectable' => $__treeRule]
+            : (!$__treePick
+                ? ($__treeParent !== '' ? ['parentColumn' => $__treeParent] : [])
+                    + ($__treeCode !== '' ? ['treeCode' => ['c' => $__treeCode, 'm' => $__treeMask->mask()]] : [])
+                : [])) : '',
     ]);
 
     // `:query` escrita na tela (antes de :filters virar $query, logo abaixo).
@@ -280,7 +311,7 @@
     }
     if ($__codeItems !== null) {
         $options = $__codeItems;
-    } elseif ($__treeParent !== '' && ($model || \Mad\Database\QuerySource::isQuery($query))) {
+    } elseif ($__treeOn && ($model || \Mad\Database\QuerySource::isQuery($query))) {
         // Hierarquia: nada da lista é lido aqui — o navegador pede a raiz ao
         // abrir e cada nível ao abrir um item. Só o valor do campo (texto,
         // marca, imagem) sai no <select>; fora da lista, a opção neutra.
@@ -312,6 +343,9 @@
                 'key'              => $keyField,
                 'display'          => $display,
                 'parent'           => $__treeParent,
+                'codeColumn'       => $__treeCode,
+                'codeMask'         => $__treeMask !== null ? $__treeMask->mask() : '',
+                'selectable'       => $__treeRule,
                 'order'            => $orderBy,
                 'orderDir'         => $orderDir,
                 'parentSelectable' => $__treePick,

@@ -1751,6 +1751,8 @@ textarea.mad-textarea:read-only:focus {
 .mad-sel-tree-toggle.is-open svg { transform: rotate(90deg); }
 .mad-sel-tree-toggle.is-leaf { visibility: hidden; }
 .mad-sel-option.is-tree.is-group { color: var(--mad-text-muted); font-weight: 600; }
+/* "Pode ser escolhida quando" (fórum #502): item sem filho que a regra barra — aparece, mas não entra. */
+.mad-sel-option.is-tree.is-locked { cursor: not-allowed; }
 .mad-sel-option.is-more {
   color: var(--mad-primary-ink, var(--mad-primary));
   font-size: var(--mad-text-xs);
