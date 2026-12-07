@@ -367,6 +367,7 @@ return [
             'bad_plate_old'          => ':label precisa ser uma placa no padrão antigo (ABC-1234).',
             'bad_plate_mercosul'     => ':label precisa ser uma placa no padrão Mercosul (ABC-1D23).',
             'date_invalid'           => 'Data inválida.',
+            'time_invalid'           => 'Hora inválida.',
             'field_without_column'   => 'O campo :field não está ligado a nenhuma coluna da tabela :table: o valor digitado não seria gravado. Avise o administrador do sistema (campo `:name`).',
             'not_stored_title'       => 'Valor não gravado',
             'not_stored_field_one'   => 'O que foi digitado em :fields não foi gravado: o campo não está ligado a nenhuma coluna da tabela :table.',

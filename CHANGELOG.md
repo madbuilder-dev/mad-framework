@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.386.0] — 2026-12-07
+
+### Novidades
+
+- **Field List:** nova coluna do tipo **Hora** (`type="time"`), com o mesmo seletor de hora do campo Hora do formulário. A célula mostra `08:30`, o banco grava `08:30:00` e, ao editar um registro salvo, a hora volta certa. O Salvar recusa hora que não existe (como `25:00`), apontando a linha.
+
 ## [5.385.0] — 2026-12-06
 
 ### Novidades

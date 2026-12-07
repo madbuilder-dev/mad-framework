@@ -11804,8 +11804,9 @@ class MadForm
      */
     private function _guardRowReferences(string $cls, string $fk, mixed $parentId, array $lines, string $detailName, array $fileColumns): array
     {
-        // Antes de qualquer escrita, como as chaves: data que não existe.
+        // Antes de qualquer escrita, como as chaves: data e hora que não existem.
         $this->_guardRowDates($detailName, $lines);
+        $this->guardRowTimes($detailName, $lines);
 
         $guarded = $lines !== [] ? ReferenceGuard::columns($cls) : [];
         $editor  = $lines !== [] ? $this->_rowEditorGuards($detailName) : [];
@@ -12009,6 +12010,51 @@ class MadForm
                         $label . ': ' . self::_text('mad.form.date_invalid', [], 'Data inválida.'),
                     );
                 }
+            }
+        }
+
+        if ($errors) {
+            throw new ReferenceViolation($errors);
+        }
+    }
+
+    /**
+     * Coluna Hora de um Field List (fórum #500) com uma hora que não existe
+     * (25:00, 08:75) ou que não é hora: o seletor do navegador não deixa
+     * digitar, mas o envio pode chegar alterado, e o banco recusaria (ou
+     * gravaria outra coisa). Aqui ela é apontada na lista, na linha e na
+     * coluna, antes de qualquer escrita. Uma linha recusada recusa o Salvar.
+     *
+     * @internal usado também por MadFieldListTrait::saveDetailItems()
+     *
+     * @param list<array{0: array<string,mixed>, 1: mixed, 2: int}> $lines [linha, instância, posição a partir de 1]
+     *
+     * @throws ReferenceViolation
+     */
+    public function guardRowTimes(string $detailName, array $lines): void
+    {
+        $columns = MadFormRegistry::rowTimeColumns($detailName);
+        if ($columns === [] || $lines === []) {
+            return;
+        }
+
+        $labels = null;
+        $errors = [];
+        foreach ($lines as [$row, , $position]) {
+            foreach ($columns as $column) {
+                $value = is_array($row) ? ($row[$column] ?? null) : null;
+                if ($value === null || (is_string($value) && trim($value) === '')) {
+                    continue;
+                }
+                if (is_string($value) && MadFormRegistry::normalizeTime($value) !== null) {
+                    continue;
+                }
+                $labels ??= $this->rowLabels($detailName);
+                $label   = trim((string) ($labels['columns'][$column] ?? '')) ?: $column;
+                $errors[$detailName . '.' . $position . '.' . $column] = $this->_rowEditorMessage(
+                    $labels, $detailName, (int) $position,
+                    $label . ': ' . self::_text('mad.form.time_invalid', [], 'Hora inválida.'),
+                );
             }
         }
 

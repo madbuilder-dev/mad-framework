@@ -1661,7 +1661,7 @@ class MadFormRegistry
      * leitura: a lista gravada à mão lê `getFieldList()` antes de qualquer
      * `fromRequest()` e, sem isto, o desmarcado ia vazio ao banco (fw#375).
      *
-     * @return array<string,array{bool?: true, emptyNull?: true}>
+     * @return array<string,array{bool?: true, emptyNull?: true, time?: true}>
      */
     private static function requestBoolColumns(string $name, string $field = '__mad_form'): array
     {
@@ -1676,8 +1676,9 @@ class MadFormRegistry
         $meta = self::$requestSchema['__mad_field_lists'][$name]['colMeta']
             ?? self::$requestSchema['__mad_detail_forms'][$name]['colMeta'] ?? [];
 
-        // Também a numérica com `empty-as="null"` (fw#584): vazio vira null.
-        return array_filter(is_array($meta) ? $meta : [], static fn ($cfg) => is_array($cfg) && (!empty($cfg['bool']) || !empty($cfg['emptyNull'])));
+        // Também a numérica com `empty-as="null"` (fw#584): vazio vira null; e a
+        // Hora (fórum #500): grava HH:MM:SS e a que não existe é recusada.
+        return array_filter(is_array($meta) ? $meta : [], static fn ($cfg) => is_array($cfg) && (!empty($cfg['bool']) || !empty($cfg['emptyNull']) || !empty($cfg['time'])));
     }
 
     /**
@@ -1728,6 +1729,18 @@ class MadFormRegistry
                             'database_mask' => (string) ($cfg['dbMask'] ?? ''),
                             'display_mask'  => (string) ($cfg['displayMask'] ?? ''),
                         ]));
+                    }
+                    continue;
+                }
+                // Hora do Field List (fórum #500): o seletor manda HH:MM e o banco
+                // devolve HH:MM:SS; as duas formas gravam HH:MM:SS, vazio vira
+                // null. Hora que não existe (25:00) passa igual — quem grava a
+                // aponta na linha (MadForm::guardRowTimes). A linha toda em branco
+                // fica como está.
+                if (!empty($cfg['time'])) {
+                    if (!$blank && array_key_exists($field, $row) && ($row[$field] === null || is_string($row[$field]))) {
+                        $value = trim((string) $row[$field]);
+                        $rows[$i][$field] = $value === '' ? null : (self::normalizeTime($value) ?? $value);
                     }
                     continue;
                 }
@@ -1795,6 +1808,46 @@ class MadFormRegistry
         }
 
         return $out;
+    }
+
+    /**
+     * Colunas Hora da lista `$name` (fórum #500), field-list ou Lista de itens.
+     *
+     * @return list<string>
+     */
+    public static function rowTimeColumns(string $name): array
+    {
+        // Como no transformFieldListRows(): a lista que o Salvar não registrou
+        // (gravada à mão, sem model) é lida do formulário recebido.
+        $meta = self::$fieldLists[$name]['colMeta'] ?? self::$detailForms[$name]['colMeta'] ?? [];
+        if (!isset(self::$fieldLists[$name]) && !isset(self::$detailForms[$name])) {
+            $meta = self::requestBoolColumns($name);
+        }
+        $out = [];
+        foreach ((array) $meta as $field => $cfg) {
+            if (is_array($cfg) && !empty($cfg['time'])) {
+                $out[] = (string) $field;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Hora no formato do banco: "8:30", "08:30" e "08:30:00" viram "08:30:00".
+     * Hora que não existe (24:00, 08:60) ou texto que não é hora: null.
+     */
+    public static function normalizeTime(string $value): ?string
+    {
+        if (!preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/', trim($value), $m)) {
+            return null;
+        }
+        [$h, $i, $sec] = [(int) $m[1], (int) $m[2], (int) ($m[3] ?? 0)];
+        if ($h > 23 || $i > 59 || $sec > 59) {
+            return null;
+        }
+
+        return sprintf('%02d:%02d:%02d', $h, $i, $sec);
     }
 
     /** A coluna `$field` da lista `$name` é caixa de marcar / chave (fw#375)? */

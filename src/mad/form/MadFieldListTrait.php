@@ -116,6 +116,14 @@ trait MadFieldListTrait
             }
         }
 
+        // Hora que não existe numa coluna Hora (fórum #500), antes de qualquer escrita.
+        if ($form && $fieldList !== null && $fieldList !== '') {
+            $form->guardRowTimes($fieldList, array_map(
+                static fn (array $row, int $position): array => [$row, null, $position + 1],
+                $rows, array_keys($rows),
+            ));
+        }
+
         // As chaves para outro cadastro que as linhas vão gravar, TODAS antes
         // de qualquer escrita: a linha recusada não deixa as outras pela metade.
         $this->_guardDetailItemReferences($model, $fk, $parentId, $rows, $detailPk, $canTypeKey, $hasId, $only, $form, $fieldList);

@@ -193,6 +193,12 @@
             $_flColMeta[$_mc->field] = ['emptyNull' => true];
             continue;
         }
+        // Hora (fórum #500): o Salvar grava HH:MM:SS, vazio vira null e hora que
+        // não existe é recusada na linha (MadForm::guardRowTimes).
+        if ($_mc->type === 'time') {
+            $_flColMeta[$_mc->field] = ['time' => true];
+            continue;
+        }
         if (!$_mc->supportsTextPresentation()) {
             continue;
         }
@@ -1205,6 +1211,34 @@
                                        x-model="row['{{ $fld }}']">
                                 @include('components.partials.date-popup', ['withTime' => $_flDt])
                             </div>
+
+                        @elseif($col->type === 'time')
+                            {{-- Hora (fórum #500): o mesmo seletor do <mad-time-field> (o
+                                 de hora do navegador). A célula mostra HH:MM; a linha
+                                 guarda o que o banco devolveu (08:30:00) até a pessoa
+                                 mudar, e o Salvar grava HH:MM:SS. O @input só põe o valor
+                                 na linha: o @change fica livre para o on-change da coluna. --}}
+                            <input type="time"
+                                   class="mad-input mad-input-sm mad-fl-time"
+                                   :value="(row['{{ $fld }}'] == null ? '' : String(row['{{ $fld }}'])).slice(0, 5)"
+                                   @input="row['{{ $fld }}'] = $event.target.value"
+                                   @if($col->required) required @endif
+                                   @if($col->readonly) readonly @endif
+                                   @if($col->disabled) disabled @endif
+                                   @if($dw !== '') :disabled="{{ $dw }}" @endif
+                                   @if($rw !== '') :readonly="{{ $rw }}" @endif
+                                   @if($qw !== '') :required="{{ $qw }}" @endif
+                                   @if($col->onChange)
+                                   @if($ocIsMethod)
+                                       data-mad-fl-change="{{ $col->onChange }}"
+                                   @else
+                                       @change="{{ $col->onChange }}"
+                                   @endif
+                                   @endif
+                                   @if($col->attrs) {!! $col->attrs !!} @endif>
+                            <input type="hidden"
+                                   name="{{ $fld }}[]"
+                                   x-model="row['{{ $fld }}']">
 
                         @elseif($col->type === 'spinner')
                         @php
