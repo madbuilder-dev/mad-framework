@@ -12,6 +12,18 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.387.3] — 2026-12-08
+
+### Correções
+
+- **Cobrança:** um plano sem preço num ciclo (por exemplo, só com preço mensal) podia ser contratado nesse ciclo por R$ 0,00 pela revisão da troca, e o cliente ainda ganhava crédito. Agora o ciclo sem preço fica fora de venda, para o cliente e para o dono. Preço 0 gravado continua sendo grátis.
+- **Cobrança:** quem assinou e ainda não pagou a primeira fatura liberava o período inteiro pedindo um extra e cancelando, ou pagando só o extra; o dono anular essa fatura também liberava. Agora a compra de extras espera o primeiro pagamento, e só o pagamento do plano libera o período.
+- **Cobrança:** com a assinatura suspensa ou o período vencido, comprar um extra custava R$ 0,00 e reativava a assinatura sem fatura. Agora a compra de extras pede a assinatura em dia, e também não é vendida no período de teste. Para voltar, o cliente escolhe o plano e paga o ciclo.
+
+### Atenção
+
+- **Cobrança:** "Estender validade" não libera o acesso de uma assinatura que nunca pagou a primeira fatura, nem quando essa fatura foi anulada. Para dar acesso sem cobrança, use "Conceder cortesia".
+
 ## [5.387.2] — 2026-12-08
 
 ### Correções
