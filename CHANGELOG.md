@@ -12,6 +12,19 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.387.4] — 2026-12-08
+
+### Correções
+
+- **Chat:** a reação aceita só os emojis do seletor; HTML é recusado e não é gravado.
+- **Chat:** anexo HTML e SVG baixa em vez de abrir no domínio do app; imagem e PDF seguem abrindo.
+- **Documentos:** cada ação confere a permissão do documento (detalhe, permissões, links e excluir de vez exigem o nível certo).
+- **Documentos:** "Desativar" um link público agora desativa de verdade e avisa "Link desativado!".
+
+### Atenção
+
+- **Documentos:** quem tinha só "ver" deixa de gerir o documento; documento com permissão cadastrada some da lista de quem não tem nível. Quem não restringiu nada vê como antes.
+
 ## [5.387.3] — 2026-12-08
 
 ### Correções
