@@ -12,6 +12,17 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.387.2] — 2026-12-08
+
+### Correções
+
+- **App gerado:** o instalador web só avança depois de conferir o token no servidor e não mostra mais a senha do banco já configurada. Em branco, o campo usa a senha do `.env`.
+- **App gerado:** o "Testar conexão" do instalador diz o motivo em uma frase (usuário ou senha, banco inexistente, servidor fora de alcance) e desiste em poucos segundos, em vez de ficar preso.
+
+### Atenção
+
+- **App gerado:** app publicado que ainda não passou pelo instalador: instale logo ou publique de novo para levar o instalador corrigido. Se ele ficou aberto na internet sem instalar, troque a senha do banco dele.
+
 ## [5.387.1] — 2026-12-07
 
 ### Correções

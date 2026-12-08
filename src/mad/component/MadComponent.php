@@ -1873,6 +1873,11 @@ abstract class MadComponent
         'permissions', 'permission', 'role', 'roles',
         'is_admin', 'is_root', 'is_superadmin', 'isadmin', 'isroot',
         'admin', 'superadmin', 'root', 'super_admin',
+        // "Já se identificou" — o token do instalador (#678): com a prop
+        // escrevível, `mad_model[authenticated]=1` pulava o token num app
+        // publicado e ainda não instalado. Fica aqui também para o app que
+        // atualiza o framework e mantém o InstallForm antigo.
+        'authenticated',
         // Audit / state-machine
         'created_by', 'updated_by', 'deleted_by', 'deleted_at',
         // Tenant / scoping (system_user_id = alias legado p/ apps pré-rename)

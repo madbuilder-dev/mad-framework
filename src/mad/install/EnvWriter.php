@@ -41,6 +41,14 @@ final class EnvWriter
         }
 
         foreach ($pairs as $key => $value) {
+            // O nome vira o começo de uma linha do .env: quebra de linha, `=`,
+            // espaço ou minúscula nele criavam outras chaves (`APP_DEBUG=TRUE`
+            // dentro do nome de um "modelo de dados" vindo do navegador, #678).
+            // Recusa antes de gravar qualquer coisa: o arquivo só é escrito
+            // depois deste laço.
+            if (!is_string($key) || preg_match('/^[A-Z][A-Z0-9_]*\z/', $key) !== 1) {
+                throw new \InvalidArgumentException('Nome de chave inválido para o .env.');
+            }
             $line    = $key . '=' . self::quote((string) $value);
             $pattern = '/^[ \t]*#?[ \t]*' . preg_quote($key, '/') . '[ \t]*=.*$/m';
 
