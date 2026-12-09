@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.388.1] — 2026-12-09
+
+### Atenção
+
+- **Campos:** no Checklist e no DB Checklist, a caixa de marcar/desmarcar todos sai do fim da barra, à direita, e passa para o cabeçalho da lista, na mesma coluna das caixas das linhas. Nada a configurar.
+
 ## [5.388.0] — 2026-12-09
 
 ### Novidades

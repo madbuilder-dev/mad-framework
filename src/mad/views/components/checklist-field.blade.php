@@ -220,14 +220,6 @@
                 title="{{ mad_t('mad.checklist.only_checked') }}">
                 <i data-lucide="list-filter" style="width:14px;height:14px;"></i>
             </button>
-            {{-- O `title` fica no rótulo (o checkbox é escondido e o rótulo é a
-                 área de clique); o `aria-label`, no checkbox, para o leitor de tela. --}}
-            <label class="mad-checklist-select-all" title="{{ mad_t('mad.checklist.toggle_all') }}">
-                <input type="checkbox" class="mad-checkbox" aria-label="{{ mad_t('mad.checklist.toggle_all') }}" @change="toggleAll($event)" :checked="allChecked"
-                    x-effect="$el.indeterminate = partlyChecked"
-                    @if($disabled) disabled @endif>
-                <span class="mad-checkbox-box"></span>
-            </label>
         </div>
 
         {{-- Tabela --}}
@@ -235,7 +227,22 @@
             <table class="mad-checklist-table">
                 <thead>
                     <tr>
-                        <th style="width:36px;"></th>
+                        {{-- Marcar/desmarcar todos na coluna das caixas das linhas
+                             (fórum #518): mesmo lado e mesmo recuo da caixa de
+                             cada linha. Até a 5.387.5 ficava no fim da barra, à
+                             direita. O cabeçalho é fixo na rolagem; na lista
+                             estreita com ações, que esconde o cabeçalho, o CSS
+                             mantém esta célula. O `title` fica no rótulo (o
+                             checkbox é escondido e o rótulo é a área de clique);
+                             o `aria-label`, no checkbox, para o leitor de tela. --}}
+                        <th class="mad-checklist-th-check" style="width:36px;">
+                            <label class="mad-checklist-select-all" title="{{ mad_t('mad.checklist.toggle_all') }}">
+                                <input type="checkbox" class="mad-checkbox" aria-label="{{ mad_t('mad.checklist.toggle_all') }}" @change="toggleAll($event)" :checked="allChecked"
+                                    x-effect="$el.indeterminate = partlyChecked"
+                                    @if($disabled) disabled @endif>
+                                <span class="mad-checkbox-box"></span>
+                            </label>
+                        </th>
                         @foreach($columns as $col)
                         @php
                             $thStyle = !empty($col['width']) ? 'width:' . $col['width'] . ';' : '';
