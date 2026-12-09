@@ -220,8 +220,10 @@
                 title="{{ mad_t('mad.checklist.only_checked') }}">
                 <i data-lucide="list-filter" style="width:14px;height:14px;"></i>
             </button>
-            <label class="mad-checklist-select-all">
-                <input type="checkbox" class="mad-checkbox" @change="toggleAll($event)" :checked="allChecked"
+            {{-- O `title` fica no rótulo (o checkbox é escondido e o rótulo é a
+                 área de clique); o `aria-label`, no checkbox, para o leitor de tela. --}}
+            <label class="mad-checklist-select-all" title="{{ mad_t('mad.checklist.toggle_all') }}">
+                <input type="checkbox" class="mad-checkbox" aria-label="{{ mad_t('mad.checklist.toggle_all') }}" @change="toggleAll($event)" :checked="allChecked"
                     x-effect="$el.indeterminate = partlyChecked"
                     @if($disabled) disabled @endif>
                 <span class="mad-checkbox-box"></span>

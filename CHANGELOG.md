@@ -12,6 +12,16 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.387.5] — 2026-12-09
+
+### Melhorias
+
+- **Campos:** no Checklist e no DB Checklist, a caixa de marcar/desmarcar todos, à direita da barra, mostra a dica "Marcar/desmarcar todos" ao passar o mouse e tem esse nome no leitor de tela, no idioma do app.
+
+### Atenção
+
+- **Campos:** no `<mad-dbchecklist-field>` e no `<mad-dbcheckbox-group-field>` cuja lista o código troca com `setItems()`, o Salvar passa a recusar marca de item que não está na lista mostrada, com "Um dos itens marcados não pode ser gravado". Antes aceitava qualquer item da tabela. Sem `setItems()` nada muda; para aceitar outro item, inclua-o na lista.
+
 ## [5.387.4] — 2026-12-08
 
 ### Correções

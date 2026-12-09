@@ -57,8 +57,11 @@
     // De onde saem as opções: a marca nova é conferida, no Salvar, na consulta
     // deste Model. Com `:query` própria quem decide a lista é o código da tela,
     // e não há o que conferir (visto ANTES de `:filters` virar consulta).
+    // `codeList`: a lista que o código da tela põe com `setItems()` é a que o
+    // campo mostra (ver $__codeItems abaixo) — o Salvar confere a marca nova
+    // nela também, não só no Model (fórum #512).
     $__optionsSource = ($model && !\Mad\Database\QuerySource::isQuery($query))
-        ? ['model' => $model, 'key' => $keyField] : '';
+        ? ['model' => $model, 'key' => $keyField, 'codeList' => true] : '';
 
     // :filters (array DSL) → Query Builder interno → caminho :query.
     if (!\Mad\Database\QuerySource::isQuery($query) && !empty($filters) && $model) {

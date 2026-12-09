@@ -1917,8 +1917,11 @@ class MadForm
                 continue;
             }
             $source = $drawn[$field];
+            // O checklist mostra a lista do `setItems()` quando o código põe
+            // uma (fórum #512): a marca nova tem de estar nela também.
             if ($check !== [] && isset($source['m'])
-                && ReferenceGuard::outsideSource((string) $source['m'], (string) ($source['k'] ?? 'id'), $check) !== []) {
+                && (ReferenceGuard::outsideSource((string) $source['m'], (string) ($source['k'] ?? 'id'), $check) !== []
+                    || $this->_outsideCodeList($field, ['cl' => 1] + $source, $check) !== [])) {
                 ReferenceGuard::logRefused(sprintf('uma marca do checklist "%s"', $field));
 
                 throw new ReferenceViolation(
@@ -5351,6 +5354,12 @@ class MadForm
         if ($separator !== '' && $separator !== ',') {
             $entry['s'] = $separator;
         }
+        // O campo mostra a lista que o código põe com `setItems()` no lugar da
+        // do Model (DB Checklist, DB Checkbox Group): o Salvar confere a marca
+        // nova nela também (_outsideCodeList, fórum #512).
+        if (!empty($source['codeList']) && isset($entry['m']) && empty($source['one'])) {
+            $entry['cl'] = 1;
+        }
         if (!empty($source['one'])) {
             $entry = self::_singleEntry($entry, $source);
             // Hierarquia sem `parent-selectable` (fórum #492): a conta pai
@@ -5848,7 +5857,8 @@ class MadForm
         if (!is_array($source) || isset($this->_assignedNow[$fieldName])) {
             return;
         }
-        if ($entering !== [] && self::_outsideOptions($source, $entering) !== []) {
+        if ($entering !== [] && (self::_outsideOptions($source, $entering) !== []
+            || $this->_outsideCodeList($fieldName, $source, $entering) !== [])) {
             ReferenceGuard::logRefused(sprintf('uma marca do campo "%s"', $fieldName));
 
             throw new ReferenceViolation(
@@ -5858,6 +5868,76 @@ class MadForm
         }
         // Passou: a mensagem que um Salvar recusado deixou no campo sai da tela.
         $this->_passedNow[$fieldName] = true;
+    }
+
+    /**
+     * Das marcas `$entering`, as que estão fora da lista que o código da tela
+     * pôs no campo com `setItems()` — num On Change, no mount/onEdit ou no
+     * próprio Salvar (fórum #512).
+     *
+     * Vale só para a seleção sobre Model que MOSTRA essa lista no lugar da do
+     * Model (`cl`: DB Checklist, DB Checkbox Group). A conferência do Model
+     * (o item existe e quem salva o enxerga) continua valendo antes desta: o
+     * item de outro registro da mesma tabela, que a lista da tela não
+     * mostrava, era gravado. Sem `setItems()` para o campo, nada muda.
+     *
+     * A lista vem do estado cifrado da tela, nunca do navegador.
+     *
+     * @param  array<string,mixed> $source a anotação do campo (com `m`)
+     * @param  list<string>        $entering
+     * @return list<string>
+     */
+    private function _outsideCodeList(string $field, array $source, array $entering): array
+    {
+        if ($entering === [] || empty($source['cl']) || !isset($source['m'])) {
+            return [];
+        }
+        $keys = $this->_codeListKeys($field, (string) ($source['k'] ?? '') ?: 'id');
+        if ($keys === null) {
+            return [];
+        }
+        $shown = array_fill_keys($keys, true);
+
+        return array_values(array_filter(
+            array_map('strval', $entering),
+            static fn (string $mark): bool => !isset($shown[$mark]),
+        ));
+    }
+
+    /**
+     * As chaves da lista que o código pôs no campo `$field` com `setItems()`,
+     * como o campo as desenha; null = o código não pôs lista nesse campo.
+     *
+     * Registro (o checklist recebe as linhas inteiras): a coluna-chave do
+     * campo (`key`). Mapa `[valor => rótulo]` ou lista de `{value, label}`:
+     * o valor, como no MadItems.
+     *
+     * @return list<string>|null
+     */
+    private function _codeListKeys(string $field, string $key): ?array
+    {
+        $items = $this->items[$field] ?? null;
+        if (!is_array($items)) {
+            return null;
+        }
+
+        $keys = [];
+        if ($items !== [] && array_is_list($items)) {
+            $records = true;
+            foreach ($items as $item) {
+                $value = is_array($item) ? ($item[$key] ?? null) : (is_object($item) ? ($item->$key ?? null) : null);
+                if (!is_scalar($value) || is_bool($value)) {
+                    $records = false;
+                    break;
+                }
+                $keys[] = (string) $value;
+            }
+            if ($records) {
+                return $keys;
+            }
+        }
+
+        return array_map('strval', array_keys(\Mad\Support\MadItems::normalize($items)));
     }
 
     /**

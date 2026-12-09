@@ -136,7 +136,9 @@
         // ao desenhar o campo (anotadas logo abaixo). Só vai para o estado da tela.
         'optionsSource' => $mode === 'manual' ? '' : ($__ownQuery
             ? ['offered' => null]
-            : ($model ? ['model' => $model, 'key' => $keyField] : '')),
+            // `codeList`: a lista do `setItems()` é a que o campo mostra ($__codeItems,
+            // abaixo) — a marca nova é conferida nela também (fórum #512).
+            : ($model ? ['model' => $model, 'key' => $keyField, 'codeList' => true] : '')),
     ]);
 
     // :filters (array DSL) → Query Builder interno → caminho :query.

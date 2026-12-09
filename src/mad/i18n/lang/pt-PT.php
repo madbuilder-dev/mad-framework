@@ -310,6 +310,7 @@ return [
             'counter'            => ':n de :total selecionados',
             'counter_outside'    => 'mais :n fora da lista',
             'only_checked'       => 'Mostrar apenas selecionados',
+            'toggle_all'         => 'Assinalar/desassinalar todos',
         ],
 
         // Campo de tabela (DB Combo, DB Select, DB Radio, DB Unique Search): a

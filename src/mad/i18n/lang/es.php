@@ -443,6 +443,7 @@ return [
             'counter'            => ':n de :total seleccionados',
             'counter_outside'    => ':n más fuera de la lista',
             'only_checked'       => 'Mostrar solo seleccionados',
+            'toggle_all'         => 'Marcar/desmarcar todos',
         ],
 
         // Campo de tabla (DB Combo, DB Select, DB Radio, DB Unique Search): la

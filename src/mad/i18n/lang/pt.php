@@ -443,6 +443,8 @@ return [
             'counter'            => ':n de :total selecionados',
             'counter_outside'    => 'mais :n fora da lista',
             'only_checked'       => 'Mostrar somente selecionados',
+            // Caixa de marcar/desmarcar todos (fórum #518): dica e nome para o leitor de tela.
+            'toggle_all'         => 'Marcar/desmarcar todos',
         ],
 
         // Campo de tabela (DB Combo, DB Select, DB Radio, DB Unique Search): a

@@ -450,6 +450,7 @@ return [
             'counter'            => ':n of :total selected',
             'counter_outside'    => ':n more not in the list',
             'only_checked'       => 'Show selected only',
+            'toggle_all'         => 'Check/uncheck all',
         ],
 
         // Table-backed field (DB Combo, DB Select, DB Radio, DB Unique Search): the
