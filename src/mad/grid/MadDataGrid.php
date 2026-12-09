@@ -1445,6 +1445,66 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         $this->_dataLoaded = false;
     }
 
+    /**
+     * Fórum #520 — um campo do bloco de filtros foi desenhado com o valor
+     * padrão da tag (`default`, `:default="session('userid')"`, `value`)
+     * porque o filtro estava vazio. O navegador devolve esse valor na próxima
+     * ação (página, ordem, por página), e a grade passava a filtrar só a
+     * partir dela: a abertura listava tudo ("1–15 de 25") e a página 2 vinha
+     * filtrada — vazia. O valor que o campo mostra vira o filtro da carga, do
+     * mesmo jeito que o período padrão ($defaultPeriod).
+     *
+     * Só na abertura e no "Limpar" (que volta a tela a como abriu), e só antes
+     * de a grade ser desenhada (o bloco de filtros vem antes dela). Numa ação o
+     * filtro vazio é escolha de quem usa a tela. Filtro já preenchido (link,
+     * lembrado, volta do formulário) fica com o valor dele.
+     *
+     * `$shown` false: o campo veio com outro valor; só guarda qual é o padrão.
+     *
+     * @internal chamado por MadFieldValue
+     */
+    public function _filterFieldDefault(string $name, string $value, bool $shown = true): void
+    {
+        if ($value === '' || $this->_gridDrawn) {
+            return;
+        }
+        if (!in_array($name, $this->discoverFilterProps(), true)) {
+            return;
+        }
+        // O padrão é da tela, não do usuário: com ele a tela não abre com o
+        // aviso "Filtros da sua última visita" (como o período padrão).
+        $this->_filterFieldDefaults[$name] = $value;
+        if ($this->filtersRemembered) {
+            $this->filtersRemembered = $this->_rememberedHasFilter();
+        }
+        if (!$shown) {
+            return;   // o campo já veio com outro valor (link, lembrado, escolhido)
+        }
+        if (!$this->_filterDefaultsAgain && ($this->_gridHydrated || isset($_POST['mad_state']))) {
+            return;
+        }
+        $current = $this->$name ?? null;
+        // Filtro de várias opções (prop array) tem o padrão dele no próprio campo.
+        if ($current !== null && $current !== '') {
+            return;
+        }
+        $value = $this->_coerceFilterValue($name, $value);
+        if (!is_string($value) || $value === '') {
+            return;
+        }
+        $this->$name = $value;
+        if (isset($this->form) && $this->form instanceof \Mad\Form\MadForm) {
+            $this->form->set($name, $value);
+        }
+        $this->_dataLoaded = false;
+    }
+
+    /** "Limpar" desta requisição: os padrões dos campos de filtro voltam a valer. */
+    private bool $_filterDefaultsAgain = false;
+
+    /** @var array<string, string> valor padrão de cada campo de filtro desenhado nesta requisição */
+    private array $_filterFieldDefaults = [];
+
     /** O mount() do framework rodou nesta requisição (a tela chamou parent::mount()). */
     private bool $_gridMounted = false;
 
@@ -4240,9 +4300,15 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             return true;
         }
         foreach ($this->discoverFilterProps() as $name) {
-            if (!static::_filterValueIsEmpty($this->$name)) {
-                return true;
+            if (static::_filterValueIsEmpty($this->$name)) {
+                continue;
             }
+            // Igual ao padrão do campo de filtro: é a tela abrindo como sempre abre.
+            $default = $this->_filterFieldDefaults[$name] ?? null;
+            if ($default !== null && is_scalar($this->$name) && (string) $this->$name === $default) {
+                continue;
+            }
+            return true;
         }
         if ($this->_defaultPeriodPreset() === '' && !$this->defaultToCurrentPeriod) {
             foreach (['mes', 'ano', 'dtIni', 'dtFim', 'preset'] as $k) {
@@ -5331,6 +5397,9 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
      */
     public function onLimpar(): void
     {
+        // Limpar = como abriu: o campo de filtro com valor padrão volta com ele
+        // e a lista filtra por ele (_filterFieldDefault, fórum #520).
+        $this->_filterDefaultsAgain = true;
         $this->_forgetRemembered();
         // "Limpar" zera TODOS os filtros da tela — as condições do filtro
         // avançado inclusive (as props dele ficam fora da descoberta da trait,

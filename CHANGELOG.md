@@ -12,6 +12,17 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.388.2] — 2026-12-09
+
+### Correções
+
+- **Listagem (grid):** campo do bloco de filtros com valor padrão (`default`, `:default="session('userid')"`, `value`) agora filtra a lista desde a abertura. Antes a primeira página listava tudo (ex.: "1–15 de 25") e só a página 2 aplicava o filtro, vindo vazia ou com outro total.
+- **Listagem (grid):** "Limpar filtros" volta o campo para o valor padrão e a lista com ele, como na abertura. O padrão do campo não aparece mais como "Filtros da sua última visita".
+
+### Atenção
+
+- **Listagem (grid):** listagem com valor padrão em campo de filtro passa a abrir já filtrada por ele. Se a tela deve abrir com todos os registros, deixe o campo sem valor padrão.
+
 ## [5.388.1] — 2026-12-09
 
 ### Atenção

@@ -59,6 +59,7 @@ final class MadFieldValue
             if (array_key_exists($name, $ctx)) {
                 $v = $ctx[$name];
                 if ($v !== null && $v !== '' && !is_array($v) && !is_object($v)) {
+                    self::noteHiddenDefault($name, $explicit);
                     return (string) $v;
                 }
             }
@@ -88,10 +89,42 @@ final class MadFieldValue
         // devolve sem ninguém ter digitado — o formulário anota, para não
         // tomá-lo por digitação (MadForm::_fieldsWithoutColumn).
         if ($name !== '' && (string) $explicit !== '') {
-            MadRenderContext::getForm()?->noteFieldDefault($name, (string) $explicit);
+            self::noteDefault($name, (string) $explicit);
         }
 
         return (string) $explicit;
+    }
+
+    /**
+     * O campo vai ser desenhado com o valor padrão da tag: o formulário anota
+     * (o navegador o devolve sem ninguém ter digitado) e, no bloco de filtros
+     * de uma listagem, a grade passa a filtrar pelo que o campo mostra
+     * (MadDataGrid::_filterFieldDefault, fórum #520).
+     */
+    private static function noteDefault(string $name, string $value): void
+    {
+        MadRenderContext::getForm()?->noteFieldDefault($name, $value);
+
+        $host = MadRenderContext::getComponent();
+        if ($host !== null && method_exists($host, '_filterFieldDefault')) {
+            $host->_filterFieldDefault($name, $value);
+        }
+    }
+
+    /**
+     * O campo já veio com valor e o padrão da tag ficou de fora: a grade só
+     * fica sabendo qual é o padrão, para não avisar "Filtros da sua última
+     * visita" quando o filtro guardado é o próprio padrão da tela.
+     */
+    private static function noteHiddenDefault(string $name, mixed $default): void
+    {
+        if ($name === '' || !is_scalar($default) || is_bool($default) || (string) $default === '') {
+            return;
+        }
+        $host = MadRenderContext::getComponent();
+        if ($host !== null && method_exists($host, '_filterFieldDefault')) {
+            $host->_filterFieldDefault($name, (string) $default, false);
+        }
     }
 
     /**
@@ -167,11 +200,14 @@ final class MadFieldValue
     public static function withDefault(string $name, string $current, $default = null): string
     {
         if ($current !== '' || $default === null || is_array($default) || is_object($default) || is_bool($default)) {
+            if ($current !== '') {
+                self::noteHiddenDefault($name, $default);
+            }
             return $current;
         }
         $value = (string) $default;
         if ($name !== '' && $value !== '') {
-            MadRenderContext::getForm()?->noteFieldDefault($name, $value);
+            self::noteDefault($name, $value);
         }
 
         return $value;
