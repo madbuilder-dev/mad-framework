@@ -12,6 +12,18 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.388.3] — 2026-12-09
+
+### Correções
+
+- **Listagem (grid):** o primeiro registro salvo na cortina, numa lista que abriu vazia, deixa as colunas como ao reabrir a tela. Antes a coluna "Cod." ficava com um terço da largura até recarregar.
+- **Listagem (grid):** a sobra da largura vai para o título do registro, não para uma coluna alinhada à direita ou ao centro, nem para o texto vindo de outra tabela (ex.: "Tipo"). Antes o título quebrava em duas linhas e o código parecia enorme.
+- **Listagem (grid):** com o código e uma coluna de uma palavra só (ex.: "Cod." + "Tipo"), o código fica estreito e a outra coluna fica com o resto da largura.
+
+### Atenção
+
+- **Listagem (grid):** se a sobra deve ficar numa coluna alinhada à direita ou vinda de outra tabela, marque nela "Ficar com a sobra da largura" (`grow`).
+
 ## [5.388.2] — 2026-12-09
 
 ### Correções

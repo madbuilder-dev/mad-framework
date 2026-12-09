@@ -1157,6 +1157,32 @@ class GridColumn
     }
 
     /**
+     * Classes de largura da <th> (com o espaço na frente), que o CSS lê:
+     * `mad-dg-col-grow` (fica com a sobra), `mad-dg-col-flex` (automática) e,
+     * na automática de conteúdo curto, `mad-dg-col-fit`. Coluna com `width`
+     * não leva nenhuma; a de config crua com largura inválida (descartada) é
+     * automática. A forma (assignShapes) precisa vir antes. O `manageRow()`
+     * manda a mesma lista para o cabeçalho (fórum #521).
+     */
+    public function thShapeClass(): string
+    {
+        if ($this->shape === 'grow') {
+            return ' mad-dg-col-grow';
+        }
+        if (\Mad\Support\CssUnits::length((string) ($this->width ?? '')) !== '') {
+            return '';
+        }
+
+        return ' mad-dg-col-flex' . ($this->isFitWidth() ? ' mad-dg-col-fit' : '');
+    }
+
+    /** Alinhada à direita ou ao centro (`right`, `center`): coluna de valor, não de título. */
+    private function alignedAside(): bool
+    {
+        return in_array(strtolower(trim((string) $this->align)), ['right', 'end', 'center'], true);
+    }
+
+    /**
      * text-align da <th>/<td>. Coluna numérica sem alinhamento declarado segue
      * --mad-dg-num-align: o tema ERP põe à direita; no default a var não
      * existe e fica o `left` de sempre.
@@ -1233,7 +1259,7 @@ class GridColumn
                 || $col->editable || $col->lines !== null || $col->nowrapClass() !== '' || $col->isNumeric()) {
                 continue;
             }
-            $st = ['seen' => false, 'multi' => false, 'len' => 0, 'words' => 0, 'multiRows' => 0];
+            $st = ['seen' => false, 'multi' => false, 'len' => 0, 'words' => 0, 'multiRows' => 0, 'letter' => true];
             foreach ($rows as $row) {
                 $v = is_array($row) ? ($row[$col->field] ?? null) : null;
                 if (!is_scalar($v) || ($v = trim((string) $v)) === '') continue;
@@ -1247,6 +1273,8 @@ class GridColumn
                 $st['multiRows'] += (int) $multi;
                 $st['len']   = max($st['len'], mb_strlen($v));
                 $st['words'] = max($st['words'], $words);
+                // Começa com letra ("Administrativo"), não com número ("51 anos").
+                $st['letter'] = $st['letter'] && preg_match('/^\p{L}/u', $v) === 1;
             }
             $col->wrapWords = true;
             if ($st['seen']) $stats[$i] = $st;
@@ -1265,15 +1293,47 @@ class GridColumn
         // quase vazia (fantasia, 2º telefone) ou de uma palavra com uma exceção
         // ("Não informado" no sexo) não fica com a sobra (fórum #404).
         $titleLike = fn (array $st) => $st['multiRows'] * 2 >= count($rows);
-        foreach ([fn ($st) => !$short($st), fn ($st) => true] as $pick) {
+        // Fórum #521: alinhada à direita ou ao centro não fica com a sobra — o
+        // texto ia para a ponta e o espaço vazio parecia da coluna de antes
+        // ("Tipo" com `right` e o "Cod." parecendo enorme). E o campo do próprio
+        // registro vem antes do de outra tabela (`{tipo->nome}`): o título é do
+        // registro; tipo, categoria e cliente vêm da relação.
+        $free = fn (int $i) => trim((string) $columns[$i]->width) === '' && !$columns[$i]->alignedAside();
+        $own  = fn (int $i) => !str_contains((string) $columns[$i]->field, '->');
+        $picks = [
+            fn (int $i, array $st) => !$short($st) && $own($i),
+            fn (int $i, array $st) => !$short($st),
+            fn (int $i, array $st) => $own($i),
+            fn (int $i, array $st) => true,
+        ];
+        foreach ($picks as $pick) {
             if ($growAt !== []) break;
-            foreach ($stats as $i => $st) if ($titleLike($st) && $pick($st) && trim((string) $columns[$i]->width) === '') { $growAt = [$i]; break; }
+            foreach ($stats as $i => $st) if ($titleLike($st) && $free($i) && $pick($i, $st)) { $growAt = [$i]; break; }
         }
         foreach ($columns as $i => $col) {
             if (!$col instanceof self) continue;
             if (in_array($i, $growAt, true)) { $col->shape = 'grow'; $col->wrapWords = false; continue; }
             $st = $stats[$i] ?? null;
             if ($st !== null && !$st['multi'] && $st['len'] <= 24) { $col->shape = 'token'; $col->wrapWords = false; }
+        }
+        if ($growAt !== []) return;
+
+        // Nenhuma de várias palavras ("Cod." + um tipo de uma palavra) e nenhuma
+        // automática de texto na tela: ninguém ficava com a sobra e o código
+        // levava um terço da tabela (fórum #521). Fica com ela a 1ª coluna de
+        // palavras (valores que começam com letra, campo que não é de código).
+        foreach ($columns as $col) {
+            if ($col instanceof self && $col->thShapeClass() === ' mad-dg-col-flex') return;
+        }
+        foreach ([true, false] as $ownOnly) {
+            foreach ($stats as $i => $st) {
+                $col = $columns[$i];
+                if ($col->shape === 'token' && $st['letter'] && $free($i) && (!$ownOnly || $own($i))
+                    && preg_match(self::CARD_CODE_FIELD, trim((string) $col->field, '{} ')) !== 1) {
+                    $col->shape = 'grow';
+                    return;
+                }
+            }
         }
     }
 

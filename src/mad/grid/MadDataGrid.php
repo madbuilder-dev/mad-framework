@@ -12524,6 +12524,23 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
 
     public static function renderSingleRow(string $gridClass, int|string $id): string
     {
+        $parts = static::renderSingleRowParts($gridClass, $id);
+
+        return $parts['card'] !== '' ? $parts['row'] . '<!-- CARD_HTML -->' . $parts['card'] : $parts['row'];
+    }
+
+    /**
+     * A linha do `manageRow()` em partes: a <tr>, o cartão (com card view) e
+     * as classes de largura de cada <th> para a página só com esta linha
+     * (GridColumn::thShapeClass, na ordem das colunas visíveis). A grade
+     * aberta vazia desenhou o cabeçalho sem saber quem é o título nem quem é
+     * curto: o mad.js usa `heads` quando a linha fica sozinha na página, e a
+     * lista sai igual a quando reabre (fórum #521).
+     *
+     * @return array{row: string, card: string, heads: list<string>}
+     */
+    public static function renderSingleRowParts(string $gridClass, int|string $id): array
+    {
         // Classe inexistente aqui = fatal seco no meio de um save que JÁ gravou
         // (o manageRow é a última op da action). O erro nativo não diz o que
         // fazer; este diz — e o autoload já tentou resolver pelo basename antes
@@ -12578,7 +12595,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
                 'grid' => $gridClass, 'id' => $id, 'inlineCfgInSession' => $cfg !== null && $cfg !== [],
             ]);
 
-            return '';
+            return ['row' => '', 'card' => '', 'heads' => []];
         }
 
         // Carrega o registro
@@ -12597,7 +12614,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
                 'grid' => $gridClass, 'model' => $modelClass, 'id' => $id,
             ]);
 
-            return '';
+            return ['row' => '', 'card' => '', 'heads' => []];
         }
 
         // Decoração da linha — o gancho que devolve ao `manageRow` as colunas
@@ -12701,7 +12718,12 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
                 !empty($cfg['selectable']) || $grid->selectable, $rowHighlight, $rowExpand);
         }
 
-        return $cardHtml ? $rowHtml . '<!-- CARD_HTML -->' . $cardHtml : $rowHtml;
+        // Forma das colunas pela própria linha (a <tr> já a calculou; de novo
+        // aqui para não depender da view).
+        GridColumn::assignShapes($visibleColumns, [$row]);
+        $heads = array_map(fn ($c) => trim($c->thShapeClass()), $visibleColumns);
+
+        return ['row' => $rowHtml, 'card' => $cardHtml, 'heads' => $heads];
     }
 
     /**

@@ -1079,19 +1079,13 @@ class MadResponse
      */
     public function manageRow(int|string $id, string $gridClass): static
     {
-        $rawHtml = MadDataGrid::renderSingleRow($gridClass, $id);
+        $parts = MadDataGrid::renderSingleRowParts($gridClass, $id);
         // Pelo nome real, igual ao id que a listagem deu às linhas: pelo apelido
         // do nome curto a linha editada não era achada e entrava outra no topo.
         $gridClass = MadDataGrid::realGridClass($gridClass);
         $prefix  = $gridClass ? $gridClass . '_' : '';
-
-        // renderSingleRow pode retornar rowHtml<!-- CARD_HTML -->cardHtml
-        $cardHtml = '';
-        if (str_contains($rawHtml, '<!-- CARD_HTML -->')) {
-            [$rowHtml, $cardHtml] = explode('<!-- CARD_HTML -->', $rawHtml, 2);
-        } else {
-            $rowHtml = $rawHtml;
-        }
+        $rowHtml  = $parts['row'];
+        $cardHtml = $parts['card'];
 
         $op = [
             'op'      => 'manage_row',
@@ -1104,6 +1098,11 @@ class MadResponse
         ];
         if ($cardHtml !== '') {
             $op['cardHtml'] = $cardHtml;
+        }
+        // Largura das colunas para a página só com esta linha: a lista aberta
+        // vazia desenhou o cabeçalho sem saber quem é o título (fórum #521).
+        if ($rowHtml !== '' && $parts['heads'] !== []) {
+            $op['heads'] = $parts['heads'];
         }
 
         $this->ops[] = $op;

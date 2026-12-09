@@ -482,6 +482,33 @@ window._madGridGroupedReload = function (wrap, op) {
     return true;
 };
 
+// Cabeçalho × 1ª linha (fórum #521). Quem fica com a sobra da largura e quem
+// encolhe ao conteúdo sai das linhas da página (GridColumn::assignShapes): a
+// grade aberta vazia desenhou o cabeçalho sem nenhuma. O 1º registro salvo na
+// cortina entrava só com a <tr> e o "Cod." ficava com um terço da tabela até
+// reabrir a tela. `heads` (manage_row) = as classes de largura de cada <th>
+// para a página só com aquela linha, na ordem das colunas; com a linha
+// sozinha na página, o cabeçalho fica o que o servidor desenharia ao reabrir.
+// Com mais linhas, o cabeçalho de antes continua (ele já veio delas).
+//   _madGridHeadShapes(wrap, heads)  true = o cabeçalho foi trocado
+// (tests/js/grid-first-row-shape.test.mjs)
+window._madGridHeadShapes = function (wrap, heads) {
+    const SHAPES = ['mad-dg-col-grow', 'mad-dg-col-flex', 'mad-dg-col-fit'];
+    if (!wrap || !Array.isArray(heads) || !heads.length) return false;
+    if (_madGridOwnAll(wrap, 'tbody.mad-dg-body tr.mad-dg-row[data-row-id]').length !== 1) return false;
+    const ths = _madGridOwnAll(wrap, 'thead th.mad-dg-th').filter(function (th) {
+        return /(^|\s)mad-dg-th-align-/.test(th.className);
+    });
+    if (ths.length !== heads.length) return false;
+    ths.forEach(function (th, i) {
+        SHAPES.forEach(function (c) { th.classList.remove(c); });
+        String(heads[i] || '').split(/\s+/).forEach(function (c) {
+            if (SHAPES.indexOf(c) !== -1) th.classList.add(c);
+        });
+    });
+    return true;
+};
+
 // Edição na célula × redesenho da linha (framework#175). A resposta de um
 // salvamento (ou de outra ação) pode chegar com o usuário JÁ digitando de novo
 // na mesma linha. Trocar a <tr> ali apagava a digitação — e o `blur` do campo
@@ -3051,6 +3078,11 @@ const Mad = {
                                 _madRevealRow(newRow);
                             }
                         }
+                    }
+                    // Linha sozinha na página: cabeçalho de quem reabre (fórum #521).
+                    if (op.heads) {
+                        const shaped = document.querySelector(`tr[data-row-id="${_madCssId(op.rowId)}"]`);
+                        if (shaped) _madGridHeadShapes(shaped.closest('.mad-dg-wrap'), op.heads);
                     }
                     // Card view counterpart
                     if (op.cardHtml) {

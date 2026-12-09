@@ -761,10 +761,6 @@
 
                     @foreach($visibleColumns as $col)
                     @php
-                        // Coluna vinda de config crua (não do setter fluente, que já
-                        // normaliza) podia trazer '140' sem unidade — declaração
-                        // inválida, descartada, coluna na largura automática.
-                        $_thW     = \Mad\Support\CssUnits::length((string) ($col->width ?? ''));
                         // largura fixa também como mínimo: não some na tabela que rola (fórum #405)
                         $thStyle  = $col->thWidthStyle();
                         $cfKey    = $col->colFilterField ?: $col->field;
@@ -790,7 +786,7 @@
                          número, data, selo — GridColumn::isFitWidth); sem
                          automática de texto na tela, ela encolhe e a sobra vai
                          para o título (fórum #310, reaberto). --}}
-                    <th class="mad-dg-th mad-dg-th-align-{{ $thAlign }}{{ $col->isNumeric() && !$col->alignSet ? ' mad-dg-th-num' : '' }}{{ $col->shape === 'grow' ? ' mad-dg-col-grow' : ($_thW === '' ? ' mad-dg-col-flex' . ($col->isFitWidth() ? ' mad-dg-col-fit' : '') : '') }}{{ $isActive ? ' mad-dg-th-filtered' : '' }}{{ $isSorted ? ' mad-dg-th-sorted' : '' }}"
+                    <th class="mad-dg-th mad-dg-th-align-{{ $thAlign }}{{ $col->isNumeric() && !$col->alignSet ? ' mad-dg-th-num' : '' }}{{ $col->thShapeClass() }}{{ $isActive ? ' mad-dg-th-filtered' : '' }}{{ $isSorted ? ' mad-dg-th-sorted' : '' }}"
                         :class="{ 'mad-dg-col-hidden': isColHidden('{{ $col->colKey() }}') }"
                         style="{{ $thStyle }}text-align:{{ $col->alignCss() }};{{ $_growN > 1 && $col->shape === 'grow' ? '--mad-dg-grow-w:' . round(40 / $_growN, 2) . '%;' : '' }}">
                         <div class="mad-dg-th-content">
