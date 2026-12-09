@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.388.4] — 2026-12-09
+
+### Correções
+
+- **Listagem (grid):** campo de filtro com valor padrão (ex.: o usuário logado) que você limpa e pesquisa continua em "Todos", e a lista vem sem esse filtro em todas as páginas. Antes o campo voltava ao padrão e a página seguinte vinha filtrada, às vezes vazia.
+- **Permissões:** campo do bloco de filtros com "Somente leitura para" não pode ser trocado nem limpo por quem está travado, nem com a requisição alterada. O filtro fica com o valor que a tela deu.
+
 ## [5.388.3] — 2026-12-09
 
 ### Correções

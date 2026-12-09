@@ -88,8 +88,8 @@ final class MadFieldValue
         // O campo vai para a tela com o valor padrão da tag: o navegador o
         // devolve sem ninguém ter digitado — o formulário anota, para não
         // tomá-lo por digitação (MadForm::_fieldsWithoutColumn).
-        if ($name !== '' && (string) $explicit !== '') {
-            self::noteDefault($name, (string) $explicit);
+        if ($name !== '' && (string) $explicit !== '' && !self::noteDefault($name, (string) $explicit)) {
+            return '';
         }
 
         return (string) $explicit;
@@ -100,15 +100,20 @@ final class MadFieldValue
      * (o navegador o devolve sem ninguém ter digitado) e, no bloco de filtros
      * de uma listagem, a grade passa a filtrar pelo que o campo mostra
      * (MadDataGrid::_filterFieldDefault, fórum #520).
+     *
+     * false: o campo fica vazio. É o filtro da listagem que o usuário limpou
+     * ("Todos") — o padrão só volta na abertura e no "Limpar".
      */
-    private static function noteDefault(string $name, string $value): void
+    private static function noteDefault(string $name, string $value): bool
     {
+        $host = MadRenderContext::getComponent();
+        if ($host !== null && method_exists($host, '_filterFieldDefault')
+            && $host->_filterFieldDefault($name, $value) === false) {
+            return false;
+        }
         MadRenderContext::getForm()?->noteFieldDefault($name, $value);
 
-        $host = MadRenderContext::getComponent();
-        if ($host !== null && method_exists($host, '_filterFieldDefault')) {
-            $host->_filterFieldDefault($name, $value);
-        }
+        return true;
     }
 
     /**
@@ -206,8 +211,8 @@ final class MadFieldValue
             return $current;
         }
         $value = (string) $default;
-        if ($name !== '' && $value !== '') {
-            self::noteDefault($name, $value);
+        if ($name !== '' && $value !== '' && !self::noteDefault($name, $value)) {
+            return '';
         }
 
         return $value;

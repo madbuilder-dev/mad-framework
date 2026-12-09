@@ -1461,15 +1461,21 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
      *
      * `$shown` false: o campo veio com outro valor; só guarda qual é o padrão.
      *
+     * Devolve se o campo deve ser desenhado com o padrão. Numa ação, filtro
+     * vazio no bloco é o "Todos" que o usuário escolheu (limpou o campo): o
+     * campo fica vazio, como a lista. Desenhado com o padrão, o navegador o
+     * devolvia no próximo Pesquisar ou página e a lista voltava a filtrar por
+     * ele sem ninguém ter pedido (fórum #520, reaberto).
+     *
      * @internal chamado por MadFieldValue
      */
-    public function _filterFieldDefault(string $name, string $value, bool $shown = true): void
+    public function _filterFieldDefault(string $name, string $value, bool $shown = true): bool
     {
         if ($value === '' || $this->_gridDrawn) {
-            return;
+            return true;
         }
         if (!in_array($name, $this->discoverFilterProps(), true)) {
-            return;
+            return true;
         }
         // O padrão é da tela, não do usuário: com ele a tela não abre com o
         // aviso "Filtros da sua última visita" (como o período padrão).
@@ -1478,25 +1484,27 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             $this->filtersRemembered = $this->_rememberedHasFilter();
         }
         if (!$shown) {
-            return;   // o campo já veio com outro valor (link, lembrado, escolhido)
-        }
-        if (!$this->_filterDefaultsAgain && ($this->_gridHydrated || isset($_POST['mad_state']))) {
-            return;
+            return true;   // o campo já veio com outro valor (link, lembrado, escolhido)
         }
         $current = $this->$name ?? null;
         // Filtro de várias opções (prop array) tem o padrão dele no próprio campo.
         if ($current !== null && $current !== '') {
-            return;
+            return true;
+        }
+        if (!$this->_filterDefaultsAgain && ($this->_gridHydrated || isset($_POST['mad_state']))) {
+            return false;
         }
         $value = $this->_coerceFilterValue($name, $value);
         if (!is_string($value) || $value === '') {
-            return;
+            return true;
         }
         $this->$name = $value;
         if (isset($this->form) && $this->form instanceof \Mad\Form\MadForm) {
             $this->form->set($name, $value);
         }
         $this->_dataLoaded = false;
+
+        return true;
     }
 
     /** "Limpar" desta requisição: os padrões dos campos de filtro voltam a valer. */

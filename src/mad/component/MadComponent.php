@@ -2135,6 +2135,9 @@ abstract class MadComponent
             if ($form !== null && ! $form->takesFromBrowser($field, $newValue)) {
                 continue;
             }
+            if ($form === null && ! $this->_propTakesFromBrowser((string) $prop, $newValue)) {
+                continue;
+            }
             // Campo de Editor HTML: o conteúdo é limpo ao entrar, pelo que a
             // tela declarou (estado cifrado) — não pelo token `__mad_form`,
             // que é o navegador quem devolve.
@@ -2181,6 +2184,37 @@ abstract class MadComponent
                 $this->$specific($current);
             }
         }
+    }
+
+    /**
+     * "Somente leitura para" num campo ligado a uma PROPRIEDADE da tela (fórum
+     * #520): o campo do bloco de filtros de uma listagem escreve na prop de
+     * mesmo nome, não no formulário, e o MadForm::takesFromBrowser() não era
+     * consultado — quem estava travado trocava ou limpava o filtro mandando
+     * outro valor na requisição. A regra fica no formulário da tela (estado
+     * cifrado) e vale para o usuário LOGADO. Para o travado, a prop fica com o
+     * valor do servidor; vazia, só aceita o "Valor padrão" literal da tag,
+     * como o campo do formulário (MadForm::_takesLockedDefault).
+     */
+    private function _propTakesFromBrowser(string $prop, mixed $value): bool
+    {
+        if (str_contains($prop, '.') || ! $this->_isPublicProp($prop)) {
+            return true;
+        }
+        foreach ($this->_getPublicPropNames() as $propName) {
+            if ($propName === '_fields' || ! $this->_isInitialized($propName)) {
+                continue;
+            }
+            $form = $this->$propName;
+            if (! $form instanceof MadForm || ! $form->isReadonlyFor($prop)) {
+                continue;
+            }
+            $current = $this->_isInitialized($prop) ? $this->$prop : null;
+
+            return ($current === null || $current === '' || $current === []) && $form->takesFromBrowser($prop, $value);
+        }
+
+        return true;
     }
 
     /**
