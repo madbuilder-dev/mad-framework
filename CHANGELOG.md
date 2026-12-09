@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.388.0] — 2026-12-09
+
+### Novidades
+
+- **Menu:** o menu lateral, o superior e o dropdown desenham a **linha separadora** entre itens (`<menuitem type="separator"/>` no menu.xml). Menu sem separador fica igual. Separador no começo, no fim ou dobrado não aparece, e some junto com o grupo que fica vazio para o usuário. Item de tipo que este framework não conhece é ignorado, em vez de sair vazio.
+
 ## [5.387.5] — 2026-12-09
 
 ### Melhorias
