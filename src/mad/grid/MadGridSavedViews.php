@@ -352,9 +352,26 @@ trait MadGridSavedViews
         }
     }
 
-    /** Parte da visão que o bloco de filtros mostra (vale já no mount). */
+    /**
+     * Parte da visão que o bloco de filtros mostra (vale já no mount).
+     *
+     * Campo de filtro com "Somente leitura para" que trava o usuário logado
+     * (fórum #520, 5.388.5): a visão — a dele ou a compartilhada por outro —
+     * não muda esse filtro. Na abertura a regra ainda não é conhecida: o valor
+     * posto fica anotado e volta quando o campo se desenha travado
+     * (MadDataGrid::_filterFieldLocked).
+     */
     protected function _svApplyFilters(array $p): void
     {
+        $locked = [];
+        if (isset($this->form) && $this->form instanceof \Mad\Form\MadForm) {
+            foreach ($this->discoverFilterProps() as $name) {
+                if ($this->form->isReadonlyFor($name)) {
+                    $locked[$name] = $this->$name;
+                }
+            }
+        }
+        $before = $this->_filterPropValues();
         // Filtros: a visão é o estado COMPLETO — o que ela não tem fica vazio.
         $this->_cfClearRules();
         $this->_resetNavigationFilters();
@@ -365,6 +382,10 @@ trait MadGridSavedViews
             $this->$name = is_array($this->$name) ? [] : '';
         }
         $this->applyFilterStateSnapshot(is_array($p['filters'] ?? null) ? $p['filters'] : []);
+        foreach ($locked as $name => $value) {
+            $this->$name = $value;
+        }
+        $this->_noteOpenFilterOutside($before);
         $this->syncFormFields();
         $this->search = is_string($p['search'] ?? null) ? mb_substr($p['search'], 0, 200) : '';
         $pp = (int) ($p['perPage'] ?? 0);

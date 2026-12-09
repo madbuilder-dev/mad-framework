@@ -12,6 +12,16 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.388.5] — 2026-12-09
+
+### Correções
+
+- **Permissões:** campo do bloco de filtros com "Somente leitura para" abre no valor padrão para quem está travado, mesmo com outro valor no endereço da tela, no filtro lembrado ou numa visão salva. Antes esses caminhos trocavam o filtro travado.
+
+### Atenção
+
+- **Listagem (grid):** link de outra tela que abre a listagem já filtrada não troca mais, para quem está travado, o campo com "Somente leitura para": ele fica no valor padrão. Para os outros usuários o link filtra como antes.
+
 ## [5.388.4] — 2026-12-09
 
 ### Correções

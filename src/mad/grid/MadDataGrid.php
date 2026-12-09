@@ -1315,6 +1315,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         }
 
         // Filter session (so se rememberFilters=true)
+        $before = $this->_filterPropValues();
         $this->loadFilterSession();
 
         // Request hydrate
@@ -1322,6 +1323,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         $this->_svNoteOpenSource($req, $params);
         $this->hydrateFiltersFromArray($req);
         $this->hydrateFiltersFromArray($params);
+        $this->_noteOpenFilterOutside($before);
 
         $this->syncFormFields();
 
@@ -1439,10 +1441,87 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             return;   // sem filtro no link: a abertura sai como antes
         }
         $this->_svNoteOpenSource($link, $params);
+        $before = $this->_filterPropValues();
         $this->hydrateFiltersFromArray($link);
         $this->hydrateFiltersFromArray($params);
+        $this->_noteOpenFilterOutside($before);
         $this->syncFormFields();
         $this->_dataLoaded = false;
+    }
+
+    /**
+     * Fórum #520 (5.388.5) — o campo de filtro `$name` tem "Somente leitura
+     * para" e o usuário logado está travado. Na abertura, o valor que o link
+     * (query string, params de quem abre), o filtro lembrado ou a visão salva
+     * puseram nesse filtro não vale para ele: o filtro volta ao valor que a tela
+     * deu (vazio → o padrão do campo, por _filterFieldDefault) e a lista
+     * recarrega com ele. Decisão do dono (09/12/2026): link de outra tela que
+     * abre a listagem já filtrada deixa de valer nesse campo para o travado.
+     *
+     * Valor posto depois pelo código da tela (mount, onSearch) fica: só volta o
+     * que veio de fora. Numa ação nada vem de fora — o estado é o da tela e o
+     * navegador não muda o campo travado (MadComponent::_propTakesFromBrowser).
+     *
+     * @internal chamado por MadFormRegistry::readonlyFor(), antes de o campo ler o valor
+     */
+    public function _filterFieldLocked(string $name): void
+    {
+        if (!array_key_exists($name, $this->_openFilterOutside)) {
+            return;
+        }
+        [$screen, $outside] = $this->_openFilterOutside[$name];
+        unset($this->_openFilterOutside[$name]);
+        if (($this->$name ?? null) !== $outside) {
+            return;   // a tela trocou o valor depois: fica o dela
+        }
+        $this->$name = $screen;
+        if (isset($this->form) && $this->form instanceof \Mad\Form\MadForm) {
+            $this->form->set($name, $screen);
+        }
+        \Mad\Component\MadRenderContext::overrideValue($this, $name, $screen);
+        $this->page        = 1;
+        $this->_dataLoaded = false;
+        if ($this->filtersRemembered) {
+            $this->filtersRemembered = $this->_rememberedHasFilter();
+        }
+    }
+
+    /**
+     * @var array<string, array{0: mixed, 1: mixed}> filtro que veio de fora na
+     *      abertura (link, lembrado, visão salva): [valor da tela antes, valor posto]
+     */
+    private array $_openFilterOutside = [];
+
+    /** @return array<string, mixed> valor de cada prop de filtro da tela agora */
+    private function _filterPropValues(): array
+    {
+        $values = [];
+        foreach ($this->discoverFilterProps() as $name) {
+            $values[$name] = $this->$name ?? null;
+        }
+
+        return $values;
+    }
+
+    /**
+     * Anota o filtro que mudou desde `$before` por algo de fora (link, lembrado,
+     * visão salva) — só na abertura; numa ação o estado é o da tela. Guarda o
+     * valor da tela de ANTES da primeira mudança e o último valor posto.
+     *
+     * @param array<string, mixed> $before {@see _filterPropValues()}
+     */
+    private function _noteOpenFilterOutside(array $before): void
+    {
+        if ($this->_gridHydrated || isset($_POST['mad_state'])) {
+            return;
+        }
+        foreach ($this->_filterPropValues() as $name => $now) {
+            if (!array_key_exists($name, $before) || $now === $before[$name]) {
+                continue;
+            }
+            $screen = array_key_exists($name, $this->_openFilterOutside) ? $this->_openFilterOutside[$name][0] : $before[$name];
+            $this->_openFilterOutside[$name] = [$screen, $now];
+        }
     }
 
     /**
@@ -4233,6 +4312,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         if (!is_array($snap)) {
             return false;
         }
+        $outsideFrom = $this->_filterPropValues();
         if (is_array($snap['filters'] ?? null)) {
             $this->applyFilterStateSnapshot($snap['filters']);
             $this->syncFormFields();
@@ -4247,6 +4327,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         if ($this->filterStateSnapshot() !== $before) {
             $this->page = 1;
         }
+        $this->_noteOpenFilterOutside($outsideFrom);
         $this->syncFormFields();
 
         // O guardado vence a visão padrão do usuário (como um filtro no link).

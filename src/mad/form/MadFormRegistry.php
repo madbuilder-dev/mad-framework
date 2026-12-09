@@ -478,6 +478,10 @@ class MadFormRegistry
      * Campo do editor de um Detail Form (linha) não trava: a regra é do
      * formulário da tela.
      *
+     * Travado, a tela que desenha o campo fica sabendo antes de o campo ler o
+     * valor: no bloco de filtros de uma listagem, o filtro volta ao valor que a
+     * tela deu (fórum #520, 5.388.5).
+     *
      * @internal chamado pelo Blade compilado (VisibleForCompiler)
      *
      * @param  list<string>|string  $groups
@@ -494,7 +498,16 @@ class MadFormRegistry
             $form->restrictEdit($name, $groups, $users, $default);
         }
 
-        return \Mad\Security\ReadonlyFor::locks($groups, $users);
+        $locked = \Mad\Security\ReadonlyFor::locks($groups, $users);
+        // Campo do bloco de filtros de uma listagem: o valor que o link, o
+        // filtro lembrado ou a visão salva puseram na abertura não vale para o
+        // travado — volta o da tela (MadDataGrid::_filterFieldLocked).
+        $host = \Mad\Component\MadRenderContext::getComponent();
+        if ($locked && $host !== null && method_exists($host, '_filterFieldLocked')) {
+            $host->_filterFieldLocked($name);
+        }
+
+        return $locked;
     }
 
     private static function restrictFields(array $names, array|string $groups, array|string $users, bool $denied): void

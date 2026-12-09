@@ -139,6 +139,28 @@ class MadRenderContext
     }
 
     /**
+     * Troca o valor de `$name` no contexto do componente `$component` (o topo
+     * e os de baixo que são dele), para os campos que ainda vão ser desenhados
+     * neste render. O contexto é tirado das props no começo do render: a tela
+     * que muda uma prop no meio dele (o filtro travado que volta ao valor da
+     * tela, MadDataGrid::_filterFieldLocked) usa isto para o campo mostrar o
+     * valor novo. Prop array não fica no contexto pelo nome: nada a trocar.
+     *
+     * @internal
+     */
+    public static function overrideValue(object $component, string $name, mixed $value): void
+    {
+        if ($name === '' || is_array($value) || is_object($value)) {
+            return;
+        }
+        foreach (self::$stack as $i => $context) {
+            if ((self::$components[$i] ?? null) === $component) {
+                self::$stack[$i][$name] = $value;
+            }
+        }
+    }
+
+    /**
      * Retorna o contexto atual (topo do stack), ou [] se não há nenhum.
      * Usado pelos blade components de campo para auto-popular valores.
      */
