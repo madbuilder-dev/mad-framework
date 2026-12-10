@@ -499,7 +499,7 @@ class MadForm
      *
      * @var array{rows: list<int|string>, files: list<string>, options: array<string,int>}
      */
-    private array $_goneNotice = ['rows' => [], 'files' => [], 'options' => []];
+    private array $_goneNotice = ['rows' => [], 'files' => [], 'options' => [], 'locked' => false];
 
     /**
      * O que outra aba ou outra pessoa marcou, desmarcou e mudou nos dados de
@@ -2897,6 +2897,114 @@ class MadForm
         }
         $this->_openDeclared();
         $this->_known[self::DECLARED]['da'][$name] = ['a' => $byMethod, 'm' => $model, 'f' => $foreignKey];
+    }
+
+    /**
+     * "Visível para" do Editar e do Remover padrão das linhas de um Detail Form
+     * (fórum #526): a regra de cada um (`['g' => grupos, 'u' => logins]`, null =
+     * sem restrição). Fica no estado cifrado (`dv`); o Salvar decide de novo,
+     * para quem salva, em detailRowLocks().
+     *
+     * @internal chamado pela view do framework (detail-form)
+     *
+     * @param array{g: list<string>, u: list<string>}|null $edit
+     * @param array{g: list<string>, u: list<string>}|null $remove
+     */
+    public function declareDetailRowAudience(string $name, ?array $edit, ?array $remove): void
+    {
+        if ($name === '' || $this->_openedBefore) {
+            return;
+        }
+        if ($edit === null && $remove === null) {
+            unset($this->_known[self::DECLARED]['dv'][$name]);
+
+            return;
+        }
+        $this->_openDeclared();
+        $this->_known[self::DECLARED]['dv'][$name] = array_filter(['e' => $edit, 'r' => $remove], static fn ($v): bool => $v !== null);
+    }
+
+    /**
+     * O usuário logado está fora do "Visível para" do Editar (`edit`) ou do
+     * Remover (`remove`) das linhas do detalhe `$name`? true = travado: o
+     * Salvar não grava a alteração (ou a remoção) de linha já gravada. Sem
+     * regra anotada, nada fica travado.
+     *
+     * @return array{edit: bool, remove: bool}
+     */
+    public function detailRowLocks(string $name): array
+    {
+        $rules  = $this->_known[self::DECLARED]['dv'][$name] ?? null;
+        $locked = static function (mixed $rule): bool {
+            if (!is_array($rule)) {
+                return false;
+            }
+            $rule = \Mad\Security\VisibleFor::rule($rule['g'] ?? [], $rule['u'] ?? []);
+
+            return $rule !== null && !\Mad\Security\VisibleFor::allows($rule['g'], $rule['u']);
+        };
+
+        return [
+            'edit'   => is_array($rules) && $locked($rules['e'] ?? null),
+            'remove' => is_array($rules) && $locked($rules['r'] ?? null),
+        ];
+    }
+
+    /**
+     * As travas do Editar/Remover (detailRowLocks) da lista gravada à mão com
+     * `saveDetailItems()`: pelo nome dela ou, sem nome, pela lista que o
+     * `loadDetailRows()` carregou com este model e esta chave sob este pai.
+     *
+     * @internal chamado por MadFieldListTrait::saveDetailItems()
+     *
+     * @return array{name: string, edit: bool, remove: bool}
+     */
+    public function handDetailRowLocks(?string $name, string $model, string $foreignKey, mixed $parentId): array
+    {
+        if ($name === null || $name === '') {
+            $name = '';
+            $ref  = self::_handRef($model, $foreignKey);
+            foreach ($this->_known as $candidate => $entry) {
+                if (is_array($entry) && ($entry['w'] ?? null) === $ref && (string) ($entry['p'] ?? '') === (string) $parentId) {
+                    $name = (string) $candidate;
+                    break;
+                }
+            }
+        }
+
+        return ['name' => $name] + ($name !== '' ? $this->detailRowLocks($name) : ['edit' => false, 'remove' => false]);
+    }
+
+    /**
+     * O Salvar deixou de gravar, em `$name`, a alteração ou a remoção de
+     * linhas que o "Visível para" do Editar/Remover não libera para quem
+     * salvou. Vai para o log e para o aviso da resposta.
+     *
+     * @internal também chamado por MadFieldListTrait::saveDetailItems()
+     *
+     * @param list<int|string> $edited chaves das linhas cuja alteração não foi gravada
+     * @param list<int|string> $removed chaves das linhas cuja remoção não foi gravada
+     */
+    public function noteLockedDetailRows(string $name, array $edited, array $removed): void
+    {
+        if ($edited === [] && $removed === []) {
+            return;
+        }
+        $keys = static fn (array $k): string => implode(', ', array_map(
+            static fn ($v): string => preg_replace('/[^A-Za-z0-9_\-.:*]/', '?', substr((string) $v, 0, 64)),
+            array_slice($k, 0, 20)
+        ));
+        $why = [];
+        if ($edited) {
+            $why[] = 'alteração das linhas ' . $keys($edited);
+        }
+        if ($removed) {
+            $why[] = 'remoção das linhas ' . $keys($removed);
+        }
+        $this->_refused['[' . $name . ']'] = implode(' e ', $why) . ' não gravada: o "Visível para" do '
+            . ($edited && $removed ? 'Editar e do Remover' : ($edited ? 'Editar' : 'Remover'))
+            . ' do detalhe não inclui quem salvou';
+        $this->_goneNotice['locked'] = true;
     }
 
     /**
@@ -10167,7 +10275,8 @@ class MadForm
         $rows    = array_values(array_unique($this->_goneNotice['rows']));
         $files   = array_values(array_unique($this->_goneNotice['files']));
         $options = $this->_goneNotice['options'];
-        if (!$rows && !$files && !$options) {
+        $locked  = !empty($this->_goneNotice['locked']);
+        if (!$rows && !$files && !$options && !$locked) {
             return null;
         }
         // Só posições: em ordem. Com texto, a ordem em que as linhas estavam.
@@ -10209,6 +10318,11 @@ class MadForm
                 ? self::_text('mad.detail.gone_options_one', ['field' => $field], 'Em :field, uma opção que esta tela ainda mostrava marcada já tinha sido desmarcada em outra aba ou por outra pessoa e não foi marcada de novo.')
                 : self::_text('mad.detail.gone_options_many', ['field' => $field, 'count' => $count], 'Em :field, :count opções que esta tela ainda mostrava marcadas já tinham sido desmarcadas em outra aba ou por outra pessoa e não foram marcadas de novo.');
         }
+        // "Visível para" do Editar/Remover das linhas (fórum #526): o botão nem
+        // foi desenhado para quem salvou; a mudança chegou mesmo assim.
+        if ($locked) {
+            $parts[] = self::_text('mad.detail.locked_rows', [], 'Alterar ou remover itens já gravados desta lista não está liberado para você: essas mudanças não foram gravadas.');
+        }
         $tail   = self::_text('mad.detail.gone_tail', [], 'O restante foi salvo. Atualize a tela para ver a situação atual.');
         $reopen = self::_text('mad.detail.gone_reopen_tail', [], 'O restante foi salvo. Abra o cadastro de novo para ver a situação atual.');
 
@@ -10218,7 +10332,9 @@ class MadForm
             // Resposta que fecha a tela (cortina, modal): ver settleNoticeTails().
             'message_closed' => implode(' ', [...$parts, $reopen]),
             'type'    => 'warning',
-            'title'   => self::_text('mad.detail.gone_title', [], 'Itens já removidos'),
+            'title'   => (!$rows && !$files && !$options)
+                ? self::_text('mad.detail.locked_title', [], 'Alteração não liberada')
+                : self::_text('mad.detail.gone_title', [], 'Itens já removidos'),
         ];
     }
 
@@ -11521,12 +11637,25 @@ class MadForm
         // não carregou) e, pelo `__id`, as linhas que ele mesmo já gravou.
         $known   = $this->_knownFor($detailName, $parentId);
         $touched = $this->_rowsTouched[self::_rowsTouchedKey($cls, $fk, $parentId)] ?? [];
+        // "Visível para" do Editar/Remover das linhas (fórum #526), decidido
+        // para quem salva: linha já gravada não muda nem sai.
+        $locks   = $detailName !== '' ? $this->detailRowLocks($detailName) : ['edit' => false, 'remove' => false];
 
         // Tabela filha SEM coluna de chave (tabela legada importada): as linhas
         // não têm identidade — não há o que atualizar nem como apagar uma só. A
         // única sincronização possível é trocar o conjunto, e só quando esta
         // tela carregou as linhas deste pai (senão a lista vazia apagaria tudo).
         if (!$hasKey) {
+            // Sem chave não dá para separar a linha nova da que já estava:
+            // gravar seria trocar todas. Com o Editar ou o Remover travado e o
+            // pai já com linhas, o conjunto fica como está.
+            if (($locks['edit'] || $locks['remove']) && $cls::query()->where($fk, '=', $parentId)->exists()) {
+                if (count($rows) !== $cls::query()->where($fk, '=', $parentId)->count()) {
+                    $this->noteLockedDetailRows($detailName, $locks['edit'] ? ['*'] : [], $locks['edit'] ? [] : ['*']);
+                }
+
+                return;
+            }
             $lines = [];
             foreach ($rows as $position => $row) {
                 $lines[] = [$row, new $cls(), $position + 1];
@@ -11560,6 +11689,7 @@ class MadForm
 
         // ── 1) Quem é cada linha do POST ────────────────────────────────────
         $plan    = [];   // [linha, __id, instância existente | null, posição na lista]
+        $frozen  = [];   // [linha, __id, instância] — já gravadas, com o Editar travado (fórum #526)
         $kept    = [];   // chaves das linhas deste pai que voltaram no POST
         $stale   = [];   // chave => __id das linhas que outra tela já removeu
         $staleAt = [];   // como o aviso cita essas linhas (_goneRowLabel)
@@ -11605,6 +11735,12 @@ class MadForm
                 $staleAt[]     = $this->_goneRowLabel($detailName, $row, (string) $detailPk, $fk, $position + 1);
                 continue;
             }
+            // Editar travado: a linha que já existe fica como está no banco —
+            // nem colunas, nem arquivos, nem a lista de itens dela.
+            if ($instance && $locks['edit']) {
+                $frozen[] = [$row, $rowId, $instance];
+                continue;
+            }
             $plan[] = [$row, $rowId, $instance, $position + 1];
         }
         if ($staleAt) {
@@ -11643,6 +11779,18 @@ class MadForm
             $remove = [];
         }
 
+        // Remover travado: a linha que não voltou continua no banco — e na
+        // lembrança da tela, que segue sem mandá-la.
+        $removedLocked = [];
+        $keepKnown     = [];
+        if ($locks['remove'] && $remove) {
+            foreach ($remove as $key) {
+                $removedLocked[] = $key;
+                $keepKnown[$key] = (string) ($known[$key] ?? '');
+            }
+            $remove = [];
+        }
+
         if ($nestedMeta && $remove) {
             $this->_deleteNestedOf($nestedMeta, $detailName, array_values($remove));
         }
@@ -11675,10 +11823,50 @@ class MadForm
             }
         }
 
+        // As linhas travadas continuam da tela; a que chegou alterada vai para o aviso.
+        $editedLocked = [];
+        foreach ($frozen as [$row, $rowId, $instance]) {
+            $key = $instance->getKey();
+            $saved[$key] = $rowId;
+            if ($this->_lockedRowChanged($instance, $parentId, $row, $detailName, $fileColumns, $fk)) {
+                $editedLocked[] = $key;
+            }
+        }
+        $this->noteLockedDetailRows($detailName, $editedLocked, $removedLocked);
+
         // A partir daqui a tela "tem" as linhas que gravou — e continua lembrando
         // das que outra tela removeu: enquanto não for recarregada, ela vai
         // mandá-las de novo a cada Salvar.
-        $this->_remember($detailName, $parentId, $saved + $stale + $silent, $mestre, $pending, array_keys($silent));
+        $this->_remember($detailName, $parentId, $saved + $keepKnown + $stale + $silent, $mestre, $pending, array_keys($silent));
+    }
+
+    /**
+     * A linha já gravada `$instance` chegou do navegador diferente do banco?
+     * (fórum #526: só decide o aviso — com o Editar travado ela não é gravada
+     * de qualquer jeito.) Compara pelo próprio Model, depois dos casts: o que
+     * a linha atribuiria, num clone, e se algum arquivo novo veio para ela.
+     */
+    private function _lockedRowChanged(object $instance, mixed $parentId, array $row, string $detailName, array $fileColumns, string $fk): bool
+    {
+        $rowId = (string) ($row['__id'] ?? '');
+        foreach ($fileColumns as $field => $_) {
+            if ($this->_madFlFilesFor($detailName, $rowId, (string) $field)) {
+                return true;
+            }
+        }
+        if (!$instance instanceof \Illuminate\Database\Eloquent\Model) {
+            return false;
+        }
+        try {
+            $probe  = clone $instance;
+            $values = $this->_detailRowValues($probe, $parentId, $row, $detailName, $fileColumns);
+            $this->_saveSchema ??= MadFormRegistry::fromRequest();
+            $probe->fill($this->_numericEmptyNotNull($probe, $values, $this->_saveSchema));
+
+            return array_diff_key($probe->getDirty(), [$fk => true]) !== [];
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**

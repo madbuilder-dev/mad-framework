@@ -1454,6 +1454,22 @@ class MadGridCompiler
         $model         = static::str($attrs, 'model', '');
         $foreignKey    = static::str($attrs, 'foreign-key', '');
         $detailDb      = static::str($attrs, 'database', '');
+        // "Visível para" do Editar e do Remover padrão da linha (fórum #526):
+        // `edit-visible-groups`/`edit-visible-users` e `remove-visible-groups`/
+        // `remove-visible-users`, no formato do `visible-groups` das ações. Só
+        // vão ao array quando escritos: sem eles a tela compila como antes.
+        $rowAudience = static function (string $prefix) use ($attrs): ?string {
+            $a = [];
+            foreach (['groups', 'users'] as $side) {
+                if (isset($attrs[$prefix . '-visible-' . $side])) {
+                    $a['visible-' . $side] = $attrs[$prefix . '-visible-' . $side];
+                }
+            }
+
+            return static::actVisibleFor($a);
+        };
+        $editAudience   = $rowAudience('edit');
+        $removeAudience = $rowAudience('remove');
 
         // Largura do overlay (mode="modal"|"drawer"). Aceita token do mapa do
         // x-drawer/x-modal (sm|md|lg|xl|full) ou medida livre ("70%", "820px",
@@ -1590,6 +1606,8 @@ class MadGridCompiler
              . "'sticky' => {$sticky}, "
              // Só o lado esquerdo vai no array: sem a opção, a tela compila como antes.
              . ($actionSide === 'left' ? "'actionSide' => 'left', " : '')
+             . ($editAudience !== null ? "'editVisibleFor' => {$editAudience}, " : '')
+             . ($removeAudience !== null ? "'removeVisibleFor' => {$removeAudience}, " : '')
              . "'fieldSlot' => \$_df_{$name}_fs, "
              . "'colConfigs' => {$colsStr}, "
              . "'actConfigs' => {$actsStr}, "

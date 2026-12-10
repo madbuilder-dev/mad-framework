@@ -65,6 +65,17 @@
     $_dfPermOwner = ($_dfPermComp = \Mad\Component\MadRenderContext::getComponent())
         ? get_class($_dfPermComp)
         : '';
+    // "Visível para" do Editar e do Remover padrão da linha (fórum #526). Sem a
+    // regra, os dois botões seguem como sempre. Fora dela, o botão não vem no
+    // HTML e o Salvar não grava a alteração (ou a remoção) de item já gravado
+    // (MadForm::detailRowLocks).
+    $_dfEditAud   = isset($editVisibleFor) && is_array($editVisibleFor)
+        ? \Mad\Security\VisibleFor::rule($editVisibleFor['g'] ?? [], $editVisibleFor['u'] ?? []) : null;
+    $_dfRemoveAud = isset($removeVisibleFor) && is_array($removeVisibleFor)
+        ? \Mad\Security\VisibleFor::rule($removeVisibleFor['g'] ?? [], $removeVisibleFor['u'] ?? []) : null;
+    $_dfCanEdit   = $_dfEditAud === null || \Mad\Security\VisibleFor::allows($_dfEditAud['g'], $_dfEditAud['u']);
+    $_dfCanRemove = $_dfRemoveAud === null || \Mad\Security\VisibleFor::allows($_dfRemoveAud['g'], $_dfRemoveAud['u']);
+
     $actions = [];
     $_dfActConds = [];   // índice da ação => config, das que só valem em algumas linhas (fw#363)
     $_dfActAud   = [];   // índice da ação => config, das que têm "Visível para" (fórum #526)
@@ -431,6 +442,8 @@
     }
     unset($_dfI, $_dfA, $_dfAct);
     \Mad\Component\MadRenderContext::getForm()?->declareDetailActions($name, $_dfByMeth ?? [], (string) $model, (string) $foreignKey);
+    // A regra vai inteira para o estado: o Salvar decide de novo para quem salva.
+    \Mad\Component\MadRenderContext::getForm()?->declareDetailRowAudience($name, $_dfEditAud, $_dfRemoveAud);
     unset($_dfByMeth);
     if ($_dfColWhen) $alpineCfg['colWhen'] = $_dfColWhen;
     if ($_dfHlCfg) $alpineCfg['hl'] = $_dfHlCfg;
@@ -552,7 +565,7 @@
     // da tela aberta pelo Visualizar (some a que grava).
     $_dfRead = \Mad\Form\ReadMode::mode($__env) !== '';
     $_dfActHidden = fn($act) => $act->permMode() === 'hide' || ($_dfRead && \Mad\Form\ViewOnly::hides((string) $act->method));
-    $_dfShowActions = ! $_dfRead || count(array_filter($actions, fn($a) => ! $_dfActHidden($a))) > 0;
+    $_dfShowActions = (! $_dfRead && ($_dfCanEdit || $_dfCanRemove)) || count(array_filter($actions, fn($a) => ! $_dfActHidden($a))) > 0;
 
     // `hide-below` da coluna (fórum #409): a coluna some — cabeçalho, células e
     // total — em tela mais estreita que N px, como na <mad-grid> e no
@@ -722,14 +735,18 @@
                             <td class="mad-dg-cell mad-dg-actions-cell" style="text-align:center;">
                                 <div class="mad-dg-actions">
                                     @if(! $_dfRead)
+@if($_dfCanEdit)
                                     <button type="button" class="mad-dg-action-btn" title="{{ mad_t('mad.ui.edit') }}"
                                             @click="editRow(idx)">
                                         <i data-lucide="pencil" style="width:14px;height:14px;"></i>
                                     </button>
+@endif
+@if($_dfCanRemove)
                                     <button type="button" class="mad-dg-action-btn mad-dg-action-danger"
                                             title="{{ mad_t('mad.ui.remove') }}" @click="madDeletePopover($event, () => deleteRow(idx))">
                                         <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
                                     </button>
+@endif
                                     @endif
                                     @foreach($actions as $act)
                                     {{-- As linhas do detalhe são montadas no navegador (x-for), então
@@ -834,7 +851,7 @@
 @if(isset($_dfColWhen[$loop->index]))
                                 <span data-mad-col-when x-show="_colVis(row, {{ $loop->index }})">
 @endif
-                                @if(! $_dfRead && $col->editable && $col->editType === 'switch')
+                                @if(! $_dfRead && $_dfCanEdit && $col->editable && $col->editType === 'switch')
                                 {{-- Chave liga/desliga (fórum #297): alterna o valor da linha;
                                      grava com o formulário. 'true'/'false' vão como booleano. --}}
                                 @php
@@ -849,7 +866,7 @@
                                            @change="row['{{ $_ck }}'] = $event.target.checked ? {{ $_swOnJs }} : {{ $_swOffJs }}">
                                     <span class="mad-toggle-track"></span>
                                 </label>
-                                @elseif(! $_dfRead && $col->editable && $col->editMode === 'inline')
+                                @elseif(! $_dfRead && $_dfCanEdit && $col->editable && $col->editMode === 'inline')
                                 {{-- Inline edit: campo sempre visível --}}
                                 @if($col->editType === 'money')
                                 <input type="text" inputmode="decimal" class="mad-input mad-dg-inline-input"

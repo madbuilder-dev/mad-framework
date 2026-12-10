@@ -432,6 +432,8 @@ return [
             // Multiple selection stored in another table (checkbox, multi search, checklist in mode=table).
             'gone_options_one'  => 'In :field, one option this screen still showed as selected had already been cleared in another tab or by someone else and was not selected again.',
             'gone_options_many' => 'In :field, :count options this screen still showed as selected had already been cleared in another tab or by someone else and were not selected again.',
+            'locked_title'    => 'Change not allowed',
+            'locked_rows'     => 'You are not allowed to change or remove saved items of this list: those changes were not saved.',
             'gone_tail'       => 'Everything else was saved. Reload the screen to see the current state.',
             'gone_reopen_tail' => 'Everything else was saved. Open the record again to see the current state.',
             // Save that did not store the rows of a list (the received form describes it differently).

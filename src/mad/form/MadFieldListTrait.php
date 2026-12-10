@@ -128,6 +128,11 @@ trait MadFieldListTrait
         // de qualquer escrita: a linha recusada não deixa as outras pela metade.
         $this->_guardDetailItemReferences($model, $fk, $parentId, $rows, $detailPk, $canTypeKey, $hasId, $only, $form, $fieldList);
 
+        // "Visível para" do Editar/Remover das linhas (fórum #526), decidido
+        // para quem salva: linha já gravada não muda nem sai.
+        $locks  = $form ? $form->handDetailRowLocks($fieldList, $model, $fk, $parentId) : ['name' => '', 'edit' => false, 'remove' => false];
+        $edited = [];   // chaves das linhas travadas que chegaram alteradas
+
         if ($hasId) {
             // ── Smart sync ────────────────────────────────────────────────
             $savedIds = [];
@@ -139,6 +144,19 @@ trait MadFieldListTrait
                     continue;
                 }
                 $assign     = $this->_detailItemAssign($model, $fk, $parentId, $row, $instance, $detailPk, $only, $form, $fieldList);
+                // Editar travado: a linha que já existe fica como está no banco.
+                if ($instance && $locks['edit']) {
+                    $probe = clone $instance;
+                    foreach ($assign as $k => $v) {
+                        $probe->$k = $v;
+                    }
+                    if (method_exists($probe, 'getDirty') && array_diff_key($probe->getDirty(), [$fk => true]) !== []) {
+                        $edited[] = $instance->getKey();
+                    }
+                    $saved[]    = $instance;
+                    $savedIds[] = $instance->getKey();
+                    continue;
+                }
                 $instance ??= new $model();
                 foreach ($assign as $k => $v) {
                     $instance->$k = $v;
@@ -160,10 +178,26 @@ trait MadFieldListTrait
             if ($savedIds) {
                 $__dq->whereNotIn($detailPk, $savedIds);
             }
-            $this->_deleteDetailItemRows($__dq);
+            if ($locks['remove']) {
+                // Remover travado: o órfão continua no banco.
+                $removed = (clone $__dq)->pluck($detailPk)->all();
+                $form?->noteLockedDetailRows($locks['name'] !== '' ? $locks['name'] : $model, $edited, $removed);
+            } else {
+                $form?->noteLockedDetailRows($locks['name'] !== '' ? $locks['name'] : $model, $edited, []);
+                $this->_deleteDetailItemRows($__dq);
+            }
         } else {
             // ── Delete + Insert ───────────────────────────────────────────
             $__m = \Mad\Form\ModelOptionsLoader::resolveModelClass($model);
+            // Sem chave nas linhas não dá para separar a nova da que já estava:
+            // com o Editar ou o Remover travado e o pai já com linhas, fica como está.
+            if (($locks['edit'] || $locks['remove']) && $__m::query()->where($fk, '=', $parentId)->exists()) {
+                if (count($rows) !== $__m::query()->where($fk, '=', $parentId)->count()) {
+                    $form?->noteLockedDetailRows($locks['name'] !== '' ? $locks['name'] : $model, $locks['edit'] ? ['*'] : [], $locks['edit'] ? [] : ['*']);
+                }
+
+                return $saved;
+            }
             $this->_deleteDetailItemRows($__m::query()->where($fk, '=', $parentId));
 
             foreach ($rows as $position => $row) {

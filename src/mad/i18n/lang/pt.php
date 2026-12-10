@@ -425,6 +425,8 @@ return [
             // Seleção múltipla em outra tabela (checkbox, multi busca, checklist em mode=table).
             'gone_options_one'  => 'Em :field, uma opção que esta tela ainda mostrava marcada já tinha sido desmarcada em outra aba ou por outra pessoa e não foi marcada de novo.',
             'gone_options_many' => 'Em :field, :count opções que esta tela ainda mostrava marcadas já tinham sido desmarcadas em outra aba ou por outra pessoa e não foram marcadas de novo.',
+            'locked_title'    => 'Alteração não liberada',
+            'locked_rows'     => 'Alterar ou remover itens já gravados desta lista não está liberado para você: essas mudanças não foram gravadas.',
             'gone_tail'       => 'O restante foi salvo. Atualize a tela para ver a situação atual.',
             'gone_reopen_tail' => 'O restante foi salvo. Abra o cadastro de novo para ver a situação atual.',
             // Salvar que não gravou as linhas de uma lista (o formulário recebido a descreve de outro jeito).

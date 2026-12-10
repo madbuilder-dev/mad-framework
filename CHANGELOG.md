@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.390.0] — 2026-12-10
+
+### Novidades
+
+- **Detalhe:** o Editar e o Remover padrão das linhas do `<mad-detail-form>` ganham `edit-visible-groups`, `edit-visible-users`, `remove-visible-groups` e `remove-visible-users`. Quem não está liberado não recebe o botão, e o Salvar não grava a alteração nem a remoção de item já gravado.
+
 ## [5.389.0] — 2026-12-10
 
 ### Novidades

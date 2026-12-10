@@ -425,6 +425,8 @@ return [
             // Selección múltiple en otra tabla (checkbox, búsqueda múltiple, checklist en mode=table).
             'gone_options_one'  => 'En :field, una opción que esta pantalla todavía mostraba marcada ya había sido desmarcada en otra pestaña o por otra persona y no se marcó de nuevo.',
             'gone_options_many' => 'En :field, :count opciones que esta pantalla todavía mostraba marcadas ya habían sido desmarcadas en otra pestaña o por otra persona y no se marcaron de nuevo.',
+            'locked_title'    => 'Cambio no permitido',
+            'locked_rows'     => 'No tiene permiso para cambiar ni eliminar ítems ya guardados de esta lista: esos cambios no se guardaron.',
             'gone_tail'       => 'Lo demás se guardó. Actualice la pantalla para ver la situación actual.',
             'gone_reopen_tail' => 'Lo demás se guardó. Abra el registro de nuevo para ver la situación actual.',
             // Guardado que no grabó las filas de una lista (el formulario recibido la describe de otra forma).

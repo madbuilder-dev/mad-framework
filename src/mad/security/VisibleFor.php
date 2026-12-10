@@ -46,6 +46,34 @@ final class VisibleFor
     }
 
     /**
+     * A regra `['g' => grupos, 'u' => logins]` de um atributo literal ("rh,
+     * financeiro") ou de uma expressão (lista ou texto); null quando as duas
+     * listas ficam vazias, isto é, sem restrição.
+     *
+     * @return array{g: list<string>, u: list<string>}|null
+     */
+    public static function rule(mixed $groups, mixed $users): ?array
+    {
+        $list = static function (mixed $v): array {
+            if (is_string($v)) {
+                return self::parse($v);
+            }
+            $out = [];
+            foreach (is_array($v) ? $v : [] as $item) {
+                if (is_scalar($item) && ($item = trim((string) $item)) !== '' && !in_array($item, $out, true)) {
+                    $out[] = $item;
+                }
+            }
+
+            return $out;
+        };
+        $g = $list($groups);
+        $u = $list($users);
+
+        return ($g === [] && $u === []) ? null : ['g' => $g, 'u' => $u];
+    }
+
+    /**
      * O usuário da sessão vê o bloco? Listas vazias = sem restrição (true).
      *
      * @param  list<string>|string  $groups
