@@ -3341,6 +3341,8 @@ function _madEnhanceSelects(root) {
     if (!root || !root.querySelectorAll) return;
     if (root.matches && root.matches(_MAD_SEL_SELECTOR)) _madCreateSelect(root);
     root.querySelectorAll(_MAD_SEL_SELECTOR).forEach(_madCreateSelect);
+    // Registro salvo: <fill> dos campos que não são colunas dele (fórum #528).
+    _madAutoFillOnOpen(root);
 }
 window._madEnhanceSelects = _madEnhanceSelects;
 
@@ -6100,7 +6102,34 @@ function _madScopedField(src, name) {
    cifrada no token, nunca no cliente.
 */
 document.addEventListener('change', function (e) {
-    var src = e.target;
+    _madAutoFill(e.target, null);
+});
+
+/* Registro salvo aberto para editar (fórum #528): o servidor marca no combo,
+   em data-mad-autofill-init, os destinos do <fill> que NÃO são colunas do
+   registro (campo da tela, como o "Modelo" que só mostra o tipo do registro
+   escolhido). Sem isto eles abriam vazios — o <fill> só rodava quando alguém
+   trocava o combo — e um visible-when que lê o campo escondia a aba. Roda uma
+   vez por elemento, junto com a montagem dos selects (_madEnhanceSelects), e
+   só escreve em destino vazio. */
+function _madAutoFillOnOpen(root) {
+    if (!root || !root.querySelectorAll) return;
+    var list = [];
+    if (root.matches && root.matches('select[data-mad-autofill-init]')) list.push(root);
+    var inner = root.querySelectorAll('select[data-mad-autofill-init]');
+    for (var i = 0; i < inner.length; i++) list.push(inner[i]);
+    list.forEach(function (src) {
+        if (src._madAutofillOpened) return;
+        src._madAutofillOpened = true;
+        var only = String(src.getAttribute('data-mad-autofill-init') || '').split(',')
+            .map(function (s) { return s.trim(); }).filter(Boolean);
+        if (only.length) _madAutoFill(src, only);
+    });
+}
+
+// `only` (abertura do registro): só estes destinos, e só se estiverem vazios.
+// Sem `only` é a troca do combo pelo usuário (o listener de change acima).
+function _madAutoFill(src, only) {
     if (!src || !src.dataset || src.dataset.madAutofillToken === undefined) return;
 
     var token   = src.dataset.madAutofillToken || '';
@@ -6108,9 +6137,13 @@ document.addEventListener('change', function (e) {
         .map(function (s) { return s.trim(); }).filter(Boolean);
     var value   = src.value;
     var srcName = src.name || src.id || '';
+    if (only) {
+        fields = fields.filter(function (n) { return only.indexOf(n) !== -1; });
+        if (!value || !fields.length) return;
+    }
     // Chave de relação (`peca_id` → `peca`): os campos do formulário ligados por ela
     // (`peca->estoque_atual`) entram no preenchimento, sem <fill> na tela (fórum #291 r4).
-    var relName = src.dataset.madAutofillRel || '';
+    var relName = only ? '' : (src.dataset.madAutofillRel || '');
     var relFields = [];
     if (relName) {
         (src.closest('form') || document).querySelectorAll('[name^="' + relName + '->"]').forEach(function (el) {
@@ -6148,6 +6181,11 @@ document.addEventListener('change', function (e) {
         if (el._madSelect) {
             if (onlyEmpty && el.value) return;
             el._madSelect.setValue(val, true);       // silent: não re-dispara change (evita recursão)
+            // Mas avisa quem lê o campo (visible-when e os outros *-when,
+            // campo calculado), como no input abaixo: sem isto a condição
+            // ficava com o valor ANTERIOR do campo (fórum #528). `input`, não
+            // `change`: change rodaria o <fill> e a cascata do próprio destino.
+            el.dispatchEvent(new Event('input', { bubbles: true }));
         } else {
             var tag = el.tagName;
             if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
@@ -6197,13 +6235,14 @@ document.addEventListener('change', function (e) {
             var onlyEmpty = {};
             (data.onlyEmpty || []).forEach(function (f) { onlyEmpty[f] = true; });
             Object.keys(values).forEach(function (name) {
-                write(name, values[name] == null ? '' : String(values[name]), !!onlyEmpty[name]);
+                if (only && fields.indexOf(name) === -1) return;
+                write(name, values[name] == null ? '' : String(values[name]), only ? true : !!onlyEmpty[name]);
             });
         })
         .catch(function (err) {
             console.error('[MadAutoFill] error:', err);
         });
-});
+}
 
 /**
  * Teleporta o filter-popover para o <body> com position:fixed relativo ao botão.
@@ -9669,6 +9708,8 @@ function _madEnergizeFields(root) {
     if (typeof _madInitCnpjField === 'function')       _madInitCnpjField(scope);
     if (typeof _madInitMaskedInput === 'function')     _madInitMaskedInput(scope);
     if (typeof _madInitForceCase === 'function')       _madInitForceCase(scope);
+    // Registro salvo: <fill> dos campos que não são colunas dele (fórum #528).
+    if (typeof _madAutoFillOnOpen === 'function')      _madAutoFillOnOpen(scope);
 }
 window._madEnergizeFields = _madEnergizeFields;
 

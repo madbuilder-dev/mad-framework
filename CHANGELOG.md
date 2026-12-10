@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.390.1] — 2026-12-10
+
+### Correções
+
+- **Combo:** campo preenchido pelo `<fill>` do combo num select agora atualiza na hora o `visible-when` e as outras condições que dependem dele. Antes a aba ou o campo condicionado ficava uma escolha atrasado.
+- **Formulário:** ao abrir um registro salvo, o campo preenchido pelo `<fill>` do combo que não é coluna da tabela agora já vem com o valor, e as condições dele valem sem precisar trocar o combo.
+
 ## [5.390.0] — 2026-12-10
 
 ### Novidades

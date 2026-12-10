@@ -349,6 +349,9 @@
         @if($autoFillToken)
             data-mad-autofill-token="{{ $autoFillToken }}"
             data-mad-autofill-fields="{{ implode(',', array_column($autoFill, 'field')) }}"
+            {{-- Registro salvo: destinos que não são colunas dele, preenchidos ao abrir (fórum #528). --}}
+            @php($__afOpen = \Mad\Form\AutoFillOnOpen::fields($autoFill, \Mad\Component\MadRenderContext::getForm()?->getSourceRecord(), (string) $name, (string) $selected))
+            @if($__afOpen) data-mad-autofill-init="{{ implode(',', $__afOpen) }}" @endif
         @endif
         {!! $noResultsAttrs !!}
         {!! $attrs !!}
