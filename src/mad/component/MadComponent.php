@@ -2893,6 +2893,13 @@ abstract class MadComponent
             return $denied;
         }
 
+        // "Visível para" de uma ação de linha de Detail Form (fórum #526): quem
+        // não a recebe não a chama, com ou sem linha.
+        $notYours = $this->_detailAudienceRefusal($method);
+        if ($notYours !== null) {
+            return $notYours;
+        }
+
         // Ação da linha de um Detail Form (`callAction(método, linha, índice)`).
         if ($data !== [] && array_is_list($data) && is_array($data[0])) {
             $refused = $this->_detailRowActionRefusal($method, $data[0]);
@@ -3271,6 +3278,50 @@ abstract class MadComponent
         return null;
     }
 
+    /**
+     * "Visível para" (fórum #526) das ações de linha dos Detail Forms desta
+     * tela: o método que alguma ação anotada chama, sem nenhuma que o usuário
+     * logado receba, é recusado — o botão nem foi desenhado para ele, e a
+     * requisição montada à mão não roda. Sem ação anotada com o método, nada
+     * muda aqui.
+     *
+     * @return mixed null = pode chamar; senão, a resposta da recusa
+     */
+    protected function _detailAudienceRefusal(string $method): mixed
+    {
+        $restricted = false;
+        foreach (get_object_vars($this) as $form) {
+            if (!$form instanceof \Mad\Form\MadForm) {
+                continue;
+            }
+            foreach ($form->detailActionsCalling($method) as $entry) {
+                foreach ($entry['a'] as $cfg) {
+                    if (!is_array($cfg)) {
+                        continue;
+                    }
+                    $act = \Mad\Grid\MadDataGrid::_actFromConfig(['method' => $method] + $cfg);
+                    if ($act === null) {
+                        continue;
+                    }
+                    if ($act->audienceAllows()) {
+                        return null;
+                    }
+                    $restricted = true;
+                }
+            }
+        }
+        if (!$restricted) {
+            return null;
+        }
+
+        \Illuminate\Support\Facades\Log::warning(
+            'MadComponent: ' . static::class . '::' . preg_replace('/[^A-Za-z0-9_]/', '?', substr($method, 0, 64))
+            . ' recusado — "Visível para" da ação do Detail Form não inclui o usuario ' . self::_logUser() . '.'
+        );
+
+        return \Mad\Ui\MadToast::warning(mad_t('mad.error.action_not_yours'));
+    }
+
     protected function _detailRowActionRefusal(string $method, array $row): mixed
     {
         $verdict = null;
@@ -3319,6 +3370,13 @@ abstract class MadComponent
         foreach ($entry['a'] as $cfg) {
             if (is_array($cfg)) {
                 $acts[] = \Mad\Grid\MadDataGrid::_actFromConfig(['method' => $method] + $cfg)?->resolveIn(...$hosts);
+            }
+        }
+        // Ação só com "Visível para" (fórum #526), liberada para o usuário: vale
+        // em qualquer linha, sem procurar o registro.
+        foreach ($acts as $act) {
+            if ($act !== null && !$act->hasRowConditions() && $act->audienceAllows()) {
+                return '';
             }
         }
         $allows = static function (array $data) use ($acts, &$denied): bool {

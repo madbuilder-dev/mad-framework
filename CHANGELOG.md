@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.389.0] — 2026-12-10
+
+### Novidades
+
+- **Listagem (grid):** ações da linha (`<mad-act>`, `<mad-nav>`, `<mad-del>`, também no detalhe do formulário) ganham `visible-groups` e `visible-users`. Quem não está liberado não recebe o botão e a ação é recusada se for chamada. Vale junto com o "Exibir quando…".
+
 ## [5.388.6] — 2026-12-10
 
 ### Correções

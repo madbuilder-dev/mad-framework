@@ -67,10 +67,12 @@
         : '';
     $actions = [];
     $_dfActConds = [];   // índice da ação => config, das que só valem em algumas linhas (fw#363)
+    $_dfActAud   = [];   // índice da ação => config, das que têm "Visível para" (fórum #526)
     foreach ($actConfigs as $a) {
         $act = \Mad\Grid\MadDataGrid::_actFromConfig($a, $_dfPermOwner);
         if ($act) {
             if ($act->hasRowConditions()) $_dfActConds[count($actions)] = $a;
+            if ($act->visibleFor !== null) $_dfActAud[count($actions)] = $a;
             $actions[] = $act;
         }
     }
@@ -405,17 +407,29 @@
                 }
             }
             $_dfRules[$_dfI] = $_dfRule;
-            $_dfByMeth[(string) ($_dfA['method'] ?? '')][] = array_intersect_key($_dfA, array_flip(['when', 'whenField', 'disabled', 'deny']));
+            $_dfByMeth[(string) ($_dfA['method'] ?? '')][] = array_intersect_key($_dfA, array_flip(['when', 'whenField', 'disabled', 'deny', 'visibleFor']));
         }
         $alpineCfg['actRules'] = $_dfRules;
         if ($_dfRowFn) $alpineCfg['actFn'] = $_dfRowFn;
         if ($_dfRowDeny) $alpineCfg['actDeny'] = $_dfRowDeny;
-        // Método que também tem ação SEM condição vale em qualquer linha.
-        foreach ($actions as $_dfI => $_dfAct) {
-            if (!isset($_dfActConds[$_dfI])) unset($_dfByMeth[$_dfAct->method]);
-        }
-        unset($_dfHosts, $_dfRules, $_dfRowFn, $_dfRowDeny, $_dfDeny, $_dfI, $_dfA, $_dfRule, $_dfFnCfg, $_dfFnAct, $_dfRow, $_dfRid, $_dfSt, $_dfAct);
+        unset($_dfHosts, $_dfRules, $_dfRowFn, $_dfRowDeny, $_dfDeny, $_dfI, $_dfA, $_dfRule, $_dfFnCfg, $_dfFnAct, $_dfRow, $_dfRid, $_dfSt);
     }
+    // "Visível para" (fórum #526): a ação restrita também fica anotada no
+    // formulário — o servidor recusa a chamada de quem não a recebe, com ou
+    // sem linha (MadComponent::_detailAudienceRefusal). Com condição de linha
+    // ela já entrou acima, com o "Visível para" junto.
+    foreach ($_dfActAud as $_dfI => $_dfA) {
+        if (!isset($_dfActConds[$_dfI])) {
+            $_dfByMeth[(string) ($_dfA['method'] ?? '')][] = ['visibleFor' => $_dfA['visibleFor']];
+        }
+    }
+    // Método que também tem ação SEM condição (nem "Visível para") vale em qualquer linha.
+    if (isset($_dfByMeth)) {
+        foreach ($actions as $_dfI => $_dfAct) {
+            if (!isset($_dfActConds[$_dfI]) && !isset($_dfActAud[$_dfI])) unset($_dfByMeth[$_dfAct->method]);
+        }
+    }
+    unset($_dfI, $_dfA, $_dfAct);
     \Mad\Component\MadRenderContext::getForm()?->declareDetailActions($name, $_dfByMeth ?? [], (string) $model, (string) $foreignKey);
     unset($_dfByMeth);
     if ($_dfColWhen) $alpineCfg['colWhen'] = $_dfColWhen;

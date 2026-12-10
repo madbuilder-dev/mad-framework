@@ -348,6 +348,8 @@ return [
             'action_gone'    => 'The action was not run: the record is no longer in the list.',
             'action_refused' => 'The action was not run: it does not apply to this record.',
             'action_denied'  => 'The action was not run: :reason',
+            // "Visible to" of the list action (forum #526): the user is not in its groups or logins.
+            'action_not_yours' => 'The action was not run: it is not available to your user.',
             'when_false'     => 'the button condition does not hold for this record.',
             'cell_not_saved' => 'The change was not saved.',
             'stale_write'    => 'The change was not saved: the same field was changed later in another tab or window. Reload the screen to see the current value.',

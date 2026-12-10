@@ -4779,6 +4779,22 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         return ['exportMeta'];
     }
 
+    /** Uma ação em lote da tela chama este método? (o "Visível para" da linha não vale para ela) */
+    private function _bulkCalls(string $method): bool
+    {
+        if (!$this->selectable) {
+            return false;
+        }
+        foreach ($this->bulkActions as $b) {
+            if (is_array($b) && ($b['preset'] ?? '') === '' && (string) ($b['method'] ?? '') === $method
+                && ($b['when'] ?? true) !== false) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** O método foi escrito no app (não no framework)? `__call` do MadGrid conta como framework. */
     private function _isAppMethod(string $method): bool
     {
@@ -4809,11 +4825,29 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
      */
     protected function _rowActionRefusal(string $method, array $data): mixed
     {
+        $acts = $this->_rowActionsCalling($method);
+
+        // "Visível para" (fórum #526): a ação que nenhuma das tags com esse
+        // método libera para o usuário logado não roda — com ou sem id, e
+        // também no Excluir embutido. Esconder o botão não bastava: o método
+        // é público. Uma ação em lote com o mesmo método segue valendo (é
+        // outro botão, com a regra dele).
+        $allowed = array_values(array_filter($acts, static fn (GridAction $a): bool => $a->audienceAllows()));
+        if ($acts !== [] && $allowed === [] && !$this->_bulkCalls($method)) {
+            \Illuminate\Support\Facades\Log::warning(
+                'MadDataGrid: ' . static::class . '::' . static::_logSafe($method)
+                . ' recusado — "Visível para" da ação não inclui o usuario ' . static::_logUser() . '.'
+            );
+            $this->_skipFullRender = true;
+
+            return \Mad\Ui\MadToast::warning(mad_t('mad.error.action_not_yours'));
+        }
+        $acts = $allowed;
+
         if ($method === 'onMadGridDelete' || $data === [] || !array_is_list($data)
             || !is_scalar($data[0]) || (string) $data[0] === '') {
             return null;
         }
-        $acts = $this->_rowActionsCalling($method);
         foreach ($acts as $act) {
             // Uma das ações com o método vale em qualquer linha: nada a conferir.
             if (!$act->hasRowConditions()) {
@@ -8810,6 +8844,14 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         // a linha e devolve ?string — o motivo da recusa.
         if (!empty($a['deny']) && (is_string($a['deny']) || is_callable($a['deny']))) {
             $act->deny($a['deny']);
+        }
+        // "Visível para" (fórum #526): `visible-groups`/`visible-users` da tag.
+        if (isset($a['visibleFor']) && is_array($a['visibleFor'])) {
+            $vf = $a['visibleFor'];
+            $act->visibleFor(
+                is_array($vf['g'] ?? null) || is_string($vf['g'] ?? null) ? $vf['g'] : [],
+                is_array($vf['u'] ?? null) || is_string($vf['u'] ?? null) ? $vf['u'] : [],
+            );
         }
 
         // Transform estático: string callable 'Classe::metodo' ou closure

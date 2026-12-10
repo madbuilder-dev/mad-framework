@@ -341,6 +341,8 @@ return [
             'action_gone'    => 'La acción no se ejecutó: el registro ya no está en el listado.',
             'action_refused' => 'La acción no se ejecutó: no aplica a este registro.',
             'action_denied'  => 'La acción no se ejecutó: :reason',
+            // "Visible para" de la acción del listado (foro #526): el usuario no está en sus grupos ni logins.
+            'action_not_yours' => 'La acción no se ejecutó: no está habilitada para tu usuario.',
             'when_false'     => 'la condición del botón no se cumple para este registro.',
             'cell_not_saved' => 'El cambio no fue guardado.',
             'stale_write'    => 'El cambio no fue guardado: el mismo campo fue modificado después en otra pestaña o ventana. Recargue la pantalla para ver el valor actual.',

@@ -40,6 +40,14 @@ final class VisibleForCompiler
     /** Tags de layout/ação: o `name` delas não é campo. */
     private const NOT_FIELD = '/^mad-(tabs?|tabs-list|tab-panel|form|form-section|form-grid|form-stack|form-actions|card|row|columns?|stack|btn|act|actions?|action-group|grid|col|dropdown|menu|nav|page-[a-z-]+|section|modal|drawer|steps|segmented|[a-z]+-filters)(-|$)/';
 
+    /**
+     * Ações da linha da grade (fórum #526): quem lê o "Visível para" delas é o
+     * compilador da grade, que decide a cada requisição — tira o botão e recusa
+     * a chamada. Embrulhadas aqui, o `if` ficava solto dentro de `<mad-actions>`
+     * e a ação aparecia para todos.
+     */
+    private const GRID_ACTION = '/^mad-(act|action|nav|del)$/';
+
     /** Item de grade que POSTA linhas: o `name` dele é campo do formulário. */
     private const ROWS_FIELD = ['mad-field-list', 'mad-detail-form', 'mad-sheet'];
 
@@ -79,6 +87,9 @@ final class VisibleForCompiler
         }
         for ($i = count($m) - 1; $i >= 0; $i--) {
             $attrs = $m[$i][2][0];
+            if (preg_match(self::GRID_ACTION, strtolower($m[$i][1][0]))) {
+                continue;
+            }
             if (preg_match('/(?:^|\s):?visible-(?:groups|users)\s*=/', $attrs)) {
                 return [
                     'name'  => strtolower($m[$i][1][0]),

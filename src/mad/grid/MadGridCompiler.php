@@ -366,6 +366,11 @@ use Mad\View\MadBlade;
  * │                           texto, a ação fica esmaecida na linha, a dica e  │
  * │                           o clique mostram o texto e nada executa (o       │
  * │                           servidor também recusa); null = normal           │
+ * │  visible-groups="rh, fin" Só estes grupos (código) recebem a ação; para os │
+ * │  visible-users="joao"     outros o botão sai no servidor e a chamada é     │
+ * │                           recusada. Basta um grupo ou login. Vale junto     │
+ * │                           com display-condition/when-*. Também em <mad-nav>│
+ * │                           e <mad-del> (fórum #526)                          │
  * │  transform="Cls::metodo"  Muda label/icon dinamicamente ($row => array)     │
  * │                                                                              │
  * │  Exemplos:                                                                  │
@@ -3506,6 +3511,38 @@ class MadGridCompiler
     }
 
     /**
+     * "Visível para" de uma ação de linha (fórum #526) — `visible-groups` e
+     * `visible-users` em `<mad-act>`, `<mad-nav>` e `<mad-del>`, como na aba,
+     * na seção e na grade: o PHP de `['g' => grupos, 'u' => logins]`, ou null
+     * sem os dois. Literal ("gerentes, financeiro") vira a lista já aqui;
+     * `:visible-groups="$grupos"` (texto ou array) é avaliado no render. Quem
+     * decide é o servidor, a cada requisição e para o usuário logado
+     * ({@see GridAction::audienceAllows()}): quem não está na lista não recebe o
+     * botão e a chamada da ação é recusada.
+     */
+    protected static function actVisibleFor(array $a): ?string
+    {
+        if (!isset($a['visible-groups']) && !isset($a['visible-users'])) {
+            return null;
+        }
+        $side = static function (string $name) use ($a): string {
+            if (!isset($a[$name]) || $a[$name]['type'] === 'bool') {
+                return '[]';
+            }
+            if ($a[$name]['type'] === 'php') {
+                $expr = trim((string) $a[$name]['value']);
+
+                return $expr === '' ? '[]' : '(' . $expr . ')';
+            }
+            $list = \Mad\Security\VisibleFor::parse(html_entity_decode((string) $a[$name]['value'], ENT_QUOTES | ENT_HTML5));
+
+            return '[' . implode(', ', array_map(static fn (string $s): string => var_export($s, true), $list)) . ']';
+        };
+
+        return "['g' => " . $side('visible-groups') . ", 'u' => " . $side('visible-users') . ']';
+    }
+
+    /**
      * Condições de uma ação de linha — iguais em `<mad-act>`, `<mad-nav>` e
      * `<mad-del>`: `display-condition="Classe::metodo"`, `when-field` +
      * `when-value`/`when-in`/`when-nin`/`when-op` (exibir), `disabled-field` +
@@ -3550,6 +3587,12 @@ class MadGridCompiler
         // linha e devolve ?string — texto = ação esmaecida, com o texto de dica.
         if (isset($a['deny-condition']) && trim(static::str($a, 'deny-condition')) !== '') {
             $c[] = static::kv('deny', static::qs(trim(static::str($a, 'deny-condition'))));
+        }
+
+        // "Visível para" (fórum #526): grupos e logins que recebem a ação.
+        $visibleFor = static::actVisibleFor($a);
+        if ($visibleFor !== null) {
+            $c[] = "'visibleFor' => " . $visibleFor;
         }
 
         // Condição de desabilitado: disabled-field + disabled-value/disabled-in/disabled-nin

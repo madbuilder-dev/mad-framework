@@ -170,6 +170,54 @@ class GridAction
         return $this;
     }
 
+    /**
+     * "Visível para" da ação (fórum #526): `['g' => grupos, 'u' => logins]`,
+     * ou null sem restrição. Ver {@see visibleFor()}.
+     *
+     * @var array{g: list<string>, u: list<string>}|null
+     */
+    public ?array $visibleFor = null;
+
+    /**
+     * Só estes grupos de permissão (pelo código) e logins recebem a ação — a
+     * mesma regra do "Visível para" de aba, seção e grade
+     * ({@see \Mad\Security\VisibleFor::allows()}). Para os outros ela some da
+     * linha, no servidor, e a chamada é recusada (MadDataGrid e Detail Form).
+     * Vale junto com o `display-condition`/`when-*`: as duas condições valem.
+     * Listas vazias = sem restrição.
+     *
+     * @param  list<string>|string  $groups  "rh, financeiro" ou ['rh', 'financeiro']
+     * @param  list<string>|string  $users
+     */
+    public function visibleFor(array|string $groups, array|string $users = []): self
+    {
+        $list = static function (array|string $v): array {
+            if (is_string($v)) {
+                return \Mad\Security\VisibleFor::parse($v);
+            }
+            $out = [];
+            foreach ($v as $item) {
+                if (is_scalar($item) && ($item = trim((string) $item)) !== '' && !in_array($item, $out, true)) {
+                    $out[] = $item;
+                }
+            }
+
+            return $out;
+        };
+        $g = $list($groups);
+        $u = $list($users);
+        $this->visibleFor = ($g === [] && $u === []) ? null : ['g' => $g, 'u' => $u];
+
+        return $this;
+    }
+
+    /** O usuário logado recebe a ação? Sem "Visível para", sempre. */
+    public function audienceAllows(): bool
+    {
+        return $this->visibleFor === null
+            || \Mad\Security\VisibleFor::allows($this->visibleFor['g'], $this->visibleFor['u']);
+    }
+
     /** A ação depende da linha para aparecer ou ficar habilitada? */
     public function hasRowConditions(): bool
     {
@@ -540,6 +588,12 @@ class GridAction
      */
     private function permDecision(): array
     {
+        // "Visível para" (fórum #526): quem não está na lista não recebe a
+        // ação — some em qualquer modo do perfil, como o bloco restrito.
+        if (!$this->audienceAllows()) {
+            return ['mode' => 'hide', 'key' => null, 'title' => ''];
+        }
+
         $acao = $this->permAction !== '' ? $this->permAction : $this->method;
 
         // Ação que navega pergunta também se o perfil tem a tela de destino:

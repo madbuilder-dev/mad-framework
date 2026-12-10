@@ -341,6 +341,8 @@ return [
             'action_gone'    => 'A ação não foi executada: o registro não está mais na listagem.',
             'action_refused' => 'A ação não foi executada: ela não vale para este registro.',
             'action_denied'  => 'A ação não foi executada: :reason',
+            // "Visível para" da ação da listagem (fórum #526): o usuário não está nos grupos nem nos logins dela.
+            'action_not_yours' => 'A ação não foi executada: ela não está liberada para o seu usuário.',
             'when_false'     => 'a condição do botão não vale para este registro.',
             'cell_not_saved' => 'A alteração não foi gravada.',
             'stale_write'    => 'A alteração não foi gravada: o mesmo campo foi alterado depois em outra aba ou janela. Recarregue a tela para ver o valor atual.',
