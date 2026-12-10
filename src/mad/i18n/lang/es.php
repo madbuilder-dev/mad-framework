@@ -304,6 +304,16 @@ return [
             'support_code'  => 'Código para soporte: :code',
             // Título del diálogo del error con código (el toast de error pasa a ser un diálogo fijo).
             'title'         => 'Error',
+            // Títulos que el código generado por la plataforma pone en el diálogo de error (MadMessage::error):
+            // el diálogo muestra el del idioma de quien usa la app, en cualquier idioma en que se generó la pantalla.
+            'titles' => [
+                'save'       => 'Error al guardar',
+                'save_step'  => 'Error al guardar el paso',
+                'save_draft' => 'Error al guardar el borrador',
+                'delete'     => 'Error al eliminar',
+                'decide'     => 'No se pudo registrar la decisión',
+                'send'       => 'No se pudo enviar',
+            ],
             'delete_failed' => 'No fue posible eliminar el registro. Puede estar en uso en otro registro; si continúa, avise al administrador.',
             // Registro en uso: la frase dice quién lo usa (Mad\Ui\MadRecordInUse).
             'in_use'      => 'No es posible eliminar este registro: está en uso en :where. Elimine o cambie esos registros primero.',

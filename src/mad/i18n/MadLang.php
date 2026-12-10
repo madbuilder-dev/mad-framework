@@ -126,6 +126,27 @@ final class MadLang
         return $out;
     }
 
+    /**
+     * O texto de `$key` em cada idioma que o framework traz (pt, en, es,
+     * pt-PT, …), sem fallback: para reconhecer um texto conhecido escrito em
+     * qualquer um deles (o título que o código gerado pôs no diálogo de erro,
+     * Mad\Ui\MadMessage::localTitle).
+     *
+     * @return list<string>
+     */
+    public static function variants(string $key): array
+    {
+        $out = [];
+        foreach (glob(__DIR__ . '/lang/*.php') ?: [] as $file) {
+            $value = self::resolve($key, basename($file, '.php'));
+            if ($value !== null && $value !== '') {
+                $out[] = $value;
+            }
+        }
+
+        return array_values(array_unique($out));
+    }
+
     /** Bulk-set or override a catalog (useful for tests). */
     public static function override(string $locale, array $messages): void
     {

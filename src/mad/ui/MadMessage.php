@@ -116,6 +116,64 @@ class MadMessage
 
     // ── Interno ───────────────────────────────────────────────────────────────
 
+    /** Títulos que o código gerado pela plataforma escreve (catálogo `mad.error.*`). */
+    private const KNOWN_TITLES = [
+        'mad.error.title',
+        'mad.error.titles.save',
+        'mad.error.titles.save_step',
+        'mad.error.titles.save_draft',
+        'mad.error.titles.delete',
+        'mad.error.titles.decide',
+        'mad.error.titles.send',
+    ];
+
+    /** @var array<string, string>|null texto do título em qualquer idioma → chave do catálogo */
+    private static ?array $_knownTitles = null;
+
+    /**
+     * Título do diálogo no idioma de quem usa o app.
+     *
+     * O código que a plataforma gera escreve o título no idioma em que a tela
+     * foi gerada (`MadMessage::error('Erro ao salvar', MadUserError::message(…))`),
+     * e o texto vem do framework já no idioma do usuário: no app em inglês o
+     * diálogo saía "Erro ao salvar" com a frase em inglês. Título conhecido —
+     * um dos que o gerador escreve, em português, inglês, espanhol ou pt-PT —
+     * sai no idioma do app; a tradução cadastrada no app (Traduções) para esse
+     * texto vem antes. Qualquer outro título sai como a tela escreveu.
+     */
+    public static function localTitle(string $title): string
+    {
+        $key = self::_knownTitleKey(trim($title));
+        if ($key === null) {
+            return $title;
+        }
+        $own = \Mad\I18n\AppText::translate($title);
+        if ($own !== $title) {
+            return $own;
+        }
+        $local = \Mad\I18n\MadLang::t($key);
+
+        return $local !== '' && $local !== $key ? $local : $title;
+    }
+
+    private static function _knownTitleKey(string $text): ?string
+    {
+        if ($text === '') {
+            return null;
+        }
+        if (self::$_knownTitles === null) {
+            $map = [];
+            foreach (self::KNOWN_TITLES as $key) {
+                foreach (\Mad\I18n\MadLang::variants($key) as $variant) {
+                    $map[$variant] ??= $key;
+                }
+            }
+            self::$_knownTitles = $map;
+        }
+
+        return self::$_knownTitles[$text] ?? null;
+    }
+
     private static function _show(string $type, string $title, string $content, string $icon): MadResponse
     {
         // Mensagem crua do banco (`SQLSTATE[…]`, o SQL e, no SQLite, o caminho
@@ -125,7 +183,7 @@ class MadMessage
             $code    = MadUserError::report(new \RuntimeException($content), 'MadMessage::' . $type . ' "' . $title . '"');
             $content = MadUserError::withSupportCode(MadUserError::friendly(), $code);
         }
-        $opts = ['type' => $type, 'title' => $title, 'message' => $content];
+        $opts = ['type' => $type, 'title' => self::localTitle($title), 'message' => $content];
         if ($icon) {
             $opts['icon'] = $icon;
         }

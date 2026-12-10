@@ -311,6 +311,16 @@ return [
             'support_code'  => 'Support code: :code',
             // Title of the dialog for an error with a code (the error toast becomes a fixed dialog).
             'title'         => 'Error',
+            // Titles the platform-generated code puts on the error dialog (MadMessage::error): the
+            // dialog shows the one in the app user's language, whatever language the screen was generated in.
+            'titles' => [
+                'save'       => 'Save failed',
+                'save_step'  => 'Could not save the step',
+                'save_draft' => 'Could not save the draft',
+                'delete'     => 'Delete failed',
+                'decide'     => 'Could not record the decision',
+                'send'       => 'Could not send',
+            ],
             'delete_failed' => 'The record could not be deleted. It may be in use elsewhere; if this continues, contact the administrator.',
             // Record in use: the sentence says who uses it (Mad\Ui\MadRecordInUse).
             'in_use'      => 'This record cannot be deleted: it is in use in :where. Delete or change those records first.',

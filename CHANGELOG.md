@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.388.6] — 2026-12-10
+
+### Correções
+
+- **Traduções:** a janela de erro ao salvar ou excluir mostra o título no idioma de quem usa o app (inglês, espanhol, português ou português de Portugal). Antes o título saía em português ("Erro ao salvar") e só o texto vinha traduzido.
+
 ## [5.388.5] — 2026-12-09
 
 ### Correções

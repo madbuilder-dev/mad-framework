@@ -9,6 +9,19 @@
 return [
     'mad' => [
 
+        'error' => [
+            // Títulos que o código gerado pela plataforma põe no diálogo de erro (MadMessage::error): o
+            // diálogo mostra o do idioma de quem usa a aplicação, em qualquer idioma em que o ecrã foi gerado.
+            'titles' => [
+                'save'       => 'Erro ao guardar',
+                'save_step'  => 'Erro ao guardar o passo',
+                'save_draft' => 'Erro ao guardar o rascunho',
+                'delete'     => 'Erro ao eliminar',
+                'decide'     => 'Não foi possível registar a decisão',
+                'send'       => 'Não foi possível enviar',
+            ],
+        ],
+
         // Campo do ecrã (ou coluna de uma lista) que não é coluna da tabela: o Guardar
         // recusa o campo gerado pela plataforma e avisa do que não foi gravado.
         'form' => [
