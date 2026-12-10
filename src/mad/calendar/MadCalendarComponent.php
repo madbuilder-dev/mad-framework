@@ -515,10 +515,12 @@ abstract class MadCalendarComponent extends MadComponent implements MadFilterabl
      */
     protected function loadResources(): array
     {
-        if ($this->resourceModel === '') {
+        $rcls = $this->resourceModel !== ''
+            ? $this->_resolveModelClass($this->resourceModel)
+            : $this->_resourceModelFromFk();
+        if ($rcls === '') {
             return [];
         }
-        $rcls = $this->_resolveModelClass($this->resourceModel);
         $rq   = $rcls::query();
         $this->_applyRowsToQuery($rq, $this->_inlineConfig['resourceFilter'] ?? []);
         $records = QuerySource::recordsFromQuery($rq, $this->resourceOrderBy ?: null);
@@ -527,6 +529,74 @@ abstract class MadCalendarComponent extends MadComponent implements MadFilterabl
             $resources[] = $this->mapResource($r);
         }
         return $resources;
+    }
+
+    /**
+     * Tabela dos recursos a partir da FK de `resource-field` (fórum #530).
+     *
+     * A seção "Resource Timeline" do painel grava só a coluna do evento que liga
+     * ao recurso (`sala_id`) e as colunas do recurso — não o model. O model sai
+     * da ligação `belongsTo` que o model do evento declara para essa coluna: a
+     * de nome convencional (`sala_id` → `sala()`) primeiro, depois qualquer
+     * outra com a mesma chave. Só são chamados métodos públicos que declaram
+     * retorno `BelongsTo` (o que o gerador escreve); um método qualquer do model
+     * nunca roda. Sem ligação, devolve '' e a agenda abre como calendário comum.
+     *
+     * Quando `resource-id-field` ficou no padrão (`id`) e a ligação aponta para
+     * outra chave do recurso, a chave da ligação vale — é ela que casa com o
+     * `resourceId` dos eventos.
+     */
+    protected function _resourceModelFromFk(): string
+    {
+        $field = trim($this->resourceField);
+        if ($field === '' || $this->model === '' || preg_match('/[^A-Za-z0-9_]/', $field)) {
+            return '';
+        }
+        $cls = $this->_resolveModelClass($this->model);
+        if (!class_exists($cls) || !is_subclass_of($cls, \Illuminate\Database\Eloquent\Model::class)) {
+            return '';
+        }
+
+        $conventional = \Illuminate\Support\Str::camel(str_ends_with($field, '_id') ? substr($field, 0, -3) : $field);
+        $names = [];
+        foreach ((new \ReflectionClass($cls))->getMethods(\ReflectionMethod::IS_PUBLIC) as $m) {
+            if ($m->isStatic() || $m->getNumberOfRequiredParameters() > 0) {
+                continue;
+            }
+            $type = $m->getReturnType();
+            if (!$type instanceof \ReflectionNamedType || $type->isBuiltin()
+                || !is_a($type->getName(), \Illuminate\Database\Eloquent\Relations\BelongsTo::class, true)
+                || is_a($type->getName(), \Illuminate\Database\Eloquent\Relations\MorphTo::class, true)) {
+                continue;
+            }
+            $names[] = $m->getName();
+        }
+        usort($names, fn ($a, $b) => (int) ($b === $conventional) <=> (int) ($a === $conventional));
+
+        try {
+            $instance = new $cls();
+        } catch (\Throwable $e) {
+            return '';
+        }
+        foreach ($names as $name) {
+            try {
+                $rel = $instance->{$name}();
+            } catch (\Throwable $e) {
+                continue;
+            }
+            if (!$rel instanceof \Illuminate\Database\Eloquent\Relations\BelongsTo
+                || $rel instanceof \Illuminate\Database\Eloquent\Relations\MorphTo
+                || $rel->getForeignKeyName() !== $field) {
+                continue;
+            }
+            if ($this->resourceIdField === 'id' && $rel->getOwnerKeyName() !== '') {
+                $this->resourceIdField = $rel->getOwnerKeyName();
+            }
+
+            return get_class($rel->getRelated());
+        }
+
+        return '';
     }
 
     /**

@@ -167,6 +167,13 @@ class MadCalendarCompiler
             'end-field'              => 'endField',
             'color-field'            => 'colorField',
             'resource-field'         => 'resourceField',
+            // Seção "Resource Timeline" do painel do Studio: os mesmos dados da
+            // sub-tag <mad-calendar-resource>, soltos no <mad-calendar> (fórum #530).
+            // A sub-tag, quando existe, continua mandando.
+            'resource-id-field'      => 'resourceIdField',
+            'resource-title-field'   => 'resourceTitleField',
+            'resource-color-field'   => 'resourceColorField',
+            'resource-label'         => 'resourceLabel',
             'all-day-field'          => 'allDayField',
             'editable-field'         => 'editableField',
             'color'                  => 'color',

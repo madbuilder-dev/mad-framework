@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.390.2] — 2026-12-10
+
+### Correções
+
+- **Calendário:** a agenda com uma coluna por recurso (sala, técnico, equipamento) configurada na seção **Timeline de recursos** do painel agora aparece. Antes a página abria como calendário comum e as colunas só vinham com `<mad-calendar-resource>`.
+
 ## [5.390.1] — 2026-12-10
 
 ### Correções
