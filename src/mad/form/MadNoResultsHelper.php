@@ -206,6 +206,19 @@ class MadNoResultsHelper
         // dava 404. O `static=1` também sumiu: quem decide é o MadAction,
         // olhando se o método é REALMENTE estático (show de MadComponent
         // não é). Params dinâmicos (_mad_origin/_term) o JS anexa na hora.
+        // `edit` só entra no token do lápis (allow-edit): o do "+" segue igual.
+        $origin = [
+            'field_name' => (string)($cfg['name']     ?? ''),
+            'model'      => (string)($cfg['model']    ?? ''),
+            'database'   => (string)($cfg['database'] ?? ''),
+            'key'        => (string)($cfg['key']      ?? 'id'),
+            'display'    => (string)($cfg['display']  ?? 'nome'),
+            'params'     => $params,
+        ];
+        if (!empty($cfg['edit'])) {
+            $origin['edit'] = true;
+        }
+
         return [
             'class'    => $cls,
             'method'   => $mtd,
@@ -223,19 +236,7 @@ class MadNoResultsHelper
             // Mesmo mecanismo do bloco "quick".
             // Finalidade 'combo-origin': o form alvo a lê (decrypt comum); os
             // serviços de busca a recusam — tem model/display, mas não o filtro.
-            'token'    => MadStateCrypt::encryptFor('combo-origin', [
-                'field_name' => (string)($cfg['name']     ?? ''),
-                'model'      => (string)($cfg['model']    ?? ''),
-                'database'   => (string)($cfg['database'] ?? ''),
-                'key'        => (string)($cfg['key']      ?? 'id'),
-                'display'    => (string)($cfg['display']  ?? 'nome'),
-                // Valores fixos da abertura (`:create-params`): o form alvo os
-                // OFERECE aos campos vazios do cadastro novo — sem isso o
-                // `tipo=construtora` chegava só ao mount() e o fornecedor novo
-                // não casava o filtro do combo. Assinados: o que vira oferta é
-                // o que o combo declarou, não um param solto na URL.
-                'params'     => $params,
-            ]),
+            'token'    => MadStateCrypt::encryptFor('combo-origin', $origin),
         ];
     }
 
@@ -272,6 +273,41 @@ class MadNoResultsHelper
             . ' aria-label="' . $e($label) . '" title="' . $e($label) . '"'
             . ($disabled ? ' disabled' : '') . '>'
             . '<i data-lucide="' . $e($icon) . '" style="width:14px;height:14px;"></i></button>';
+    }
+
+    /**
+     * Lápis ao lado do "+" (`allow-edit` do combo): abre o MESMO formulário do
+     * "+" com o `id` do registro escolhido, em modo edição. A origem vai
+     * assinada com `edit` — o returnToCombo() do form alvo atualiza a option
+     * em vez de acrescentar outra. Sem o "+" (sem `create`) não há lápis: a
+     * tela de destino é a mesma, e a permissão dela é a do createAction.
+     *
+     * Nasce escondido quando não há registro escolhido; o JS (Mad.comboEdit e
+     * o change do select) mostra e esconde conforme a seleção.
+     */
+    public static function editButton(array $cfg, bool $disabled = false, bool $hasSelected = false): string
+    {
+        $create = self::createAction(['allowClassOnly' => true, 'edit' => true] + $cfg);
+        if ($create === null) {
+            return '';
+        }
+        $payload = [
+            'class'  => $create['class'],
+            'method' => $create['method'],
+            'url'    => $create['url'],
+            'token'  => $create['token'],
+            'field'  => (string) ($cfg['name'] ?? ''),
+        ];
+        $label = mad_t('mad.ui.edit');
+        $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+
+        return '<button type="button" class="mad-btn mad-btn-secondary mad-combo-edit-btn"'
+            . ' data-mad-combo-edit="' . $e(json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '"'
+            . ' onclick="Mad.comboEdit(this)"'
+            . ' aria-label="' . $e($label) . '" title="' . $e($label) . '"'
+            . ($hasSelected ? '' : ' hidden')
+            . ($disabled ? ' disabled' : '') . '>'
+            . '<i data-lucide="pencil" style="width:14px;height:14px;"></i></button>';
     }
 
     /**

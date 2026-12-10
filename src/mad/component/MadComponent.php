@@ -674,14 +674,13 @@ abstract class MadComponent
             return null;
         }
 
-        $response = (new MadResponse())
-            ->addComboOption(
-                $origin->field(),
-                (string) $id,
-                $label !== '' ? $label : $this->_resolveComboOriginLabel($origin, $id),
-                true,
-                $origin->component(),
-            );
+        $text = $label !== '' ? $label : $this->_resolveComboOriginLabel($origin, $id);
+
+        // Lápis (edit): a option já existe no combo — troca o rótulo dela.
+        // "+" (cadastro novo): acrescenta e seleciona.
+        $response = $origin->edit()
+            ? (new MadResponse())->updateComboOption($origin->field(), (string) $id, $text, true, $origin->component())
+            : (new MadResponse())->addComboOption($origin->field(), (string) $id, $text, true, $origin->component());
 
         if ($toast !== '') {
             $response->toast($toast, 'success');

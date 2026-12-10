@@ -47,6 +47,8 @@
      *   no-results-quick-register-class  string  Classe CSS do botao (padrao: 'mad-btn mad-btn-success mad-btn-sm')
      *   no-results-message              string  Mensagem quando nao ha resultados
      *
+     *   allow-edit      bool    (padrão false) lápis ao lado do "+" para editar o registro
+     *                           escolhido, no mesmo cadastro do "+". Precisa de `create`.
      *   create          string  'Classe::metodo' (ou 'Classe') — botão "+" ao lado do combo que
      *                           abre o cadastro; o returnToCombo() do form alvo devolve a option
      *                           nova selecionada (mesmo contrato do no-results-create-action)
@@ -584,6 +586,25 @@
         'key'          => $keyField,
         'display'      => $display,
     ], $disabled || $_isReadonly);
+
+    // Lápis (`allow-edit`): edita o registro escolhido no mesmo cadastro do "+".
+    // Desligado por padrão — app atual não muda. Só com "+" (`create`), que traz
+    // a permissão da tela de cadastro. O dbcombo é sempre de registro único:
+    // seleção múltipla fica de fora.
+    $__allowEdit = !empty($allowEdit) && $allowEdit !== 'false';
+    $_editBtn = ($__allowEdit && $_createBtn !== '')
+        ? \Mad\Form\MadNoResultsHelper::editButton([
+            'createAction' => is_string($create ?? null) ? $create : '',
+            'createLabel'  => is_string($createLabel ?? null) ? $createLabel : '',
+            'createIcon'   => is_string($createIcon ?? null) ? $createIcon : '',
+            'params'       => is_array($createParams ?? null) ? $createParams : [],
+            'name'         => $name,
+            'model'        => $model,
+            'database'     => $database,
+            'key'          => $keyField,
+            'display'      => $display,
+        ], $disabled || $_isReadonly, $selected !== null && (string) $selected !== '')
+        : '';
 @endphp
 {{-- Formulário em leitura (fw#498): rótulo e valor no lugar do controle. --}}
 @php $__rm = \Mad\Form\ReadMode::mode($__env); @endphp
@@ -633,7 +654,7 @@
             <option value="{{ $selected }}" selected {!! \Mad\Form\OutsideOption::ATTRS !!}>{{ \Mad\Form\OutsideOption::label() }}</option>
         @endif
     </select>
-    @if($_createBtn !== '')</div>{!! $_createBtn !!}</div>@endif
+    @if($_createBtn !== '')</div>{!! $_createBtn !!}{!! $_editBtn !!}</div>@endif
     @include('components.partials.options-error', ['optionsError' => $__optError])
     {{-- Slot de erro SEMPRE presente: MadResponse::fieldError() escreve em
          [data-field-error="campo"]. Sem o elemento no DOM a mensagem some. --}}

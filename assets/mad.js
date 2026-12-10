@@ -1672,6 +1672,34 @@ const Mad = {
         return this.go(c.class, c.method || 'show', params, url);
     },
 
+    // ── Lápis ao lado do "+" (`allow-edit` do <mad-dbcombo-field>) ──────────
+    // Abre o MESMO cadastro do "+", com o `id` do registro escolhido agora no
+    // combo (lido do <select> na hora do clique, não do render). A origem vai
+    // assinada com `edit`: o returnToCombo() do form alvo troca o rótulo da
+    // option (combo_update_option) em vez de acrescentar outra.
+    comboEdit(btn) {
+        let c = null;
+        try { c = JSON.parse(btn.getAttribute('data-mad-combo-edit') || 'null'); } catch (e) { c = null; }
+        if (!c || !c.class) return;
+        const row = btn.closest ? btn.closest('.mad-combo-create-row') : null;
+        const sel = row ? row.querySelector('select[data-mad-select]') : null;
+        const id  = sel ? sel.value : '';
+        if (!id) return;
+        const params = { id: id, _field_name: c.field || '' };
+        if (c.token) params._mad_origin = c.token;
+        const cmp = btn.closest ? btn.closest('[mad-component]') : null;
+        if (cmp) params._mad_origin_cmp = cmp.getAttribute('mad-id') || '';
+        const url = c.url ? this._urlWithParams(c.url, params) : undefined;
+        return this.go(c.class, c.method || 'show', params, url);
+    },
+
+    // O lápis só aparece com um registro escolhido: some quando o combo fica vazio.
+    _comboEditVisibility(sel) {
+        const row = sel.closest ? sel.closest('.mad-combo-create-row') : null;
+        const btn = row ? row.querySelector(':scope > .mad-combo-edit-btn') : null;
+        if (btn) btn.hidden = !sel.value;
+    },
+
     // ── Navegação inteligente: detecta página vs drawer/modal ──────────────
 
     async go(cls, method, params, friendlyUrl) {
@@ -2711,6 +2739,34 @@ const Mad = {
                             sel.dispatchEvent(new Event('change', { bubbles: true }));
                         }
                     }
+                    break;
+                }
+
+                // Lápis (`allow-edit`): o cadastro salvo volta e a option JÁ existente
+                // troca de rótulo; o change dispara de novo os campos que o combo
+                // preenche (auto-fill e cascatas), com o registro salvo.
+                case 'combo_update_option': {
+                    const sel = _madFindSelect(op.name, op.scope);
+                    if (!sel) {
+                        console.warn('[Mad] combo_update_option: <select> não encontrado para', op.name);
+                        break;
+                    }
+                    let opt = Array.from(sel.options).find(o => o.value === String(op.value));
+                    if (!opt) {
+                        opt = document.createElement('option');
+                        opt.value = op.value;
+                        sel.appendChild(opt);
+                    }
+                    opt.textContent = op.label;
+                    if (sel._madSelect) {
+                        sel._madSelect.addOption({ value: op.value, text: op.label });
+                        if (op.select !== false) sel._madSelect.addItem(op.value, true);
+                        sel._madSelect.refreshOptions(true);
+                        sel._madSelect.close();
+                    } else if (op.select !== false) {
+                        opt.selected = true;
+                    }
+                    sel.dispatchEvent(new Event('change', { bubbles: true }));
                     break;
                 }
 
@@ -5929,6 +5985,12 @@ if (document.readyState === 'loading') {
 } else {
     Mad._replayFlash();
 }
+
+// Lápis do combo (allow-edit): acompanha a seleção de qualquer combo de banco.
+document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t && t.matches && t.matches('select[data-mad-select]')) Mad._comboEditVisibility(t);
+});
 
 // ── number_format global (ex-builder.js, legado) ──────────────────────────
 // Usado por formatters de chart (EChart emite chamadas number_format(...) no

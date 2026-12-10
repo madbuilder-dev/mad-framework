@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.391.0] — 2026-12-10
+
+### Novidades
+
+- **Combo de banco (`<mad-dbcombo-field>`):** `allow-edit="true"` põe um lápis ao lado do `create` (+) que abre o cadastro do registro escolhido, em edição. Ao salvar, o rótulo da option troca no lugar e os campos preenchidos pelo registro atualizam. Desligado por padrão; sem permissão do cadastro, o lápis não aparece e a origem não é assinada.
+
 ## [5.390.2] — 2026-12-10
 
 ### Correções

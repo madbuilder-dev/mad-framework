@@ -292,6 +292,25 @@ class MadResponse
     }
 
     /**
+     * Troca o rótulo de uma option que JÁ está no combo (o registro foi editado
+     * pelo lápis) e a seleciona. Se a option não existe, acrescenta — mesmo
+     * efeito do addComboOption. Dispara o change do combo: os campos que ele
+     * preenche (auto-fill) e as cascatas rodam de novo com o registro salvo.
+     */
+    public function updateComboOption(string $name, string $value, string $label, bool $select = true, string $scope = ''): static
+    {
+        $this->ops[] = [
+            'op'     => 'combo_update_option',
+            'name'   => $name,
+            'value'  => $value,
+            'label'  => $label,
+            'select' => $select,
+            'scope'  => $scope,
+        ];
+        return $this;
+    }
+
+    /**
      * Recarrega as options de um `<mad-radio-field>` / `<mad-dbradio-field>`.
      *
      *   $response->reloadRadio('tipo', ['A' => 'Ativo', 'I' => 'Inativo'], selected: 'A');

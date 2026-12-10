@@ -37,6 +37,8 @@ final readonly class MadComboOrigin
         private string $component = '',
         /** @var array<string, string> */
         private array $params = [],
+        /** true = veio do lápis (editar o registro escolhido), false = do "+" (cadastro novo). */
+        private bool $edit = false,
     ) {}
 
     /**
@@ -62,13 +64,14 @@ final readonly class MadComboOrigin
             key:       (string)($payload['key']       ?? 'id') ?: 'id',
             component: (string)($payload['component'] ?? ''),
             params:    self::_params($payload['params'] ?? null),
+            edit:      ($payload['edit'] ?? false) === true,
         );
     }
 
     /** @return array<string, string> Formato aceito de volta por fromArray(). */
     public function toArray(): array
     {
-        return [
+        $out = [
             'field_name' => $this->field,
             'term'       => $this->term,
             'display'    => $this->display,
@@ -78,7 +81,20 @@ final readonly class MadComboOrigin
             'component'  => $this->component,
             'params'     => $this->params,
         ];
+        // Só aparece quando é edição: origem do "+" fica igual à de antes.
+        if ($this->edit) {
+            $out['edit'] = true;
+        }
+
+        return $out;
     }
+
+    /**
+     * Veio do lápis (`allow-edit`): o registro escolhido foi aberto para
+     * editar, e o returnToCombo() ATUALIZA o rótulo da option em vez de
+     * acrescentar uma nova.
+     */
+    public function edit(): bool { return $this->edit; }
 
     /**
      * Valores fixos que o combo declarou para a abertura (`:create-params` do
