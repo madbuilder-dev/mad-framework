@@ -12927,7 +12927,8 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
 
         // Image
         if ($cardImage) {
-            $imgVal = $row[$cardImage->field] ?? '';
+            // `visible-when` da coluna (fórum #365) vale no cartão como na tabela.
+            $imgVal = $cardImage->cellVisible($row) ? ($row[$cardImage->field] ?? '') : '';
             if ($imgVal) {
                 $html .= '<div class="mad-dg-card-image"><img src="' . htmlspecialchars($imgVal, ENT_QUOTES) . '" alt="" loading="lazy" /></div>';
             }
@@ -12939,20 +12940,20 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         $html .= '<div class="mad-dg-card-header">';
         $html .= '<div class="mad-dg-card-titles">';
         if ($cardTitle) {
-            $html .= '<span class="mad-dg-card-title">' . $cardTitle->renderValue($row[$cardTitle->field] ?? '', $row) . '</span>';
+            $html .= '<span class="mad-dg-card-title">' . ($cardTitle->cellVisible($row) ? $cardTitle->renderValue($row[$cardTitle->field] ?? '', $row) : '') . '</span>';
         }
         if ($cardSubtitle) {
-            $html .= '<span class="mad-dg-card-subtitle">' . $cardSubtitle->renderValue($row[$cardSubtitle->field] ?? '', $row) . '</span>';
+            $html .= '<span class="mad-dg-card-subtitle">' . ($cardSubtitle->cellVisible($row) ? $cardSubtitle->renderValue($row[$cardSubtitle->field] ?? '', $row) : '') . '</span>';
         }
         $html .= '</div>';
         if ($cardBadge) {
-            $html .= $cardBadge->renderValue($row[$cardBadge->field] ?? '', $row);
+            $html .= $cardBadge->cellVisible($row) ? $cardBadge->renderValue($row[$cardBadge->field] ?? '', $row) : '';
         }
         $html .= '</div>';
 
         // Highlight
         if ($cardHighlight) {
-            $html .= '<div class="mad-dg-card-highlight">' . $cardHighlight->renderValue($row[$cardHighlight->field] ?? '', $row) . '</div>';
+            $html .= '<div class="mad-dg-card-highlight">' . ($cardHighlight->cellVisible($row) ? $cardHighlight->renderValue($row[$cardHighlight->field] ?? '', $row) : '') . '</div>';
         }
 
         // Body fields
@@ -12960,7 +12961,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             $html .= '<div class="mad-dg-card-fields">';
             foreach ($cardBody as $col) {
                 $cellVal = $row[$col->field] ?? '';
-                if ($cellVal === '' || $cellVal === null) continue;
+                if ($cellVal === '' || $cellVal === null || !$col->cellVisible($row)) continue;
                 $hlCellStyle = ltrim(static::cellHighlightStyle($rowHighlight, $col), ';');
                 $html .= '<div class="mad-dg-card-field' . static::cellHighlightClass($rowHighlight, $col) . '"'
                         . ($hlCellStyle !== '' ? ' style="' . htmlspecialchars($hlCellStyle, ENT_QUOTES) . '"' : '')

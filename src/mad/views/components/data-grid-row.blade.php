@@ -51,10 +51,12 @@
     @foreach($visibleColumns as $col)
     @php
         $cellVal  = $row[$col->field] ?? '';
-        $rendered = $col->renderValue($cellVal, $row, $_lastRow);
+        // `visible-when` da coluna (fórum #365): a célula desta linha fica vazia.
+        $_cellOn  = $col->cellVisible($row);
+        $rendered = $_cellOn ? $col->renderValue($cellVal, $row, $_lastRow) : '';
         // Para colunas dbcombo / dbunique-search em modo nao-inline, exibir
         // o LABEL do registro relacionado em vez do ID cru.
-        if ($col->editable && (string)$cellVal !== '' && in_array($col->editType, ['dbcombo','dbunique-search'], true)) {
+        if ($_cellOn && $col->editable && (string)$cellVal !== '' && in_array($col->editType, ['dbcombo','dbunique-search'], true)) {
             $lbl = '';
             if ($col->editType === 'dbcombo' && isset($editComboOptions[$col->field][(string)$cellVal])) {
                 $lbl = $editComboOptions[$col->field][(string)$cellVal];
@@ -65,7 +67,9 @@
         }
     @endphp
     <td class="mad-dg-cell{{ $col->nowrapClass() }}{{ $col->cellClass($cellVal) }}{{ \Mad\Grid\MadDataGrid::cellHighlightClass($_hl, $col) }}"{!! $col->cardAttrs($rendered) !!}@if($col->editable) data-col="{{ $col->fieldKey }}"@endif :class="{ 'mad-dg-col-hidden': isColHidden('{{ $col->colKey() }}') }" style="text-align:{{ $col->alignCss() }}{{ \Mad\Grid\MadDataGrid::cellHighlightStyle($_hl, $col) }};">
-        @if($col->editable)
+        @if(! $_cellOn)
+        {{-- célula vazia nesta linha (visible-when) --}}
+        @elseif($col->editable)
         @php
             $editInitVal = $cellVal;
             if ($col->editType === 'date' && !empty($cellVal)) {

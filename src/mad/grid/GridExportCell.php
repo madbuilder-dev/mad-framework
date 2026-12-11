@@ -101,6 +101,12 @@ final class GridExportCell
      */
     public static function forXlsx(GridColumn $col, mixed $value, array $row = []): array
     {
+        // 0. `visible-when` da coluna (fórum #365): a célula vazia da tela sai
+        //    vazia na planilha. Sem a linha (amostra de tipo) não há o que avaliar.
+        if ($row !== [] && !$col->cellVisible($row)) {
+            return self::blank();
+        }
+
         // 1. Transform do projeto (callable): a grid mostra o que ele devolve.
         if ($col->hasTransform && is_callable($col->transform)) {
             return self::text(self::plainText($col->renderValue($value, $row)));
@@ -223,6 +229,10 @@ final class GridExportCell
      */
     public static function displayText(GridColumn $col, mixed $value, array $row = []): string
     {
+        // `visible-when` da coluna (fórum #365): vazia como na tela.
+        if ($row !== [] && !$col->cellVisible($row)) {
+            return '';
+        }
         if ($col->mediaFormat !== '' && !($col->hasTransform && is_callable($col->transform))) {
             return MadMediaFormatter::renderPlain($value);
         }

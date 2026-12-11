@@ -517,7 +517,7 @@ class MadGridExporter
                         $zebraClass = ($zebraCounter % 2 === 1) ? ' class="zebra"' : '';
                         $html .= '<tr' . $zebraClass . '>';
                         foreach ($columns as $col) {
-                            $val   = $col->renderValueForPdf($item['data'][$col->field] ?? '', $item['data'], $lastRow);
+                            $val   = $col->cellVisible($item['data']) ? $col->renderValueForPdf($item['data'][$col->field] ?? '', $item['data'], $lastRow) : ''; // visible-when (#365)
                             $class = match ($col->align ?? '') {
                                 'center' => ' class="center"', 'right' => ' class="right"', default => '',
                             };
@@ -544,7 +544,7 @@ class MadGridExporter
                 $zebraClass = ($r % 2 === 1) ? ' class="zebra"' : '';
                 $html .= '<tr' . $zebraClass . '>';
                 foreach ($columns as $col) {
-                    $val   = $col->renderValueForPdf($row[$col->field] ?? '', $row, $lastRow);
+                    $val   = $col->cellVisible($row) ? $col->renderValueForPdf($row[$col->field] ?? '', $row, $lastRow) : ''; // visible-when (#365)
                     $class = match ($col->align ?? '') {
                         'center' => ' class="center"', 'right' => ' class="right"', default => '',
                     };

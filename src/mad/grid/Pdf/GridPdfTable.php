@@ -272,7 +272,8 @@ final class GridPdfTable
         $r = new GridPdfRow('data');
         $st = $this->style('data', $zebra);
         foreach ($this->columns as $i => $col) {
-            $val = $col->renderValueForPdf($row[$col->field] ?? '', $row, $lastRow);
+            // `visible-when` da coluna (fórum #365): vazia como na tela.
+            $val = $col->cellVisible($row) ? $col->renderValueForPdf($row[$col->field] ?? '', $row, $lastRow) : '';
             $r->cells[] = $this->cell($i, 1, self::align($col), $st, $this->valueItems($val, $st));
         }
 

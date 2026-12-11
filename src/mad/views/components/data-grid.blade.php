@@ -1317,10 +1317,12 @@
                         @foreach($visibleColumns as $col)
                         @php
                             $cellVal  = $row[$col->field] ?? '';
-                            $rendered = $col->renderValue($cellVal, $row, $_lastRow ?? null);
+                            // `visible-when` da coluna (fórum #365): a célula desta linha fica vazia.
+                            $_cellOn  = $col->cellVisible($row);
+                            $rendered = $_cellOn ? $col->renderValue($cellVal, $row, $_lastRow ?? null) : '';
                             // Para colunas dbcombo / dbunique-search em modo nao-inline, exibir
                             // o LABEL do registro relacionado em vez do ID cru.
-                            if ($col->editable && (string)$cellVal !== '' && in_array($col->editType, ['dbcombo','dbunique-search'], true)) {
+                            if ($_cellOn && $col->editable && (string)$cellVal !== '' && in_array($col->editType, ['dbcombo','dbunique-search'], true)) {
                                 $lbl = '';
                                 if ($col->editType === 'dbcombo' && isset($editComboOptions[$col->field][(string)$cellVal])) {
                                     $lbl = $editComboOptions[$col->field][(string)$cellVal];
@@ -1331,7 +1333,9 @@
                             }
                         @endphp
                         <td class="mad-dg-cell{{ $col->nowrapClass() }}{{ $col->cellClass($cellVal) }}{{ \Mad\Grid\MadDataGrid::cellHighlightClass($_hl, $col) }}"{!! $col->cardAttrs($rendered) !!}@if($col->editable) data-col="{{ $col->fieldKey }}"@endif :class="{ 'mad-dg-col-hidden': isColHidden('{{ $col->colKey() }}') }" style="text-align:{{ $col->alignCss() }}{{ \Mad\Grid\MadDataGrid::cellHighlightStyle($_hl, $col) }};">
-                            @if($col->editable)
+                            @if(! $_cellOn)
+                            {{-- célula vazia nesta linha (visible-when) --}}
+                            @elseif($col->editable)
                             @php
                                 $editInitVal = $cellVal;
                                 if ($col->editType === 'date' && !empty($cellVal)) {
@@ -1429,10 +1433,12 @@
                         @foreach($visibleColumns as $col)
                         @php
                             $cellVal  = $row[$col->field] ?? '';
-                            $rendered = $col->renderValue($cellVal, $row, $_lastRow ?? null);
+                            // `visible-when` da coluna (fórum #365): a célula desta linha fica vazia.
+                            $_cellOn  = $col->cellVisible($row);
+                            $rendered = $_cellOn ? $col->renderValue($cellVal, $row, $_lastRow ?? null) : '';
                             // Para colunas dbcombo / dbunique-search em modo nao-inline, exibir
                             // o LABEL do registro relacionado em vez do ID cru.
-                            if ($col->editable && (string)$cellVal !== '' && in_array($col->editType, ['dbcombo','dbunique-search'], true)) {
+                            if ($_cellOn && $col->editable && (string)$cellVal !== '' && in_array($col->editType, ['dbcombo','dbunique-search'], true)) {
                                 $lbl = '';
                                 if ($col->editType === 'dbcombo' && isset($editComboOptions[$col->field][(string)$cellVal])) {
                                     $lbl = $editComboOptions[$col->field][(string)$cellVal];
@@ -1443,7 +1449,9 @@
                             }
                         @endphp
                         <td class="mad-dg-cell{{ $col->nowrapClass() }}{{ $col->cellClass($cellVal) }}{{ \Mad\Grid\MadDataGrid::cellHighlightClass($_hl, $col) }}"{!! $col->cardAttrs($rendered) !!}@if($col->editable) data-col="{{ $col->fieldKey }}"@endif :class="{ 'mad-dg-col-hidden': isColHidden('{{ $col->colKey() }}') }" style="text-align:{{ $col->alignCss() }}{{ \Mad\Grid\MadDataGrid::cellHighlightStyle($_hl, $col) }};">
-                            @if($col->editable)
+                            @if(! $_cellOn)
+                            {{-- célula vazia nesta linha (visible-when) --}}
+                            @elseif($col->editable)
                             @php
                                 $editInitVal = $cellVal;
                                 if ($col->editType === 'date' && !empty($cellVal)) {
@@ -1613,7 +1621,7 @@
                 </label>
                 @endif
                 @if($cardImage)
-                @php $imgVal = $row[$cardImage->field] ?? ''; @endphp
+                @php $imgVal = $cardImage->cellVisible($row) ? ($row[$cardImage->field] ?? '') : ''; @endphp
                 @if($imgVal)
                 <div class="mad-dg-card-image">
                     <img src="{{ $imgVal }}" alt="" loading="lazy" />
@@ -1626,20 +1634,20 @@
                     <div class="mad-dg-card-header">
                         <div class="mad-dg-card-titles">
                             @if($cardTitle)
-                            <span class="mad-dg-card-title">{!! $cardTitle->renderValue($row[$cardTitle->field] ?? '', $row) !!}</span>
+                            <span class="mad-dg-card-title">{!! $cardTitle->cellVisible($row) ? $cardTitle->renderValue($row[$cardTitle->field] ?? '', $row) : '' !!}</span>
                             @endif
                             @if($cardSubtitle)
-                            <span class="mad-dg-card-subtitle">{!! $cardSubtitle->renderValue($row[$cardSubtitle->field] ?? '', $row) !!}</span>
+                            <span class="mad-dg-card-subtitle">{!! $cardSubtitle->cellVisible($row) ? $cardSubtitle->renderValue($row[$cardSubtitle->field] ?? '', $row) : '' !!}</span>
                             @endif
                         </div>
                         @if($cardBadge)
-                        {!! $cardBadge->renderValue($row[$cardBadge->field] ?? '', $row) !!}
+                        {!! $cardBadge->cellVisible($row) ? $cardBadge->renderValue($row[$cardBadge->field] ?? '', $row) : '' !!}
                         @endif
                     </div>
 
                     {{-- Highlight (money / primary value) --}}
                     @if($cardHighlight)
-                    <div class="mad-dg-card-highlight">{!! $cardHighlight->renderValue($row[$cardHighlight->field] ?? '', $row) !!}</div>
+                    <div class="mad-dg-card-highlight">{!! $cardHighlight->cellVisible($row) ? $cardHighlight->renderValue($row[$cardHighlight->field] ?? '', $row) : '' !!}</div>
                     @endif
 
                     {{-- Body fields --}}
@@ -1647,7 +1655,7 @@
                     <div class="mad-dg-card-fields">
                         @foreach($cardBody as $col)
                         @php $cellVal = $row[$col->field] ?? ''; $_hlCellStyle = ltrim(\Mad\Grid\MadDataGrid::cellHighlightStyle($_hl, $col), ';'); @endphp
-                        @if($cellVal !== '' && $cellVal !== null)
+                        @if($cellVal !== '' && $cellVal !== null && $col->cellVisible($row))
                         <div class="mad-dg-card-field{{ \Mad\Grid\MadDataGrid::cellHighlightClass($_hl, $col) }}"@if($_hlCellStyle !== '') style="{{ $_hlCellStyle }}"@endif :class="{ 'mad-dg-col-hidden': isColHidden('{{ $col->colKey() }}') }">
                             <span class="mad-dg-card-field-label">{{ $col->label }}</span>
                             <span class="mad-dg-card-field-value">{!! $col->renderValue($cellVal, $row) !!}</span>

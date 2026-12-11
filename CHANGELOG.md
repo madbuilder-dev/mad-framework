@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.392.0] — 2026-12-11
+
+### Novidades
+
+- **Listagem (grid):** `visible-when` na `<mad-col>` da listagem, como já havia no detalhe. A coluna e o título continuam; nas linhas em que a condição não vale (`{tipo} == 'A'`, com os campos da própria linha) a célula fica vazia na tela, nos cartões e nas exportações em PDF, planilha e CSV.
+
 ## [5.391.0] — 2026-12-10
 
 ### Novidades

@@ -102,13 +102,15 @@ final class GridRowRenderer
 
         foreach ($this->columns as $i => $col) {
             $c        = $this->cells[$i];
-            $rendered = $col->renderValue($row[$c['field']] ?? '', $row, $lastRow);
+            // `visible-when` da coluna (fórum #365): a célula desta linha fica vazia.
+            $on       = $col->cellVisible($row);
+            $rendered = $on ? $col->renderValue($row[$c['field']] ?? '', $row, $lastRow) : '';
             $cellHl   = $hl !== null ? MadDataGrid::cellHighlightStyle($hl, $col) : '';
             $style    = $c['align'] !== 'left' || $cellHl !== '' ? 'text-align:' . $c['align'] . $cellHl . ';' : '';
             $short    = $col->wrapWords && GridColumn::isShortText($row[$c['field']] ?? null) ? ' mad-dg-cell-short' : '';
             $html .= '<td class="' . $c['class'] . $short . ($hl !== null ? e(MadDataGrid::cellHighlightClass($hl, $col)) : '') . '"' . $col->cardAttrs($rendered) . ' data-k="' . e($c['fk']) . '"'
                 . ($style !== '' ? ' style="' . e($style) . '"' : '')
-                . '>' . $col->cellHtml($rendered, $row) . '</td>';
+                . '>' . ($on ? $col->cellHtml($rendered, $row) : '') . '</td>';
         }
         $html .= '</tr>';
 

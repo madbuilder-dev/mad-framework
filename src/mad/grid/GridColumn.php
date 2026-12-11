@@ -148,10 +148,15 @@ class GridColumn
     /**
      * Mostra o valor da célula só nas linhas em que a expressão vale (fórum
      * #365): `{campo} == 'A'`, com `{campo}` lido da própria linha, como o
-     * `visible-when` dos campos. Hoje só a listagem do <mad-detail-form> usa
-     * (as linhas dela são montadas no navegador). '' = sempre.
+     * `visible-when` dos campos. '' = sempre.
+     *
+     * No <mad-detail-form> quem avalia é o navegador (as linhas mudam ali). Na
+     * listagem (<mad-grid>) é o servidor, por {@see cellVisible()}: a célula
+     * sai vazia na tela, nos cartões e nas exportações.
      */
     public string  $visibleWhen = '';
+    /** @var list<string>|false|null campos que a condição lê; false = fora do que o servidor entende */
+    private array|false|null $visibleWhenRefs = null;
     public string  $evaluate   = '';          // expression: '{valor} * {quantidade}'
 
     // ── Saldo acumulado (running balance) ─────────────────────────────────
@@ -557,8 +562,61 @@ class GridColumn
     /** Condição por linha da célula (ver {@see $visibleWhen}). */
     public function visibleWhen(string $expr): self
     {
-        $this->visibleWhen = trim($expr);
+        $this->visibleWhen     = trim($expr);
+        $this->visibleWhenRefs = null;
         return $this;
+    }
+
+    /**
+     * A célula desta linha mostra o valor? (`visible-when` da coluna, fórum
+     * #365, na listagem.)
+     *
+     * Mesmas regras do detalhe, que avalia no navegador: `{campo}` é o valor
+     * do campo NESTA linha, e campo que a linha não tem vale vazio. Quem
+     * avalia é o {@see \Mad\Form\WhenCondition}, o mesmo do `*-when` dos
+     * campos no servidor: analisador próprio, sem eval — a expressão nunca
+     * executa código. O que ele não entende (função, `.length`,
+     * `{combo->campo}`, valor que não é texto) deixa a célula como sempre foi:
+     * visível, como a expressão inválida no detalhe.
+     *
+     * @param array<string, mixed> $row a linha como a grade monta (`__record` incluso)
+     */
+    public function cellVisible(array $row): bool
+    {
+        if ($this->visibleWhen === '') {
+            return true;
+        }
+        if ($this->visibleWhenRefs === null) {
+            $this->visibleWhenRefs = \Mad\Form\WhenCondition::fieldRefs($this->visibleWhen) ?? false;
+        }
+        if ($this->visibleWhenRefs === false) {
+            return true;
+        }
+        $values = [];
+        foreach ($this->visibleWhenRefs as $f) {
+            $values[$f] = self::whenValue(GridRenderHelpers::rowValue($row, $f));
+        }
+
+        return \Mad\Form\WhenCondition::evaluate($this->visibleWhen, $values) ?? true;
+    }
+
+    /** Valor da linha como o `{campo}` da condição o lê: texto, número, booleano ou vazio. */
+    private static function whenValue(mixed $v): mixed
+    {
+        if ($v === null || is_scalar($v)) {
+            return $v;
+        }
+        if ($v instanceof \BackedEnum) {
+            return $v->value;
+        }
+        if ($v instanceof \DateTimeInterface) {
+            return $v->format('Y-m-d H:i:s');
+        }
+        if ($v instanceof \Stringable) {
+            return (string) $v;
+        }
+
+        return $v; // lista/objeto: o avaliador responde "não sei" e a célula fica visível
     }
 
     /** Verifica se a coluna deve ser exibida (avalia displayCondition se definida). */
