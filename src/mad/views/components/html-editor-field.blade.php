@@ -61,7 +61,11 @@
                     . 'codesample hr nonbreaking pagebreak quickbars '
                     . 'directionality';
 
-    $defaultToolbar = 'undo redo | blocks fontsize | '
+    // fw#697 — o app serve o TinyMCE 5 (public/app/lib/include/builder/tinymce),
+    // que descarta sem aviso os nomes do TinyMCE 6 (`blocks`, `fontsize`…): a
+    // barra ficava sem a lista de títulos e sem o tamanho da letra. Os nomes do
+    // 5 (`formatselect`, `fontsizeselect`) também valem no 6.
+    $defaultToolbar = 'undo redo | formatselect fontsizeselect | '
                     . 'bold italic underline strikethrough | forecolor backcolor | '
                     . 'alignleft aligncenter alignright alignjustify | '
                     . 'bullist numlist outdent indent | '
@@ -72,6 +76,13 @@
 
     $effPlugins = $plugins !== '' ? $plugins : $defaultPlugins;
     $effToolbar = $toolbar !== '' ? $toolbar : $defaultToolbar;
+    // Barra própria escrita com os nomes do TinyMCE 6 (a documentação mostrava
+    // `blocks fontsize`): troca pelos do 5, que o editor servido entende.
+    $effToolbar = preg_replace_callback(
+        '/(?<![\w-])(blocks|fontsize|fontfamily|styles)(?![\w-])/',
+        fn ($m) => ['blocks' => 'formatselect', 'fontsize' => 'fontsizeselect', 'fontfamily' => 'fontselect', 'styles' => 'styleselect'][$m[1]],
+        (string) $effToolbar
+    );
     $effMenubar = $menubar === '' ? $defaultMenubar : $menubar; // 'false' desliga
     $effLocale  = $locale  !== '' ? $locale  : 'pt_BR';
     $effSkin    = $skin    !== '' ? $skin    : 'oxide';

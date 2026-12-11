@@ -41,7 +41,8 @@
              ancestral comum, que é o overlay). --}}
         <div class="mad-ui mad-drawer-overlay {{ $sideClass }} {{ $class }}"
              data-mad-overlay="drawer" data-mad-overlay-name="{{ $name }}" data-mad-dismissible="{{ $dismissible ? '1' : '0' }}"
-             data-mad-close-on-backdrop="{{ $closeOnBackdrop ? '1' : '0' }}"{!! $confirmCloseAttrs !!}
+             data-mad-close-on-backdrop="{{ $closeOnBackdrop ? '1' : '0' }}"
+             role="dialog" aria-modal="true"@if($title) aria-label="{{ $title }}"@endif{!! $confirmCloseAttrs !!}
              x-show="open"
              x-transition>
             <div class="mad-drawer" style="width:{{ $width }};">

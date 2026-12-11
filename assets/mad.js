@@ -5474,6 +5474,137 @@ const MadOverlayEsc = {
 };
 MadOverlayEsc.bind();
 
+// ── Foco preso na gaveta / modal do TOPO (fw#698) ───────────────────────────
+// Com a gaveta aberta, o Tab passava do último campo para o menu e o topo da
+// casca, atrás da área escura: quem usa teclado ou leitor de tela "sumia" da
+// gaveta. Padrão de diálogo modal do WAI-ARIA: Tab no último volta ao
+// primeiro, Shift+Tab no primeiro vai ao último, e o foco que está atrás da
+// camada (o botão que abriu a gaveta, o <body>) entra nela no próximo Tab.
+//
+// Bubble no window e respeitando o defaultPrevented: quem já cuida do Tab
+// (célula do grid, combo, seletor) decide antes. O que está POR CIMA da camada
+// (lista do combo levada para o <body>, aviso) não é puxado de volta. Com um
+// diálogo ou confirmação aberto por cima, o foco é dele: a trava não age.
+const MadFocusTrap = {
+    /** O que tem foco próprio por cima da camada. A lista aberta do combo não entra: ela fica num campo da camada. */
+    blockers() {
+        return MadOverlayEsc.BLOCKERS.split(',').map((s) => s.trim())
+            .filter((s) => s && s !== '.mad-sel-dropdown').join(', ');
+    },
+
+    /** Camada que segura o foco agora, ou null. */
+    layer(doc) {
+        doc = doc || document;
+        for (const b of doc.querySelectorAll(this.blockers())) {
+            if (MadOverlayEsc._visible(b)) return null;
+        }
+        return MadOverlayEsc.top(doc);
+    },
+
+    /** O Tab para nele? (link, botão, campo, tabindex >= 0…, habilitado e visível) */
+    tabbable(el) {
+        const tag = (el.tagName || '').toLowerCase();
+        const ti  = el.getAttribute('tabindex');
+        if (ti !== null && ti !== '' && parseInt(ti, 10) < 0) return false;
+        const ce  = el.getAttribute('contenteditable');
+        const can = (ti !== null && ti !== '')
+            || ((tag === 'a' || tag === 'area') && el.getAttribute('href') !== null)
+            || tag === 'button' || tag === 'select' || tag === 'textarea' || tag === 'iframe'
+            || (tag === 'input' && (el.getAttribute('type') || '').toLowerCase() !== 'hidden')
+            || (ce !== null && ce.toLowerCase() !== 'false');
+        if (!can || el.disabled) return false;
+        if (el.closest && el.closest('[inert], fieldset[disabled]')) return false;
+        return MadOverlayEsc._visible(el);
+    },
+
+    /** Paradas do Tab dentro da camada, na ordem do documento. */
+    stops(layer) {
+        return [...layer.querySelectorAll('*')].filter((el) => this.tabbable(el));
+    },
+
+    /** z-index do ramo: o primeiro numérico, de cima para baixo (0 = auto). */
+    _branchZ(nodes) {
+        for (const n of nodes) {
+            const cs = window.getComputedStyle ? window.getComputedStyle(n) : null;
+            const z  = parseInt(cs ? cs.zIndex : '', 10);
+            if (!isNaN(z)) return z;
+        }
+        return 0;
+    },
+
+    /**
+     * `el` (fora da camada) está pintado POR CIMA dela? Compara os ramos a
+     * partir do ancestral comum: maior z-index ganha; empate, o que vem depois.
+     * O <body> e quem contém a camada ficam atrás.
+     */
+    above(el, layer) {
+        const chain = (n) => { const a = []; for (; n; n = n.parentElement) a.unshift(n); return a; };
+        const a = chain(el), b = chain(layer);
+        let i = 0;
+        while (i < a.length && i < b.length && a[i] === b[i]) i++;
+        if (i === 0 || i >= a.length) return false;
+        if (i >= b.length) return true;
+        const za = this._branchZ(a.slice(i)), zb = this._branchZ(b.slice(i));
+        if (za !== zb) return za > zb;
+        const kids = [...a[i - 1].children];
+        return kids.indexOf(a[i]) > kids.indexOf(b[i]);
+    },
+
+    /** O foco está atrás da camada (na casca, no <body>, em lugar nenhum)? */
+    behind(el, layer) {
+        if (!el) return true;
+        if (layer.contains(el)) return false;
+        return !this.above(el, layer);
+    },
+
+    /** Tab que o navegador ia levar para fora: vai para a outra ponta. */
+    onKeydown(e) {
+        if (e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+        const T = MadFocusTrap;
+        const layer = T.layer();
+        if (!layer) return;
+        const active = document.activeElement;
+        const stops  = T.stops(layer);
+        if (!stops.length) {
+            if (T.behind(active, layer) || layer.contains(active)) e.preventDefault();
+            return;
+        }
+        const first = stops[0], last = stops[stops.length - 1];
+        let to = null;
+        if (T.behind(active, layer)) to = e.shiftKey ? last : first;
+        else if (layer.contains(active)) {
+            if (!e.shiftKey && active === last) to = first;
+            else if (e.shiftKey && active === first) to = last;
+        }
+        if (to) {
+            e.preventDefault();
+            to.focus();
+            return;
+        }
+        // Tab que o navegador resolve (grupo de rádio, tabindex > 0, campo
+        // dentro de um iframe): se o foco cair atrás da camada, volta (onFocusIn).
+        T._tab = { layer, shift: !!e.shiftKey };
+        setTimeout(() => { T._tab = null; }, 0);
+    },
+
+    onFocusIn(e) {
+        const T = MadFocusTrap;
+        const tab = T._tab;
+        if (!tab || !tab.layer.isConnected || !T.behind(e.target, tab.layer)) return;
+        T._tab = null;
+        const stops = T.stops(tab.layer);
+        if (stops.length) (tab.shift ? stops[stops.length - 1] : stops[0]).focus();
+    },
+
+    bind() {
+        if (window.__madFocusTrapBound) return;
+        window.__madFocusTrapBound = true;
+        window.addEventListener('keydown', MadFocusTrap.onKeydown);
+        window.addEventListener('focusin', MadFocusTrap.onFocusIn, true);
+    },
+};
+MadFocusTrap.bind();
+
 // ── Aviso ao sair com alteração não salva (fw#632) ──────────────────────────
 // Opt-in: `confirm-leave` no <mad-form>, `protected static bool $confirmLeave
 // = true;` na tela (vale para a tela inteira) ou a opção global

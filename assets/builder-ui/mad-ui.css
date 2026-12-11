@@ -1356,6 +1356,27 @@ a.mad-btn.mad-when-disabled {
 }
 .mad-btn-link:hover { opacity: .75; }
 
+/* Botão que é link (<a class="mad-btn …">: página de erro, <mad-btn href>):
+   o `a:hover` do tema (notch: --button-text-color-hover, #202020) passava
+   por cima da cor da variante — texto escuro sobre o fundo escuro do primário
+   (fw#698). Repete no hover a cor de cada variante; a:hover não ganha de
+   a.classe:hover. */
+a.mad-btn-default:hover { color: var(--mad-bg); }
+a.mad-btn-primary:hover { color: var(--mad-primary-fg); }
+a.mad-btn-secondary:hover,
+a.mad-btn-outline:hover,
+a.mad-btn-ghost:hover { color: var(--mad-text); }
+a.mad-btn-danger:hover,
+a.mad-btn-destructive:hover { color: var(--mad-danger-fg, #fff); }
+a.mad-btn-success:hover { color: var(--mad-success-fg, #fff); }
+a.mad-btn-warning:hover { color: var(--mad-warning-fg, #fff); }
+a.mad-btn-info:hover { color: var(--mad-info-fg, #fff); }
+a.mad-btn-outline-danger:hover { color: var(--mad-danger, #ef4444); }
+a.mad-btn-outline-success:hover { color: var(--mad-success, #22c55e); }
+a.mad-btn-outline-warning:hover { color: var(--mad-warning, #f59e0b); }
+a.mad-btn-outline-primary:hover,
+a.mad-btn-link:hover { color: var(--mad-primary-ink, var(--mad-primary)); }
+
 /* Tamanhos */
 .mad-btn-sm {
   min-height: 30px;

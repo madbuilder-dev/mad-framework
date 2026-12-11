@@ -34,6 +34,15 @@
   display:block; height:auto; min-height:0;
   background:none; border:0; border-radius:0; overflow:visible;
 }
+/* Mensagem nova aberta pelo endereço próprio (/app/comunicacao/mensagem,
+   fw#696): o corpo da janela flutuante numa página — cartão com o título no
+   topo, na largura da janela expandida. Sem o .mad-mailbox em volta o form
+   saía cru: os tokens e o .cp-* só valem dentro dele. */
+.mad-mailbox.mad-mail-compose-page{
+  display:block; height:auto; min-height:0; max-width:760px; margin:0 auto; overflow:visible;
+}
+.mad-mail-compose-page .cp-head{cursor:default; border-radius:14px 14px 0 0}
+.mad-mail-compose-page .cp-host{overflow:visible}
 .mad-mailbox[data-theme="dark"]{
   --bg:#0e0f13; --surface:#16171d; --panel:#131419; --panel-2:#181a21;
   --border:#25272f; --border-2:#2d2f39;

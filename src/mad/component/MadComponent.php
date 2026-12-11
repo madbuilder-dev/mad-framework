@@ -2980,6 +2980,13 @@ abstract class MadComponent
                 $args[] = $param->getDefaultValue();
             } elseif ($type instanceof \ReflectionNamedType && $type->allowsNull()) {
                 $args[] = null;
+            } elseif ($type instanceof \ReflectionNamedType
+                && in_array($type->getName(), ['int', 'float', 'string', 'bool'], true)) {
+                // Faltou o valor de um parâmetro escalar obrigatório (`onOpen(int $id)`
+                // aberto sem `?id=`, fw#699). O pedido inteiro não cabe nele: era o
+                // TypeError com o código da tela na página de erro. É o "não
+                // encontrado" de um registro que não existe.
+                throw new \Illuminate\Database\Eloquent\ModelNotFoundException();
             } else {
                 return $this->$method($data);
             }

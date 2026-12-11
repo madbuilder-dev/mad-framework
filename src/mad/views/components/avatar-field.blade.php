@@ -66,12 +66,17 @@
         $maxSize = '5MB';
     }
 
-    // Hint de formatos (ex.: "PNG ou JPEG")
-    $acceptParts = array_map(function($t) {
-        return strtoupper(str_replace(['image/', 'application/', '+xml'], '', trim($t)));
-    }, explode(',', $accept));
+    // Hint de formatos (ex.: "PNG ou JPEG"). `image/*` (qualquer imagem) vira
+    // "Imagens": tirar o "image/" deixava só o "*" na dica (fw#697).
+    $acceptParts = array_values(array_unique(array_filter(array_map(function($t) {
+        $t = trim($t);
+        if (strtolower($t) === 'image/*') {
+            return mad_t('mad.ui.accept_images');
+        }
+        return strtoupper(str_replace(['image/', 'application/', '+xml'], '', $t));
+    }, explode(',', (string) $accept)), fn ($p) => $p !== '')));
     $acceptHint = count($acceptParts) > 1
-        ? implode(', ', array_slice($acceptParts, 0, -1)) . ' ou ' . end($acceptParts)
+        ? implode(', ', array_slice($acceptParts, 0, -1)) . ' ' . mad_t('mad.ui.accept_or') . ' ' . end($acceptParts)
         : ($acceptParts[0] ?? '');
 
     // `public` (#244): grava em _public/ com endereço fixo e sem login

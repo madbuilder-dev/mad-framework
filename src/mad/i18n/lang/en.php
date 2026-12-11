@@ -1022,6 +1022,8 @@ return [
             'confirm'                   => 'Confirm',
             'max_size'                  => 'Max',
             'max_size_lc'               => 'max.',
+            'accept_images'             => 'Images',
+            'accept_or'                 => 'or',
             'camera'                    => 'Camera',
             'save'                      => 'Save',
             'update'                    => 'Update',

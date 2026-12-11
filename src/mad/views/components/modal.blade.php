@@ -36,7 +36,8 @@
          e com o botão descendo E subindo na área escura. --}}
     <div class="mad-modal-overlay{{ $atTop ? ' mad-modal-overlay--top' : '' }} {{ $class }}"
          data-mad-overlay="modal" data-mad-overlay-name="{{ $name }}" data-mad-dismissible="{{ $dismissible ? '1' : '0' }}"
-         data-mad-close-on-backdrop="{{ $closeOnBackdrop ? '1' : '0' }}"{!! $confirmCloseAttrs !!}
+         data-mad-close-on-backdrop="{{ $closeOnBackdrop ? '1' : '0' }}"
+         role="dialog" aria-modal="true"@if($title) aria-label="{{ $title }}"@endif{!! $confirmCloseAttrs !!}
          x-show="open"
          x-transition>
         <div class="mad-modal" style="max-width:{{ $maxW }};"@if($draggable) data-mad-draggable="1"@endif>

@@ -12,6 +12,26 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.392.3] — 2026-12-11
+
+### Correções
+
+- **Layout:** com a gaveta ou a janela aberta, o Tab fica nela: do último campo volta ao primeiro, e o leitor de tela não lê mais o menu e o topo que estão atrás.
+- **Tema:** botão que é link, como o da página "sem permissão", mantém a cor do texto ao passar o mouse. Antes o texto ficava escuro sobre o fundo escuro.
+- **Campos:** a barra padrão do editor de texto volta a ter a lista de títulos e o tamanho da letra. Barra própria escrita com `blocks fontsize` também passa a mostrar os dois.
+- **Upload:** a foto de perfil com `accept="image/*"` mostra "Imagens" na dica, em vez de "*".
+- **Rotas:** abrir pelo endereço uma tela que precisa de um número sem informá-lo, como uma notificação sem o número, mostra "Registro não encontrado" em vez de uma página de erro.
+- **App gerado:** a ajuda das Abilities nos Tokens de API mostra o nome completo, `mad.api:<ability>`.
+- **App gerado:** em Documentos, o botão Salvar de "+ Nova pasta" volta ao tamanho e à letra normais.
+- **App gerado:** Módulos e Contatos do site abertos pelo endereço sem um registro mostram "Registro não encontrado", em vez de um formulário vazio que não salvava.
+- **Correio:** a mensagem nova aberta pelo endereço próprio aparece num cartão com título, com os campos e os botões no estilo da caixa de mensagens.
+- **Chat:** com MySQL, o Consumo de IA volta a registrar as chamadas, e o limite de uso passa a contar o gasto.
+- **Tema:** no tema ERP, a fonte e as medidas do próprio tema voltam a valer em todo o casco.
+
+### Atenção
+
+- **Tema:** apps com o tema ERP mudam um pouco de aparência: o topo, as abas e o menu passam para a fonte IBM Plex Sans do tema, que estava sendo ignorada. Confira as telas depois de atualizar.
+
 ## [5.392.2] — 2026-12-11
 
 ### Correções

@@ -1014,6 +1014,8 @@ return [
             'confirm'                   => 'Confirmar',
             'max_size'                  => 'Máx',
             'max_size_lc'               => 'máx.',
+            'accept_images'             => 'Imagens',
+            'accept_or'                 => 'ou',
             'camera'                    => 'Câmera',
             'save'                      => 'Salvar',
             'update'                    => 'Atualizar',
