@@ -242,6 +242,7 @@ class MadServiceProvider extends ServiceProvider
         $this->bootScheduleRunLog();
         $this->bootWebhooks();
         $this->bootRequestLogRetention();
+        $this->bootGedTrashPurge();
         $this->bootWorkflowExternal();
         $this->bootApiAuth();
         $this->bootRoutines();
@@ -499,6 +500,39 @@ class MadServiceProvider extends ServiceProvider
                 ->withoutOverlapping(120)
                 ->skip(static fn () => \Mad\Service\RequestLogRetention::days() <= 0);
         });
+    }
+
+    /**
+     * Lixeira dos Documentos (GED, #689): todo dia às 03:30 exclui de vez, com o arquivo, o que está na lixeira há mais que o prazo
+     * de Preferências › GED ("Dias de retenção na lixeira"; 30 sem preferência). A limpeza existia e nada a chamava: a lixeira nunca
+     * esvaziava. Aqui e não no `routes/console.php`, como o prazo do log de requisições: vale também para o app que só atualizou o
+     * vendor, e o "Aprovar" dos agendamentos (que regrava o console.php inteiro) não a apaga. Só no app que tem o GED; pulada sem as
+     * tabelas e com prazo 0 ou inválido — o `purgeExpired` de antes do #689, que o app pode ainda ter, leria 0 como "apagar tudo".
+     */
+    private function bootGedTrashPurge(): void
+    {
+        if (! class_exists(\App\Service\Ged\GedTrashService::class)) {
+            return;
+        }
+        $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
+            $schedule->call(static fn () => \App\Service\Ged\GedTrashService::purgeExpired())
+                ->name('ged:purge-trash')
+                ->dailyAt('03:30')
+                ->withoutOverlapping(120)
+                ->skip(static fn () => ! self::gedTrashPurgeReady());
+        });
+    }
+
+    /** O GED tem as tabelas e o prazo da lixeira é um número de dias acima de zero? */
+    private static function gedTrashPurgeReady(): bool
+    {
+        try {
+            $days = (int) \App\Service\Ged\GedSettingsService::get('trash_retention_days', '30');
+
+            return $days > 0 && \Illuminate\Support\Facades\Schema::connection('ged')->hasTable('mad_ged_document');
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**

@@ -4,9 +4,11 @@
     Duas coisas vivem aqui e em nenhum outro lugar:
 
      • **O corpo sai como HTML** (`{!! !!}`). É a ÚNICA saída não escapada do
-       kit inteiro, e ela só é segura porque o texto já foi limpo na gravação
-       (`<script>`, `on*=` e `javascript:` caem no save do post). Não aponte
-       esta prop para conteúdo de origem desconhecida.
+       kit inteiro, e passa aqui, na hora de desenhar, pela mesma lista do que
+       pode ficar do Editor HTML (`MadHtmlSanitizer`). Não confie só na limpeza
+       da gravação: o artigo pode ter sido gravado por um import, por código ou
+       antes de a limpeza existir, e a página é aberta ao público, no domínio do
+       app (com o administrador logado, inclusive).
      • **O JSON-LD `BlogPosting` vai para o <head>** pelo mesmo canal da
        diretiva `@sitehead` — é o que faz o artigo aparecer com data e autor
        no resultado de busca. Como o corpo da página é renderizado antes do
@@ -129,8 +131,8 @@
             <img src="{{ $__cover }}" alt="" loading="lazy">
         @endif
 
-        {{-- Único {!! !!} do kit: o corpo já foi sanitizado na gravação. --}}
-        <div class="site-prose">{!! $__body !!}</div>
+        {{-- Único {!! !!} do kit: limpo aqui, pela lista do que pode ficar. --}}
+        <div class="site-prose">{!! \Mad\Util\MadHtmlSanitizer::sanitize($__body) !!}</div>
 
         {{ $slot ?? '' }}
 

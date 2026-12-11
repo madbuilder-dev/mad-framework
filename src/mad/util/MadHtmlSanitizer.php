@@ -299,8 +299,18 @@ class MadHtmlSanitizer
             if ($lower === 'href' || $lower === 'src') {
                 $val = $el->getAttribute($name);
                 $isImg = ($tag === 'img');
-                if (!self::isSafeUrl($val, $isImg)) {
+                // Caractere de controle no endereço sai ANTES de conferir o
+                // esquema: o serializador do libxml descarta vários deles (e o
+                // navegador ignora os do começo, a tabulação e a quebra de
+                // linha), então "\x01javascript:" — que a conferência lia como
+                // endereço relativo — saía como "javascript:". O valor gravado
+                // passa a ser o mesmo que foi conferido.
+                $url = (string) preg_replace('/[\x00-\x1F\x7F]+/', '', $val);
+                if (!self::isSafeUrl($url, $isImg)) {
                     $el->removeAttribute($name);
+                    self::$removed++;
+                } elseif ($url !== $val) {
+                    $el->setAttribute($name, $url);
                     self::$removed++;
                 }
             }

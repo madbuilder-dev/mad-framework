@@ -12,6 +12,41 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.392.4] — 2026-12-11
+
+### Correções
+
+- **Cobrança:** cancelar uma fatura com Pix, boleto ou cartão já gerado agora avisa que a cobrança continua pagável no provedor e precisa ser cancelada lá também.
+- **Cobrança:** a confirmação de pagamento não mostra mais "plano ativo, pagamento confirmado" para fatura em aberto ou cancelada; agora diz que a fatura ainda não foi paga.
+- **Cobrança:** cliente com contrato sem assinatura não vê mais planos que não consegue contratar; a escolha de plano avisa que a unidade ainda não tem assinatura ativa.
+- **Cobrança:** extras deixam de ser vendidos na assinatura anual, onde eram cobrados pelo preço de um mês pelo ano inteiro, e quem tem extra no mensal não passa ao anual levando-o.
+- **Cobrança:** comprar mais unidades de um extra cujo preço mudou desde a compra é recusado, com aviso para falar com o suporte, em vez de regravar o preço das unidades antigas.
+- **Cobrança:** trocar o plano pela tela de Assinaturas é recusado enquanto houver estreia ou troca em aberto, cujo pagamento desfazia a troca sem aviso; a mensagem diz qual fatura resolver.
+- **Chat:** desligar o "Chat interno" nas Preferências agora desliga o chat de verdade. Antes ele só sumia da tela, e ainda dava para conversar e ver quem estava online.
+- **Chat:** enviar mensagem e marcar como lida voltam a funcionar em MySQL, MariaDB e PostgreSQL. Antes o envio mostrava erro, e reenviar duplicava a mensagem.
+- **Chat:** em app com várias empresas, o status online mostra só as pessoas da própria empresa. Antes o navegador recebia nome e status de quem estava online nas outras.
+- **Chat:** erro interno numa ação do chat agora mostra um aviso com o código para o suporte. Antes aparecia o erro técnico do banco, com o texto digitado.
+- **Correio:** anexos do correio interno voltam a abrir. Antes o link dava "página não encontrada"; agora o arquivo baixa, só para quem participa da conversa.
+- **Correio:** responder pela própria conversa agora envia o texto digitado. Antes a resposta chegava vazia, mesmo com o aviso "Resposta enviada!".
+- **Correio:** o "Restaurar" da Lixeira com várias conversas selecionadas agora as tira da Lixeira. Antes ele só as marcava como lidas.
+- **Documentos:** o envio passa a recusar programas e scripts (.exe, .bat, .msi, .phar e afins), como o resto do sistema; PDF, imagens e documentos de escritório continuam aceitos.
+- **Documentos:** "Excluir permanentemente" na lixeira agora apaga também o arquivo guardado, os links públicos e os compartilhamentos; documento fora da lixeira não é mais excluído direto.
+- **Documentos:** o limite de acessos do link público agora funciona: o link de uso único entrega o arquivo, downloads além do limite são recusados e "só visualizar" não baixa planilhas.
+- **Documentos:** tirar o acesso de alguém a um documento, ou tirá-lo do grupo, agora vale no próximo clique da pessoa, sem esperar ela sair e entrar de novo.
+- **Site:** quem não tem as permissões de publicar e despublicar não consegue mais pôr no ar nem tirar do ar o artigo do blog pelo formulário; corrigir o texto continua liberado.
+- **Site:** a página pública do artigo do blog deixa de executar código colado no texto (script, link javascript, redirecionamento), inclusive em artigo antigo; títulos, links, imagens e listas continuam.
+- **Site:** quem não tem as permissões da listagem não consegue mais marcar o contato como "em contato", "cliente" ou "sem interesse" pela ficha; anotar continua liberado.
+- **Workflow:** no PostgreSQL, o passo que busca as pessoas numa lista ligada ao registro não impede mais o envio para aprovação quando o banco recusa a busca (por exemplo, texto comparado com coluna numérica). A pendência vai para quem as outras regras acharam, e a falha fica no histórico.
+- **Campos:** o Editor HTML deixa de aceitar link ou imagem "javascript:" escrito com caractere invisível no meio; o resto da formatação não muda.
+
+### Atenção
+
+- **Cobrança:** desativar um extra ou tirá-lo do plano encerra os contratos dele: quem já o tem perde o acesso no fim do período pago, em vez de mantê-lo de graça. Revise os extras desativados antes de atualizar.
+- **Cobrança:** assinaturas anuais que já têm extra continuam renovando pelo preço gravado. A documentação de cobrança traz uma consulta, só de leitura, que lista essas assinaturas para você acertar.
+- **Cobrança:** recadastre no Banco Inter (webhooks do Pix e do boleto) a URL mostrada nas configurações de cobrança; ela agora leva um código secreto. A antiga segue valendo até o primeiro aviso pela nova. Trocar o APP_KEY muda a URL.
+- **Documentos:** a lixeira agora é esvaziada todo dia (03:30) conforme os "Dias de retenção" das Preferências; requer o cron do agendador (schedule:run a cada minuto) ativo no servidor.
+- **App gerado:** quase todas as correções desta versão estão nas telas e serviços do app (cobrança, chat, correio, documentos, site), que o Atualizar framework não altera. App já publicado recebe pela Central de Comando › **Código Fonte** ou publicando o projeto de novo.
+
 ## [5.392.3] — 2026-12-11
 
 ### Correções
@@ -44,7 +79,7 @@ congelado em `docs/changelog-tecnico.md`.
 - **Workflow:** o link externo vencido registra a expiração uma vez no histórico, mesmo depois de limpar o cache.
 - **Banco por empresa (Dedicado):** o job da fila roda no banco da empresa que o disparou. Antes todo job lia e gravava no banco principal. Se o banco da empresa não estiver mais disponível, o job falha sem gravar no principal.
 - **Banco por empresa (Dedicado):** a sessão só abre o banco da própria empresa. Se o banco da sessão não for o da empresa dela, ou se a empresa estiver desativada, a sessão é encerrada e volta ao login com o aviso.
-- **Central de Comando:** na aba Jobs, Reenfileirar, Descartar e Limpar falhados agora agem nas falhas que a aba lista. Antes respondiam sucesso e as falhas continuavam na lista.
+- **Central de Comando:** na aba Jobs, Retentar, Retentar falhados, Descartar e Limpar falhados agora agem nas falhas que a aba lista. Antes respondiam sucesso e as falhas continuavam na lista.
 - **Agente de IA:** o log de alterações das gravações do Copilot e do MCP registra o que foi ao banco. Antes mostrava a empresa ou o dono enviados no pedido, que o servidor descarta ou substitui.
 
 ## [5.392.1] — 2026-12-11
