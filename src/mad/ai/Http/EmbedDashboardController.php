@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Mad\Ai\ChatStorage;
 use Mad\Ai\DashboardStore;
 use Mad\Mcp\McpCurrentUser;
+use Mad\Support\IamFlag;
 
 /**
  * EmbedDashboardController — dashboards do usuário final ("Meus Dashboards").
@@ -165,7 +166,7 @@ final class EmbedDashboardController
 
         try {
             $users = \App\Models\Iam\User::query()
-                ->where('active', 'Y')
+                ->tap(fn ($q) => IamFlag::whereOn($q, 'active'))
                 ->whereKeyNot((int) $userId)
                 ->orderBy('name')
                 ->limit(500)

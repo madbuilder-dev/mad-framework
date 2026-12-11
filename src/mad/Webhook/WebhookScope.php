@@ -6,6 +6,7 @@ use App\Models\Iam\Tenant;
 use App\Models\Iam\Unit;
 use Mad\Database\TenantContext;
 use Mad\Database\UnitContext;
+use Mad\Support\IamFlag;
 
 /**
  * Contexto de unidade/empresa para processar a entrega de um webhook por
@@ -52,19 +53,19 @@ final class WebhookScope
     {
         $unit = $unitId > 0 ? Unit::find($unitId) : null;
 
-        return $unit !== null && ($unit->active ?? 'Y') !== 'N';
+        return $unit !== null && IamFlag::on($unit->active ?? 'Y');
     }
 
     /** @throws WebhookScopeException */
     public static function activate(int $unitId): void
     {
         $unit = Unit::find($unitId);
-        if (! $unit || ($unit->active ?? 'Y') === 'N') {
+        if (! $unit || IamFlag::off($unit->active ?? 'Y')) {
             throw new WebhookScopeException('Unidade do endpoint inexistente ou inativa.');
         }
 
         $tenant = $unit->tenant_id ? Tenant::find($unit->tenant_id) : null;
-        if ($unit->tenant_id && (! $tenant || $tenant->active !== 'Y')) {
+        if ($unit->tenant_id && (! $tenant || IamFlag::off($tenant->active))) {
             throw new WebhookScopeException('Empresa do endpoint inexistente ou inativa.');
         }
 

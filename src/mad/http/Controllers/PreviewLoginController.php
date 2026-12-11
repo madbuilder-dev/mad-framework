@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Mad\Support\VibePreview;
 use Symfony\Component\HttpFoundation\Response;
+use Mad\Support\IamFlag;
 
 /**
  * `GET /__mad/preview-login?t=<token>&to=<path>` — o preview do Modo Vibe
@@ -146,8 +147,8 @@ class PreviewLoginController
             ? $model::newFromLogin($login)
             : $model::where('login', $login)->first();
 
-        // Mesma régua do User::validate do login: inativo é 'N'.
-        if ($user === null || (string) ($user->active ?? '') === 'N') {
+        // Mesma régua do User::validate do login (fw#705): só Y/S/1/T/TRUE é ativo.
+        if ($user === null || IamFlag::userOff($user)) {
             return null;
         }
         return $user;

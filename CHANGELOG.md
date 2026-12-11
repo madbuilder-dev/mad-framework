@@ -12,6 +12,25 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.392.6] — 2026-12-11
+
+### Novidades
+
+- **Correio:** opção "Permitir SMTP sem criptografia" em Preferências › E-mail, e `MAIL_ALLOW_INSECURE_AUTH` no `.env`, para servidor sem TLS numa rede confiável. Vem desligada.
+
+### Correções
+
+- **Autenticação:** usuário com "Ativo" vazio ou fora do padrão ("n", "0", "não") não entra mais no app. Antes só "N" bloqueava, e qualquer outro valor deixava entrar.
+- **Permissões:** unidade, vínculo do usuário com a unidade, empresa, licença e módulo desligados com valor fora do padrão agora ficam desligados no login, no menu, na API e nos fluxos.
+- **Autenticação:** segundo fator e restrição de horário marcados com "S", "1" ou "T" agora valem. Antes só "Y" ligava, e o usuário entrava sem o segundo fator.
+- **Correio:** com usuário e senha, o envio por SMTP não manda mais a senha sem criptografia quando o servidor não oferece TLS; o envio é recusado e o aviso diz o que fazer.
+
+### Atenção
+
+- **Autenticação:** ao atualizar, os campos de ativo e ligado são regravados como "Y" ou "N": "Y", "S", "1", "T" e "true" viram "Y"; o resto, inclusive vazio, vira "N". Quem ficou inativo sai no log do app, para reativar.
+- **Autenticação:** exceção: o administrador (login admin) com "Ativo" vazio continua entrando enquanto for o único administrador ativo, e o log avisa para corrigir o cadastro. Com "n", "0", "F" ou "false", nem ele entra.
+- **Correio:** app que envia com senha por servidor SMTP sem TLS, fora desta máquina, para de enviar. Use ssl:// (porta 465) ou tls:// (porta 587), ou ligue "Permitir SMTP sem criptografia". Servidor local continua igual.
+
 ## [5.392.5] — 2026-12-11
 
 ### Correções
