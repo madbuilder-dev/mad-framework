@@ -12,6 +12,20 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.392.7] — 2026-12-11
+
+### Correções
+
+- **Cobrança:** quem cancela a assinatura não recebe mais a fatura do mês seguinte nem é cobrado no cartão; o cancelamento passa a valer no dia seguinte ao fim do período.
+- **Cobrança:** o cliente não é mais cobrado duas vezes pelo mesmo mês quando a renovação roda em dois servidores ao mesmo tempo; sai uma fatura e uma cobrança só.
+- **Cobrança:** o botão "Nota fiscal" da lista de Faturas agora baixa a nota anexada pelo dono; antes respondia "A ação não foi executada".
+- **Chat:** com várias empresas ou unidades, a lista do chat mostra só as pessoas que você pode ver. Antes aparecia gente de outra empresa, e dava para abrir conversa com ela.
+
+### Atenção
+
+- **Cobrança:** quem cancelou no fim do período e já foi cobrado pela renovação antes desta versão precisa de estorno manual. A documentação de cobrança traz consultas, só de leitura, que listam esses casos e as renovações em dobro.
+- **App gerado:** as correções desta versão estão nas telas e serviços do app, que o Atualizar framework não altera. App já publicado recebe pela Central de Comando › **Código Fonte** ou publicando o projeto de novo.
+
 ## [5.392.6] — 2026-12-11
 
 ### Novidades
