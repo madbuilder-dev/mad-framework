@@ -12,6 +12,21 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.392.2] — 2026-12-11
+
+### Correções
+
+- **Workflow:** a junção que espera todos os ramos de uma divisão agora espera também os ramos que ainda não começaram. Antes, se o primeiro ramo era só um aviso, o fluxo era aprovado sem a revisão do outro ramo.
+- **Workflow:** dois envios simultâneos do mesmo registro ao fluxo, em PostgreSQL ou MySQL, abrem uma aprovação só; o segundo recebe "Registro já está em aprovação". Antes abriam duas, com pendências e avisos em dobro.
+- **Workflow:** redistribuir uma pendência só aceita pessoa ativa da empresa da pendência. Antes ela podia ir para alguém de outra empresa, que recebia o aviso com o registro, ou para um usuário inativo.
+- **Workflow:** a escalada por prazo que não encontra ninguém, e o fluxo cuja versão foi apagada, registram a falha uma vez no histórico, e não a cada 15 minutos. Corrigido o destino, a escalada acontece na passada seguinte.
+- **Workflow:** a mensagem de fluxo não encontrado mostra o caminho dentro do app, sem a pasta do servidor.
+- **Workflow:** o link externo vencido registra a expiração uma vez no histórico, mesmo depois de limpar o cache.
+- **Banco por empresa (Dedicado):** o job da fila roda no banco da empresa que o disparou. Antes todo job lia e gravava no banco principal. Se o banco da empresa não estiver mais disponível, o job falha sem gravar no principal.
+- **Banco por empresa (Dedicado):** a sessão só abre o banco da própria empresa. Se o banco da sessão não for o da empresa dela, ou se a empresa estiver desativada, a sessão é encerrada e volta ao login com o aviso.
+- **Central de Comando:** na aba Jobs, Reenfileirar, Descartar e Limpar falhados agora agem nas falhas que a aba lista. Antes respondiam sucesso e as falhas continuavam na lista.
+- **Agente de IA:** o log de alterações das gravações do Copilot e do MCP registra o que foi ao banco. Antes mostrava a empresa ou o dono enviados no pedido, que o servidor descarta ou substitui.
+
 ## [5.392.1] — 2026-12-11
 
 ### Correções

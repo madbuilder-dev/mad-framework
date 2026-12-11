@@ -136,17 +136,19 @@ final class McpCrudTool extends McpManifestTool
         }
 
         try {
-            [$id, $row] = DB::connection($this->db())->transaction(function () use ($data) {
-                $id  = $this->gateway()->insert($this->entity(), $data);
-                $row = $this->gateway()->find($this->entity(), $this->pk(), $id, $this->manifest->exposedColumnNamesFor($this->entity()));
+            [$id, $row, $written] = DB::connection($this->db())->transaction(function () use ($data) {
+                $gw  = $this->gateway();
+                $id  = $gw->insert($this->entity(), $data);
+                $row = $gw->find($this->entity(), $this->pk(), $id, $this->manifest->exposedColumnNamesFor($this->entity()));
 
-                return [$id, $row];
+                return [$id, $row, $gw->written()];
             });
         } catch (\Throwable $e) {
             return Response::error('Erro no create: ' . $e->getMessage());
         }
 
-        McpChangeAudit::record($this->entity(), $this->pk(), $id, 'insert', [], $data);
+        // audita o que foi ao banco: o carimbo de dono/unidade/empresa no lugar do que o pedido mandou
+        McpChangeAudit::record($this->entity(), $this->pk(), $id, 'insert', [], $written);
 
         return Response::json([
             'created' => true,
@@ -183,10 +185,11 @@ final class McpCrudTool extends McpManifestTool
                 if ($old === null) {
                     return ['notfound' => true];
                 }
-                $this->gateway()->update($this->entity(), $pk, $id, $data);
-                $row = $this->gateway()->find($this->entity(), $pk, $id, $this->manifest->exposedColumnNamesFor($this->entity()));
+                $gw = $this->gateway();
+                $gw->update($this->entity(), $pk, $id, $data);
+                $row = $gw->find($this->entity(), $pk, $id, $this->manifest->exposedColumnNamesFor($this->entity()));
 
-                return ['old' => $old, 'row' => $row];
+                return ['old' => $old, 'row' => $row, 'written' => $gw->written()];
             });
         } catch (\Throwable $e) {
             return Response::error('Erro no update: ' . $e->getMessage());
@@ -198,7 +201,8 @@ final class McpCrudTool extends McpManifestTool
         $old = $res['old'];
         $row = $res['row'];
 
-        McpChangeAudit::record($this->entity(), $pk, $id, 'update', $old, $data);
+        // audita só o que foi ao banco: dono/unidade/empresa do pedido não trocam (o escopo tira) e não entram na trilha
+        McpChangeAudit::record($this->entity(), $pk, $id, 'update', $old, $res['written']);
 
         return Response::json([
             'updated' => true,

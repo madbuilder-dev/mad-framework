@@ -33,6 +33,20 @@ class McpTableGateway
     /** Conexao alvo (nome em config/database.php), injetada pelo chokepoint. */
     protected ?string $connection = null;
 
+    /**
+     * As colunas e os valores da última escrita como foram ao banco (depois
+     * do carimbo e das colunas de escopo tiradas): é o que a auditoria grava.
+     *
+     * @var array<string,mixed>
+     */
+    protected array $written = [];
+
+    /** @return array<string,mixed> */
+    public function written(): array
+    {
+        return $this->written;
+    }
+
     /** Define a conexao MAD em que o gateway opera. Fluent. */
     public function on(?string $connection): static
     {
@@ -156,6 +170,7 @@ class McpTableGateway
         if ($data === []) {
             throw new \InvalidArgumentException('INSERT sem dados.');
         }
+        $this->written = $data;
 
         $cols  = array_map([self::class, 'ident'], array_keys($data));
         $marks = [];
@@ -185,6 +200,7 @@ class McpTableGateway
             ProtectedData::assertColumn((string) $c);
         }
         unset($data[$pk]);
+        $this->written = $data;
         if ($data === []) {
             return 0;
         }
