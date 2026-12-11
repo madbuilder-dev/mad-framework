@@ -12,6 +12,32 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.392.8] — 2026-12-11
+
+### Melhorias
+
+- **Cobrança:** cancelar a assinatura anula a renovação ainda não paga nem vencida e cancela o Pix ou boleto dela no provedor. "Cancelar fatura" também cancela a cobrança no provedor.
+- **Cobrança:** se o provedor recusar ou não responder em 10 segundos, a fatura é anulada mesmo assim e o dono vê um aviso para conferir a cobrança no painel do provedor.
+- **Correio:** com várias empresas ou unidades, o correio só oferece e entrega para quem você pode ver. Antes dava para escrever ou responder a gente de outra empresa.
+
+### Correções
+
+- **Chat:** quem está em "Usuários não autorizados" ou "Grupos não autorizados", nas Preferências do chat, agora fica sem o chat, como a ajuda promete: o ícone some e nada do chat funciona.
+- **Chat:** quem as Preferências tiram do chat não aparece mais online nem vê quem está online.
+- **Chat:** o status "online" volta a aparecer no chat; desde a 5.392.4 ninguém aparecia online.
+
+### Atenção
+
+- **Cobrança:** o cancelamento no provedor é novo e ainda não foi exercitado em produção: confira no painel do provedor as primeiras faturas anuladas.
+- **Cobrança:** no Inter, o Pix é removido; o boleto o banco baixa depois de aceitar o pedido e, até lá, ainda pode ser pago. Esse pagamento cai no alerta de pagamento inesperado.
+- **Cobrança:** no Mercado Pago, o boleto é cancelado; para o Pix, a documentação do provedor não confirma o cancelamento: confira no painel.
+- **Cobrança:** na Stripe, o Pix é cancelado; o boleto não pode ser cancelado antes do vencimento, então a fatura é anulada sempre com o aviso e o cliente ainda consegue pagá-lo.
+- **Cobrança:** provedor próprio cadastrado no app não cancela no provedor: a fatura é anulada e o dono vê o aviso.
+- **Cobrança:** assinatura em atraso que cancela mantém a renovação vencida em aberto, como dívida, e a régua deixa de mandar lembretes. Se o cliente pagar essa fatura, a assinatura volta por um período novo.
+- **Correio:** em multiunidade no modo "unidade ativa", os destinatários seguem a unidade ativa, como no chat. Usuário sem vínculo de unidade deixa de ver gente de outra empresa.
+- **Layout:** quem tem `shell/layout.blade.php` próprio precisa acrescentar `presence: @json($chat['reverb']['presence'] ?? null),` no `chat.reverb` do `MadTemplate.init` para o status "online" aparecer.
+- **App gerado:** as mudanças desta versão estão nas telas e serviços do app, que o Atualizar framework não altera. App já publicado recebe pela Central de Comando › **Código Fonte** ou publicando o projeto de novo.
+
 ## [5.392.7] — 2026-12-11
 
 ### Correções
