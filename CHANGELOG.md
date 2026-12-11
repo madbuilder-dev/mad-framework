@@ -12,6 +12,18 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.392.1] — 2026-12-11
+
+### Correções
+
+- **Autenticação:** o link de redefinição de senha, o convite e os demais links por e-mail saem no endereço do app (`APP_URL`). Antes, um pedido com domínio forjado mandava o token para fora do app.
+- **App gerado:** a Central de Comando só roda ação pelo botão. Um link aberto com a sessão do dono não executa nada, e Executar agora só roda tarefa da lista de agendamentos.
+- **App gerado:** na Central de Comando, Consultar o MadBuilder só grava migration, seeder e carga em `database/`, e Aplicar não grava código em `public/`, `config/` nem `.env`. Trocar de banco ou empresa exige o administrador do dono.
+
+### Atenção
+
+- **App gerado:** confira o `APP_URL` do `.env`: os links por e-mail usam o domínio dele. Com `localhost`, continuam no domínio em que o app foi aberto.
+
 ## [5.392.0] — 2026-12-11
 
 ### Novidades

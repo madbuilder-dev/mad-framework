@@ -597,7 +597,8 @@ class MadRoutes
     /**
      * Endereço completo (esquema + domínio) de um caminho que JÁ traz a base do
      * app: o que sai de urlFor(), loginUrl(), LoginDestination e site_url().
-     * Use em `redirect(...)` e em link que sai do app (e-mail, notificação).
+     * Use em `redirect(...)`. Link que sai do app (e-mail, notificação) vai pelo
+     * {@see outboundUrl()}: o domínio daqui é o do pedido.
      *
      * Não passe esses caminhos por `url()`/`redirect()` do Laravel: eles põem
      * na frente a raiz da requisição, que numa subpasta já tem a base, e a
@@ -619,6 +620,57 @@ class MadRoutes
         $generator = app('url');
 
         return $generator->formatScheme() . $generator->getRequest()->getHttpHost() . $path;
+    }
+
+    /**
+     * Endereço completo de um link que SAI do app (e-mail, notificação): o
+     * caminho do {@see absoluteUrl()} no domínio do endereço do app (APP_URL),
+     * nunca no do pedido (fw#704).
+     *
+     * O domínio do pedido vem do cabeçalho `Host`, que quem pede escolhe. Com um
+     * `Host` forjado no "esqueci a senha", o link de redefinição chegava à vítima
+     * apontando para o domínio de quem forjou, com o token. Redirecionamento
+     * segue no {@see absoluteUrl()}: a resposta volta a quem fez o pedido, e o
+     * app aberto pelo IP da rede ou por um segundo domínio continua no endereço
+     * em que foi aberto.
+     *
+     * Sem domínio de verdade no APP_URL (vazio, `localhost`, 127.x), vale o do
+     * pedido, como antes: o link não pode sair apontando para a máquina de quem lê.
+     */
+    public static function outboundUrl(string $path): string
+    {
+        if (preg_match('~^([a-z][a-z0-9+.\-]*:)?//~i', $path) === 1) {
+            return $path;
+        }
+
+        $url    = self::absoluteUrl($path);
+        $origin = self::appOrigin();
+
+        return $origin === null
+            ? $url
+            : (string) preg_replace('~^[a-z][a-z0-9+.\-]*://[^/?#]*~i', $origin, $url, 1);
+    }
+
+    /**
+     * Esquema + domínio (+ porta) do endereço do app (APP_URL), ou null quando
+     * ele não tem domínio de verdade: vazio, `localhost` ou endereço da própria
+     * máquina (127.x, ::1, 0.0.0.0).
+     */
+    public static function appOrigin(): ?string
+    {
+        $parts  = parse_url((string) config('app.url'));
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host   = strtolower((string) ($parts['host'] ?? ''));
+        if ($host === '' || ! in_array($scheme, ['http', 'https'], true)) {
+            return null;
+        }
+        $bare = trim($host, '[]');
+        if ($bare === 'localhost' || str_ends_with($bare, '.localhost') || $bare === '::1'
+            || $bare === '0.0.0.0' || str_starts_with($bare, '127.')) {
+            return null;
+        }
+
+        return $scheme . '://' . $host . (isset($parts['port']) ? ':' . (int) $parts['port'] : '');
     }
 
     // ─── Internos ─────────────────────────────────────────────────────────────
