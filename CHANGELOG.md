@@ -12,6 +12,39 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.393.0] — 2026-12-12
+
+### Novidades
+
+- **Upload:** `mad_download_url()` ganha `user:` para dizer de quem é o link quando ele é montado fora de uma tela, como numa fila, no agendador ou num comando.
+
+### Correções
+
+- **Upload:** o link de download ou de prévia de um arquivo agora abre só para a pessoa que abriu a tela. Antes, quem recebia o link colado num chat ou e-mail abria o arquivo por até 7 horas, mesmo sendo de outra empresa.
+- **Upload:** os anexos do `<mad-attachments>`, os arquivos do `<mad-multi-file-field>` e os da coluna de arquivos do `<mad-field-list>` também conferem o registro dono: quem perdeu o acesso ao registro não abre o arquivo pelo link antigo.
+- **Permissões:** a linha do tempo de alterações não mostra mais registros de outra unidade ou empresa quando a tabela tem um filtro de acesso próprio, lê várias unidades ou está sem unidade com a leitura fechada.
+- **Permissões:** o painel da administração conta só as pessoas, unidades e acessos que quem abre enxerga. Antes, unidades, acessos e gráficos contavam a instalação inteira para quem não é o administrador principal.
+- **Importação:** o modelo de importação só abre, salva e baixa para quem tem acesso a ele.
+- **Permissões:** nas Preferências, as buscas de pessoas e grupos (manutenção e bloqueio do chat) recusam ao salvar um item que não existe ou que quem salva não enxerga. Os itens já gravados seguem valendo.
+- **Upload:** a foto de Minha conta é conferida ao salvar: só PNG, JPEG ou WebP de até 5 MB. Arquivo que não é imagem é recusado no campo e a foto anterior fica.
+- **Importação:** o histórico guarda o número da linha e o erro, sem copiar os dados da linha da planilha.
+- **Importação:** "Baixar modelo" entrega o arquivo direto ao navegador, sem gravar uma cópia no servidor a cada clique.
+- **Importação:** a importação livre recusa, antes de começar, um modo que não seja parcial ou atômico.
+- **Importação:** o Salvar do modelo recusa campo de destino que a tabela não tem e grupo de acesso que não existe; nada é gravado.
+- **Importação:** "Salvar como template" abre com as linhas do mapeamento, como na edição. Antes, salvar sem mexer gravava linhas escondidas.
+- **Importação:** salvar de novo o modelo sem mexer no mapeamento nem enviar outro CSV mantém o arquivo enviado. Antes, o CSV gerado trocava o enviado.
+- **Permissões:** o Salvar de um programa já cadastrado confere a permissão de Editar. Antes conferia a de Incluir.
+- **Log:** as telas de log mostram títulos e rótulos traduzidos, e as que têm data (acessos, SQL, requisições, alterações) mostram o fuso no subtítulo. Sem fuso configurado, as datas são UTC.
+- **Layout:** a preferência "Modo de aba única" passa a valer.
+- **Rotas:** o endereço de Minha conta com `?tab=mcp` abre direto a aba do assistente, quando ela aparece.
+- **Rotas:** endereço do app que não existe, aberto direto pela barra de endereço por quem já entrou, agora mostra "Página não encontrada" dentro do sistema, com o menu e o botão "Ir para o início", em vez da tela de erro em inglês.
+
+### Atenção
+
+- **Upload:** link de arquivo montado fora de uma tela, sem pessoa e sem registro dono, passa a dar acesso negado. Use `mad_download_url($caminho, $nome, user: $idDoUsuario)`. Tela aberta antes da atualização precisa ser recarregada para os arquivos abrirem.
+- **Permissões:** em tabela com filtro de acesso próprio do app, o histórico de registros excluídos sai da linha do tempo de quem tem o filtro, e o log do app registra o aviso `mad.change_log.scope_unreadable`.
+- **App gerado:** as correções de download e da linha do tempo chegam pelo Atualizar framework. As outras (painel da administração, importação, Minha conta, Preferências, programas, telas de log e modo de aba única) ficam no app, que o Atualizar framework não altera: app já publicado recebe pela Central de Comando › **Código Fonte** ou publicando o projeto de novo. A "Página não encontrada" dentro do sistema precisa das duas atualizações.
+
 ## [5.392.11] — 2026-12-12
 
 ### Correções

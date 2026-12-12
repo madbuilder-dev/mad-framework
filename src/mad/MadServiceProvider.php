@@ -252,6 +252,7 @@ class MadServiceProvider extends ServiceProvider
         \Mad\Ui\MadRecordInUse::listen($this->app['events']);
         $this->bootVibePreview();
         $this->bootApiRequestLog();
+        $this->bootAppNotFound();
         self::applyTrustedProxies(config('mad.trusted_proxies', \Mad\Support\MadEnv::get('TRUSTED_PROXIES')));
     }
 
@@ -266,6 +267,26 @@ class MadServiceProvider extends ServiceProvider
         $router = $this->app->make(\Illuminate\Routing\Router::class);
         if (! in_array(\Mad\Http\Middleware\LogApiRequest::class, $router->getMiddlewareGroups()['api'] ?? [], true)) {
             $router->pushMiddlewareToGroup('api', \Mad\Http\Middleware\LogApiRequest::class);
+        }
+    }
+
+    /**
+     * Endereço do app que não existe, aberto por quem já entrou (fw#707): o 404
+     * sai dentro da casca. O middleware é global porque o endereço sem rota não
+     * passa pelo grupo `web`. O registro fica aqui, e não no AppServiceProvider
+     * nem no `bootstrap/app.php`, que o "Atualizar código" da Central não leva:
+     * a classe chega ao app pelo Código Fonte e o registro pelo Atualizar
+     * framework. App sem a classe fica como antes.
+     */
+    private function bootAppNotFound(): void
+    {
+        $cls = 'App\\Http\\Middleware\\AppNotFoundInShell';
+        if (! class_exists($cls) || ! $this->app->bound(\Illuminate\Contracts\Http\Kernel::class)) {
+            return;
+        }
+        $kernel = $this->app->make(\Illuminate\Contracts\Http\Kernel::class);
+        if (method_exists($kernel, 'pushMiddleware')) {
+            $kernel->pushMiddleware($cls);
         }
     }
 

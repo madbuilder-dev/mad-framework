@@ -6722,16 +6722,20 @@ class MadForm
         return preg_match('/^[a-f0-9]{13,16}_(.+)$/i', $bn, $m) ? $m[1] : $bn;
     }
 
-    /** Endereço de download de um arquivo gravado no disco (o mesmo que o Blade do campo emite). */
-    private static function _storedFileUrl(string $path, string $label): string
+    /**
+     * Endereço de download de um arquivo gravado no disco (o mesmo que o Blade do
+     * campo emite), com o registro que guarda o caminho como dono (fw#537/#713):
+     * a rota confere que quem baixa ainda enxerga esse registro.
+     */
+    private static function _storedFileUrl(string $path, string $label, ?object $owner = null): string
     {
-        return function_exists('mad_download_url') ? (string) mad_download_url($path, $label) : '';
+        return function_exists('mad_download_url') ? (string) mad_download_url($path, $label, $owner) : '';
     }
 
     /** Endereço para VER o arquivo gravado na tela (prévia de PDF/imagem, fórum #460); '' nos outros tipos. */
-    private static function _storedFilePreview(string $path): string
+    private static function _storedFilePreview(string $path, ?object $owner = null): string
     {
-        return function_exists('mad_preview_url') ? (string) mad_preview_url($path) : '';
+        return function_exists('mad_preview_url') ? (string) mad_preview_url($path, $owner) : '';
     }
 
     /**
@@ -7078,8 +7082,8 @@ class MadForm
         if ($uid !== '') {
             $label = $nameColumn !== '' ? $cleanName : self::_storedFileLabel($relPath);
             $this->_baseUpdates[$fieldName]['saved'] = [
-                'uid' => $uid, 'key' => $relPath, 'name' => $label, 'url' => self::_storedFileUrl($relPath, $label),
-                'preview' => self::_storedFilePreview($relPath),
+                'uid' => $uid, 'key' => $relPath, 'name' => $label, 'url' => self::_storedFileUrl($relPath, $label, $record),
+                'preview' => self::_storedFilePreview($relPath, $record),
             ];
         }
     }
@@ -8424,7 +8428,7 @@ class MadForm
                     }
 
                     $label   = self::_storedFileLabel($filePath);
-                    $saved[] = ['uid' => $ids[$i] ?? '', 'key' => $filePath, 'name' => $label, 'url' => self::_storedFileUrl($filePath, $label), 'preview' => self::_storedFilePreview($filePath)];
+                    $saved[] = ['uid' => $ids[$i] ?? '', 'key' => $filePath, 'name' => $label, 'url' => self::_storedFileUrl($filePath, $label, $record), 'preview' => self::_storedFilePreview($filePath, $record)];
                 }
             }
 
@@ -8607,7 +8611,7 @@ class MadForm
                     $newPaths[] = $filePath;
 
                     $label   = $nameColumn ? $cleanName : self::_storedFileLabel($filePath);
-                    $saved[] = ['uid' => $ids[$i] ?? '', 'key' => $filePath, 'name' => $label, 'url' => self::_storedFileUrl($filePath, $label), 'preview' => self::_storedFilePreview($filePath)];
+                    $saved[] = ['uid' => $ids[$i] ?? '', 'key' => $filePath, 'name' => $label, 'url' => self::_storedFileUrl($filePath, $label, $child), 'preview' => self::_storedFilePreview($filePath, $child)];
                     $labels[$filePath] = $label;
                 } elseif ($storage === 'db') {
                     $child->save();
@@ -12764,7 +12768,7 @@ class MadForm
                     $final[] = $dest;
                 }
                 $label   = self::_storedFileLabel($dest);
-                $saved[] = ['uid' => (string) ($file['uid'] ?? ''), 'key' => $dest, 'name' => $label, 'url' => self::_storedFileUrl($dest, $label), 'preview' => self::_storedFilePreview($dest)];
+                $saved[] = ['uid' => (string) ($file['uid'] ?? ''), 'key' => $dest, 'name' => $label, 'url' => self::_storedFileUrl($dest, $label, $instance), 'preview' => self::_storedFilePreview($dest, $instance)];
             }
             $nameColumn = (string) ($meta['nameColumn'] ?? '');
             if ($newPaths && $nameColumn !== '') {
@@ -12915,7 +12919,7 @@ class MadForm
                     $newKeys[] = $dest;
 
                     $label   = $nameColumn ? (string) $gc->$nameColumn : basename($dest);
-                    $saved[] = ['uid' => (string) ($file['uid'] ?? ''), 'id' => (int) $gc->id, 'key' => $dest, 'name' => $label, 'url' => self::_storedFileUrl($dest, $label), 'preview' => self::_storedFilePreview($dest)];
+                    $saved[] = ['uid' => (string) ($file['uid'] ?? ''), 'id' => (int) $gc->id, 'key' => $dest, 'name' => $label, 'url' => self::_storedFileUrl($dest, $label, $gc), 'preview' => self::_storedFilePreview($dest, $gc)];
                 }
             }
         } else { // db (BLOB base64)

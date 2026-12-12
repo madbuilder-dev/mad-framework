@@ -30,8 +30,11 @@
     $icone = str_starts_with($mime, 'image/') ? 'image' : (str_contains($mime, 'pdf') ? 'file-text' : 'file');
     $criado = (string) ($item->created_at ?? '');
 
-    $urlView = $path !== '' ? mad_download_url($path) : '#';
-    $urlDl   = $path !== '' ? mad_download_url($path, $nome) : '#';
+    // Dono do arquivo (fw#537/#713): o próprio anexo, quando é um registro do
+    // banco — a rota confere que quem baixa ainda enxerga a linha.
+    $owner   = $item instanceof \Illuminate\Database\Eloquent\Model ? $item : null;
+    $urlView = $path !== '' ? mad_download_url($path, null, $owner) : '#';
+    $urlDl   = $path !== '' ? mad_download_url($path, $nome, $owner) : '#';
 
     // Campos por anexo (fw#457): "Tipo: Contrato · Validade: 31/12/2026".
     // Data no formato do campo; vazio não aparece.

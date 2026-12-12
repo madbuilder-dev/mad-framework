@@ -20,12 +20,19 @@ if (!function_exists('mad_download_url')) {
      * ele esses tipos seguem recusados (403). Executáveis (php, sh…) e
      * arquivos sensíveis (.env, .ini…) nunca são servidos.
      *
-     * @param string      $path       Path relativo persistido pelo MadForm (ex: "uploads/abc_foto.jpg")
-     * @param string|null $basename   Nome de exibição — presença força download (attachment)
-     * @param object|null $owner      Registro (Eloquent) dono do arquivo
-     * @param bool        $attachment Modo anexo: baixa sempre, inclusive XML/SVG/HTML
+     * A URL é de QUEM a recebeu (fw#713): a assinatura leva o usuário logado
+     * que montou a página (`u`) e a rota recusa (403) qualquer outra pessoa —
+     * um link colado num chat, e-mail ou chamado não abre para quem o recebe.
+     * Fora de uma sessão (fila, agendador, comando), passe `$user` com o id de
+     * quem vai abrir o link; sem usuário e sem `$owner` a rota recusa a URL.
+     *
+     * @param string          $path       Path relativo persistido pelo MadForm (ex: "uploads/abc_foto.jpg")
+     * @param string|null     $basename   Nome de exibição — presença força download (attachment)
+     * @param object|null     $owner      Registro (Eloquent) dono do arquivo
+     * @param bool            $attachment Modo anexo: baixa sempre, inclusive XML/SVG/HTML
+     * @param int|string|null $user       Id do usuário que vai abrir (padrão: o da sessão)
      */
-    function mad_download_url(string $path, ?string $basename = null, ?object $owner = null, bool $attachment = false): string
+    function mad_download_url(string $path, ?string $basename = null, ?object $owner = null, bool $attachment = false, int|string|null $user = null): string
     {
         // Arquivo de campo com `public` (#244): o endereço público, fixo e sem
         // login — o mesmo que o site usa. Só imagem/PDF (o que a rota serve).
@@ -46,6 +53,11 @@ if (!function_exists('mad_download_url')) {
         if ($owner instanceof \Illuminate\Database\Eloquent\Model && $owner->exists
             && is_scalar($key = $owner->getKey()) && (string) $key !== '') {
             $params['own'] = rtrim(strtr(base64_encode(json_encode([get_class($owner), (string) $key])), '+/', '-_'), '=');
+        }
+        // Quem recebeu a URL (fw#713), coberto pela assinatura.
+        $user = \Mad\Http\Controllers\MadDownloadController::recipient($user);
+        if ($user !== null) {
+            $params['u'] = $user;
         }
 
         try {

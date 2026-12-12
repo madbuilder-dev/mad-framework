@@ -363,7 +363,7 @@
                                 // download: disk via mad.download (path), db via mad.blob (base64)
                                 'url'  => $_isDb
                                     ? mad_blob_url($_fc->model, (int) $_gf->id, $_fc->pathColumn, $_nm)
-                                    : mad_download_url($_p, $_nm),
+                                    : mad_download_url($_p, $_nm, $_gf), // dono: a linha neta (fw#713)
                             ];
                         }
                         $_flForm?->noteCellFiles($name, $_fc->field, $_rid, array_column($list, 'key'));

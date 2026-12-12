@@ -18,6 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
  *  - rota protegida por web + mad.auth (só usuário logado) + signed:relative
  *    (URL infalsificável, ~6h — o usuário só possui URLs que uma página que
  *    ele pode ver renderizou);
+ *  - a URL é da pessoa que a recebeu (`u` assinado, fw#713): outra pessoa
+ *    logada, mesmo da mesma empresa, recebe 403 ({@see assertRecipient()});
  *  - path precisa ser relativo, sem null byte, sem "..", sem backslash;
  *  - prefixos protegidos config('mad.download_protected_dirs',
  *    ['files', 'app-uuid']) NUNCA são servidos — GED tem ACL própria e
@@ -97,7 +99,9 @@ class MadDownloadController
         $forcedAttachment = $request->boolean('att');
 
         $relative = $this->validatedRelativePath($file, $forcedAttachment);
-        $this->assertOwnerSees($relative, (string) $request->query('own', ''));
+        $own      = (string) $request->query('own', '');
+        $this->assertRecipient((string) $request->query('u', ''), $own);
+        $this->assertOwnerSees($relative, $own);
 
         // Nome de exibição: param basename (sanitizado) ou o nome real.
         // Calculado do path RELATIVO — idêntico ao basename do absoluto legado.
@@ -174,6 +178,52 @@ class MadDownloadController
         $response->setMaxAge(self::BROWSER_CACHE_SECONDS);
         $response->setEtag($etag);
         $response->setLastModified((new \DateTimeImmutable())->setTimestamp($modified));
+    }
+
+    /**
+     * Id de quem vai abrir a URL (`u`, fw#713): o informado, ou o usuário logado
+     * da sessão que monta a página. null fora de uma sessão logada (fila,
+     * agendador, comando, render sem o app).
+     */
+    public static function recipient(int|string|null $user = null): ?string
+    {
+        if ($user === null) {
+            try {
+                $user = function_exists('app') && app()->bound('session') && session('logged')
+                    ? session('userid')
+                    : null;
+            } catch (\Throwable) {
+                $user = null;
+            }
+        }
+        $user = is_scalar($user) ? trim((string) $user) : '';
+
+        return $user !== '' && $user !== '0' ? $user : null;
+    }
+
+    /**
+     * A URL é de quem a recebeu (fw#713). A assinatura cobre `file`, `basename`
+     * e o prazo, mas não dizia QUEM recebeu: um link de anexo colado num chat ou
+     * e-mail abria para qualquer pessoa logada no app, de qualquer empresa, até
+     * vencer (6 a 7 h). Agora:
+     *  - com `u`: só a mesma pessoa logada abre; outra recebe 403;
+     *  - sem `u` e com `own`: vale a conferência do dono ({@see assertOwnerSees()});
+     *  - sem os dois (URL de antes desta versão, ou montada fora de uma sessão
+     *    sem dizer para quem): 403.
+     */
+    private function assertRecipient(string $u, string $own): void
+    {
+        if ($u === '') {
+            if ($own === '') {
+                abort(403);
+            }
+
+            return;
+        }
+        $current = self::recipient();
+        if ($current === null || !hash_equals($u, $current)) {
+            abort(403);
+        }
     }
 
     /**

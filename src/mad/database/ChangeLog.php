@@ -354,8 +354,10 @@ final class ChangeLog
      * PKs da tabela que o usuário enxerga: consulta pelo PRÓPRIO model, com os
      * escopos globais (unidade, tenant, os do app) e sem o de soft delete.
      * Tabela sem model conhecido não tem como provar o escopo → nada (fail-closed).
-     * Registro que não está mais no banco (excluído de verdade): vale a última
-     * unidade/tenant gravada no próprio log ({@see visibleByLoggedScope()}).
+     * Registro que a consulta não devolveu (excluído de verdade, ou escondido
+     * pelo escopo): só aparece se o filtro que os escopos aplicaram AGORA puder
+     * ser conferido no próprio log ({@see scopeFilter()}). Filtro que este
+     * código não sabe ler esconde o registro (fail-closed, fw#709).
      *
      * @param list<string> $pks
      * @return array<string, true>
@@ -371,7 +373,6 @@ final class ChangeLog
             $model = new $cls();
             $key   = $model->getKeyName();
             $q     = $cls::query()->withoutGlobalScopes(self::SOFT_DELETE_SCOPES);
-            $dims  = self::scopeDimensions($q, $model->getTable());
 
             $found = [];
             foreach (array_chunk($pks, 500) as $chunk) {
@@ -382,9 +383,10 @@ final class ChangeLog
             }
 
             $missing = array_values(array_filter($pks, static fn (string $pk) => ! isset($found[$pk])));
-            if ($missing !== []) {
+            $dims    = $missing === [] ? null : self::scopeFilter($cls, $q, $model->getTable());
+            if ($dims !== null) {
                 $found += $dims === []
-                    ? array_fill_keys($missing, true)            // tabela sem escopo de unidade/tenant
+                    ? array_fill_keys($missing, true)            // nenhum escopo filtrou: só o excluído falta
                     : self::visibleByLoggedScope($table, $missing, $dims);
             }
 
@@ -397,38 +399,96 @@ final class ChangeLog
     }
 
     /**
-     * Colunas de escopo que os escopos globais do model aplicaram AGORA
-     * (`unit_id`/`tenant_id` => valor corrente). Vazio = o model não é
-     * escopado (catálogo compartilhado) ou não há unidade/tenant corrente.
+     * O filtro que os escopos globais do model aplicaram AGORA, em termos que
+     * dá para conferir no log: `unit_id`/`tenant_id` => valores aceitos (null =
+     * a linha sem unidade/empresa).
      *
-     * @return array<string, mixed>
+     *  - `[]`   nenhum escopo acrescentou filtro (model sem escopo, ou escopo
+     *           desligado): o registro que falta foi excluído e aparece;
+     *  - lista  `where =`, `whereIn` e `whereNull` em `unit_id`/`tenant_id`;
+     *  - `null` nada aparece além do que a consulta devolveu: leitura fechada
+     *           (`0 = 1`) ou um filtro que não dá para ler no log (escopo
+     *           próprio do app, `where` aninhado, `orWhere`, `whereExists`,
+     *           join). Antes este caso virava "tabela sem escopo" e mostrava o
+     *           histórico de outra unidade ou empresa (fw#709).
+     *
+     * @param class-string<Model> $cls
+     * @return array<string, list<?string>>|null
      */
-    private static function scopeDimensions(\Illuminate\Database\Eloquent\Builder $q, string $table): array
+    private static function scopeFilter(string $cls, \Illuminate\Database\Eloquent\Builder $q, string $table): ?array
     {
+        $plain  = $cls::query()->withoutGlobalScopes()->toBase();
+        $scoped = $q->toBase();
+
+        $wheres = array_slice((array) $scoped->wheres, count((array) $plain->wheres));
+        if (count((array) $scoped->joins) !== count((array) $plain->joins)) {
+            return self::unreadableScope($cls, $table, $q);
+        }
+
         $dims = [];
-        foreach ((array) $q->toBase()->wheres as $w) {
-            if (($w['type'] ?? '') !== 'Basic' || ($w['operator'] ?? '') !== '=' || ($w['boolean'] ?? 'and') !== 'and') {
-                continue;
+        foreach ($wheres as $w) {
+            $type = (string) ($w['type'] ?? '');
+            if ($type === 'raw' && preg_match('/^\s*\(?\s*(?:0\s*=\s*1|1\s*=\s*0)\s*\)?\s*$/', (string) ($w['sql'] ?? ''))) {
+                return null; // leitura fechada: nada aparece
             }
+
             $col = (string) ($w['column'] ?? '');
             if (str_starts_with($col, $table . '.')) {
                 $col = substr($col, strlen($table) + 1);
             }
-            if (in_array($col, ['unit_id', 'tenant_id'], true)) {
-                $dims[$col] = $w['value'] ?? null;
+            $values = match (true) {
+                ($w['boolean'] ?? 'and') !== 'and',
+                ! in_array($col, ['unit_id', 'tenant_id'], true) => null,
+                $type === 'Basic' && ($w['operator'] ?? '') === '=' => [$w['value'] ?? null],
+                $type === 'In' || $type === 'InRaw'              => array_values((array) ($w['values'] ?? [])),
+                $type === 'Null'                                  => [null],
+                default                                           => null,
+            };
+            if ($values === null) {
+                return self::unreadableScope($cls, $table, $q);
             }
+
+            $values = array_map(static fn ($v): ?string => $v === null || $v === '' ? null : (string) $v, $values);
+            $dims[$col] = isset($dims[$col])
+                ? array_values(array_filter($dims[$col], static fn (?string $v): bool => in_array($v, $values, true)))
+                : $values;
         }
 
         return $dims;
     }
 
+    /** Escopo que o log não sabe conferir: esconde o que faltou e avisa uma vez por tabela e por pedido. */
+    private static function unreadableScope(string $cls, string $table, \Illuminate\Database\Eloquent\Builder $q): null
+    {
+        try {
+            DataScope::memo('changelog.scope_unreadable', $table, static function () use ($cls, $table, $q): bool {
+                $scopes = array_values(array_diff(
+                    array_map('strval', array_keys($q->getModel()->getGlobalScopes())),
+                    self::SOFT_DELETE_SCOPES
+                ));
+                Log::warning('mad.change_log.scope_unreadable', [
+                    'model'  => $cls,
+                    'table'  => $table,
+                    'scopes' => $scopes,
+                    'hint'   => 'O histórico de registros que este escopo esconde (inclusive os excluídos) fica oculto: o filtro não é um where em unit_id/tenant_id.',
+                ]);
+
+                return true;
+            });
+        } catch (\Throwable) {
+        }
+
+        return null;
+    }
+
     /**
      * Registros que não existem mais: visíveis se a ÚLTIMA unidade/tenant
      * gravada no log para eles (exclusão → valor antigo; criação/alteração →
-     * valor novo) bate com o escopo corrente. Sem esse dado no log → oculto.
+     * valor novo) está entre as que o escopo corrente aceita. Sem esse dado no
+     * log → oculto.
      *
-     * @param list<string>         $pks
-     * @param array<string, mixed> $dims
+     * @param list<string>                 $pks
+     * @param array<string, list<?string>> $dims
      * @return array<string, true>
      */
     private static function visibleByLoggedScope(string $table, array $pks, array $dims): array
@@ -452,8 +512,13 @@ final class ChangeLog
 
         $out = [];
         foreach ($pks as $pk) {
-            foreach ($dims as $col => $value) {
-                if (! isset($last[$pk][$col]) || (string) $last[$pk][$col] !== (string) $value) {
+            foreach ($dims as $col => $accepted) {
+                if (! isset($last[$pk]) || ! array_key_exists($col, $last[$pk])) {
+                    continue 2; // o log não diz a unidade/empresa do registro
+                }
+                $logged = $last[$pk][$col];
+                $logged = $logged === null || $logged === '' ? null : (string) $logged;
+                if (! in_array($logged, $accepted, true)) {
                     continue 2;
                 }
             }
