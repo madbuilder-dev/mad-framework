@@ -12,6 +12,16 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.393.3] — 2026-12-12
+
+### Correções
+
+- **Tema:** a tela aberta num quadro segue a cor de fundo do tema também no modo claro. Antes, num tema claro colorido, um fundo branco aparecia liso por um instante antes do conteúdo.
+
+### Atenção
+
+- **App gerado:** a correção fica no app, que o Atualizar framework não altera. App já publicado recebe pela Central de Comando › **Código Fonte** ou publicando o projeto de novo.
+
 ## [5.393.2] — 2026-12-12
 
 ### Correções
