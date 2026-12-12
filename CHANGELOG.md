@@ -12,6 +12,19 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.392.9] — 2026-12-11
+
+### Correções
+
+- **Cobrança:** pagar a fatura vencida de uma assinatura já cancelada agora só quita a dívida: a assinatura continua cancelada, e o e-mail e a tela de confirmação dizem isso. Antes, pagar reativava a assinatura com um período novo.
+- **Chat:** com o chat interno desligado nas Preferências, as telas "Nova conversa" e "Nova conversa em grupo" não abrem mais o formulário nem criam conversa, como já acontecia com o chat da barra do topo.
+
+### Atenção
+
+- **Cobrança:** vale também para quem a régua cancelou por falta de pagamento: para voltar, o cliente escolhe um plano e paga o ciclo cheio. Assinatura suspensa que paga a fatura continua voltando.
+- **Cobrança:** isto substitui o aviso da 5.392.8 de que pagar a renovação vencida de uma assinatura cancelada a trazia de volta por um período novo.
+- **App gerado:** as mudanças desta versão estão nas telas e serviços do app, que o Atualizar framework não altera. App já publicado recebe pela Central de Comando › **Código Fonte** ou publicando o projeto de novo.
+
 ## [5.392.8] — 2026-12-11
 
 ### Melhorias
