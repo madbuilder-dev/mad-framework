@@ -1294,8 +1294,10 @@ class GridColumn
      *  - grow: fica com a sobra da largura — a marcada com grow() ou, sem
      *    ela, a 1ª coluna de texto longo de várias palavras na página (o
      *    título), com várias palavras em pelo menos metade das linhas; sem
-     *    isto a tabela repartia a largura e o título saía tão estreito quanto
-     *    as colunas curtas;
+     *    nenhuma assim, a 1ª coluna de texto preenchida com várias palavras em
+     *    alguma linha (fórum #541) e, sem ela, a 1ª de uma palavra (fórum
+     *    #521); sem isto a tabela repartia a largura e o título saía tão
+     *    estreito quanto as colunas curtas;
      *  - token: coluna cujos valores na página têm no máximo uma palavra com
      *    letra, de até 24 caracteres (código, tipo, telefone): sai inteira,
      *    sem reticências;
@@ -1317,7 +1319,7 @@ class GridColumn
                 || $col->editable || $col->lines !== null || $col->nowrapClass() !== '' || $col->isNumeric()) {
                 continue;
             }
-            $st = ['seen' => false, 'multi' => false, 'len' => 0, 'words' => 0, 'multiRows' => 0, 'letter' => true];
+            $st = ['seen' => false, 'multi' => false, 'len' => 0, 'words' => 0, 'multiRows' => 0, 'filled' => 0, 'letter' => true];
             foreach ($rows as $row) {
                 $v = is_array($row) ? ($row[$col->field] ?? null) : null;
                 if (!is_scalar($v) || ($v = trim((string) $v)) === '') continue;
@@ -1329,6 +1331,7 @@ class GridColumn
                 $st['seen']  = true;
                 $st['multi'] = $st['multi'] || $multi;
                 $st['multiRows'] += (int) $multi;
+                $st['filled']++;
                 $st['len']   = max($st['len'], mb_strlen($v));
                 $st['words'] = max($st['words'], $words);
                 // Começa com letra ("Administrativo"), não com número ("51 anos").
@@ -1376,6 +1379,30 @@ class GridColumn
         }
         if ($growAt !== []) return;
 
+        $wordsColumn = fn (int $i, array $st) => $st['letter'] && $free($i)
+            && preg_match(self::CARD_CODE_FIELD, trim((string) $columns[$i]->field, '{} ')) !== 1;
+
+        // Fórum #541: nenhuma com várias palavras em metade das linhas, mas há
+        // uma coluna de texto de verdade, com várias palavras em algumas
+        // ("AFRICA DO SUL" entre "ALEMANHA" e "ANGOLA"). Ela ficava automática
+        // como o código, ninguém ficava com a sobra e o "Cod." levava um quarto
+        // da tabela, enquanto a mesma listagem com "Vício em álcool" saía
+        // certa. Fica com a sobra a 1ª coluna de texto com alguma linha de
+        // várias palavras, preenchida em pelo menos metade das linhas (a quase
+        // vazia não: fórum #404), com valores que começam com letra e campo que
+        // não é de código; a do próprio registro antes da de outra tabela.
+        foreach ([true, false] as $ownOnly) {
+            foreach ($stats as $i => $st) {
+                $col = $columns[$i];
+                if ($col->shape === '' && $st['multi'] && $st['filled'] * 2 >= count($rows)
+                    && $wordsColumn($i, $st) && (!$ownOnly || $own($i))) {
+                    $col->shape = 'grow';
+                    $col->wrapWords = false;
+                    return;
+                }
+            }
+        }
+
         // Nenhuma de várias palavras ("Cod." + um tipo de uma palavra) e nenhuma
         // automática de texto na tela: ninguém ficava com a sobra e o código
         // levava um terço da tabela (fórum #521). Fica com ela a 1ª coluna de
@@ -1386,8 +1413,7 @@ class GridColumn
         foreach ([true, false] as $ownOnly) {
             foreach ($stats as $i => $st) {
                 $col = $columns[$i];
-                if ($col->shape === 'token' && $st['letter'] && $free($i) && (!$ownOnly || $own($i))
-                    && preg_match(self::CARD_CODE_FIELD, trim((string) $col->field, '{} ')) !== 1) {
+                if ($col->shape === 'token' && $wordsColumn($i, $st) && (!$ownOnly || $own($i))) {
                     $col->shape = 'grow';
                     return;
                 }

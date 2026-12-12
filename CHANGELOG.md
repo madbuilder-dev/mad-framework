@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.393.5] — 2026-12-12
+
+### Correções
+
+- **Listagem (grid):** numa listagem com código e uma coluna de texto em que só alguns valores têm várias palavras (nomes de países, por exemplo), o código ficava com um quarto da tabela. Agora o texto fica com a sobra e o código fica estreito.
+
 ## [5.393.4] — 2026-12-12
 
 ### Correções
