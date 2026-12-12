@@ -12,6 +12,18 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.393.4] — 2026-12-12
+
+### Correções
+
+- **Cobrança:** agendar ou desfazer um downgrade depois de a renovação sair agora cancela também no provedor o Pix ou o boleto da renovação anterior.
+- **Cobrança:** quando o provedor recusa ou não responde ao cancelar a cobrança de uma fatura anulada automaticamente, ou no cancelamento da assinatura, o dono passa a ver no histórico da assinatura "A cobrança da fatura X continua valendo no provedor; cancele no painel do provedor".
+
+### Atenção
+
+- **Cobrança:** a fatura é anulada e a renovação é reemitida mesmo quando o provedor falha. Ao ver o alerta, cancele a cobrança no painel do provedor; se o cliente pagar a antiga, o valor vira crédito.
+- **App gerado:** as correções desta versão ficam no app, que o Atualizar framework não altera. App já publicado recebe pela Central de Comando › **Código Fonte** ou publicando o projeto de novo.
+
 ## [5.393.3] — 2026-12-12
 
 ### Correções
