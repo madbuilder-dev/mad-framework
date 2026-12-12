@@ -12,6 +12,21 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.392.10] — 2026-12-11
+
+### Correções
+
+- **Log:** a tela do log do Laravel mascara token, senha e cookie escritos no log, na lista e na busca.
+- **PHP Info:** a tela não mostra mais a senha padrão do banco, a senha do cache de sessão, nem o ambiente e os cabeçalhos do Apache.
+- **Webhooks:** o detalhe da entrega mascara senha, token e CPF do corpo recebido, JSON ou texto.
+- **Grupo, Perfil e Programa:** o Salvar recusa ação de programa e permissão da API que a tela não oferece. O que já estava gravado continua.
+- **Token da API:** só entram permissões que alguma rota declara; o curinga `*` também é recusado quando nenhuma rota o declara.
+- **Cota de IA:** a regra recusa escopo sem ID ou com ID que não existe, limite negativo e dia de reset fora de 1 a 28.
+- **Perfis:** editar um perfil pelo endereço só abre perfil da plataforma, como a lista; perfil de empresa não abre nem grava por ali.
+- **Usuários:** excluir e gravar usuário, e revogar token, têm permissão própria no perfil. Quem não tem a ação marcada não os usa.
+- **Serviços de busca:** as rotas `/app/services/*` (busca, combo, preenchimento automático, CEP, CNPJ e cadastro rápido) passam pelo login como as telas: quem foi inativado ou tem senha vencida recebe 401.
+- **Minha conta:** nome obrigatório e e-mail válido e único entre as contas, validados no servidor com as regras do cadastro de usuários.
+
 ## [5.392.9] — 2026-12-11
 
 ### Correções

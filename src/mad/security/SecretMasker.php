@@ -413,6 +413,44 @@ final class SecretMasker
         return array_values(array_unique(array_filter($out, static fn (string $p): bool => str_contains($p, '{'))));
     }
 
+    /**
+     * Mensagem de uma linha de log (texto livre + contexto JSON no fim da
+     * primeira linha, como o monolog grava): mascara o contexto por dentro e
+     * todo par "chave": "valor" de chave sensível do texto. Usada pela tela de
+     * log do Laravel (#691): o texto cru de `Log::info` não passa pelo
+     * `maskBody`, e a tela mostrava o cookie, o Authorization e a senha.
+     */
+    public static function maskLogText(string $text): string
+    {
+        $text = \Mad\Ui\MadErrorRedactor::text($text);
+
+        $nl   = strpos($text, "\n");
+        $head = $nl === false ? $text : substr($text, 0, $nl);
+        $tail = $nl === false ? '' : substr($text, $nl);
+
+        // Contexto JSON: o primeiro `{` da primeira linha que abre um JSON até o fim.
+        $pos = strpos($head, '{');
+        while ($pos !== false) {
+            $suffix = substr($head, $pos);
+            if (is_array(json_decode($suffix, true))) {
+                $head = substr($head, 0, $pos) . self::maskJsonString($suffix, 0);
+                break;
+            }
+            $pos = strpos($head, '{', $pos + 1);
+        }
+
+        // Par "chave": "valor" (ou "chave"="valor") fora do JSON inteiro.
+        $text = (string) preg_replace_callback(
+            '/"([^"\\\\\r\n]{1,64})"(\s*[:=]\s*)(?:"((?:[^"\\\\\r\n]|\\\\.)*)"|([^\s,;&"}\]]+))/',
+            static fn (array $m): string => self::isSecretKey($m[1])
+                ? '"' . $m[1] . '"' . $m[2] . (($m[4] ?? '') !== '' ? self::MASK : '"' . self::MASK . '"')
+                : $m[0],
+            $head . $tail
+        );
+
+        return $text;
+    }
+
     /** String com JSON (objeto/lista) dentro: mascara por dentro; senão, devolve igual. */
     private static function maskJsonString(string $value, int $depth, bool $personal = false): string
     {
