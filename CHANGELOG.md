@@ -12,6 +12,19 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.393.2] — 2026-12-12
+
+### Correções
+
+- **Correio:** com as empresas no mesmo banco, abrir uma conversa recebida (no Para ou em Cc) agora a marca como lida, e o favorito, o arquivar e a lixeira voltam a funcionar.
+- **Cobrança:** trocar de plano ou de extra com outra proposta em aberto, ou recomeçar o período (troca de ciclo, volta de quem estava fora), agora cancela também no provedor o Pix ou o boleto da fatura anulada.
+- **Cobrança:** quando um provedor não responde a tempo ao cancelar uma cobrança, as outras cobranças dele no mesmo clique não esperam de novo: ficam no log como sem resposta.
+
+### Atenção
+
+- **Cobrança:** se o provedor recusar ou não responder, a fatura é anulada mesmo assim e a falha fica só no log. A renovação reemitida (downgrade agendado, ou desfeito depois de ela sair) ainda não cancela no provedor.
+- **App gerado:** as correções desta versão ficam no app, que o Atualizar framework não altera. App já publicado recebe pela Central de Comando › **Código Fonte** ou publicando o projeto de novo.
+
 ## [5.393.1] — 2026-12-12
 
 ### Correções
