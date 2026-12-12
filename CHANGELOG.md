@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.392.11] — 2026-12-12
+
+### Correções
+
+- **Organograma:** o campo **Buscar...** do `<mad-org-chart>` não achava nenhum cartão, qualquer que fosse o nome digitado. Agora ele destaca e centraliza os cartões achados, abre o ramo fechado e ignora maiúsculas e acentos ("operacoes" acha "Operações").
+
 ## [5.392.10] — 2026-12-11
 
 ### Correções

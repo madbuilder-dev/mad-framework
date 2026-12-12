@@ -18,6 +18,12 @@
     // Menor zoom do ajuste automático: abaixo disso o texto do card não se lê.
     var FIT_MIN = 0.5;
 
+    /** Minúsculas e sem acento: "Operações" acha com "operacoes" e vice-versa. */
+    function fold(s) {
+        s = String(s || '').toLowerCase();
+        return s.normalize ? s.normalize('NFD').replace(/[̀-ͯ]/g, '') : s;
+    }
+
     function wireCall(componentEl, method, payload) {
         var MW = null;
         try { MW = (typeof MadWire !== 'undefined') ? MadWire : null; } catch (_) {}
@@ -190,9 +196,13 @@
                 },
 
                 // ── Busca ────────────────────────────────────────────────
+                // Chamada pelo @input do campo: ali o `$el` do Alpine 3 é o
+                // próprio campo, e a busca procurava os cartões dentro dele
+                // (nunca achava nada). Os cartões estão no organograma: `$root`.
                 onSearch() {
-                    var q = this.search.trim().toLowerCase();
-                    this.$el.querySelectorAll('.mad-oc-card--hit').forEach(function (el) {
+                    var chart = this.$root || this.$el;
+                    var q = fold(this.search.trim());
+                    chart.querySelectorAll('.mad-oc-card--hit').forEach(function (el) {
                         el.classList.remove('mad-oc-card--hit');
                     });
                     this.hits = [];
@@ -200,8 +210,8 @@
                     if (!q) return;
 
                     var self = this;
-                    this.$el.querySelectorAll('[data-oc-search]').forEach(function (card) {
-                        if ((card.dataset.ocSearch || '').indexOf(q) !== -1) {
+                    chart.querySelectorAll('[data-oc-search]').forEach(function (card) {
+                        if (fold(card.dataset.ocSearch).indexOf(q) !== -1) {
                             card.classList.add('mad-oc-card--hit');
                             self.hits.push(card);
                         }
@@ -275,7 +285,7 @@
 
                 _cleanupDrag() {
                     this._dragId = null;
-                    this.$el.querySelectorAll('.mad-oc-card--dragging, .mad-oc-card--drop').forEach(function (el) {
+                    (this.$root || this.$el).querySelectorAll('.mad-oc-card--dragging, .mad-oc-card--drop').forEach(function (el) {
                         el.classList.remove('mad-oc-card--dragging', 'mad-oc-card--drop');
                     });
                 },
