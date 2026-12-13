@@ -214,6 +214,10 @@ use Mad\View\MadBlade;
  * │  edit-type="switch" edit-on="S" edit-off="N"  Chave liga/desliga (#297)   │
  * │  transform="Cls::metodo"  Transforma valor exibido (recebe $value, $row)    │
  * │  display-condition="Cls::metodo"  Mostra/esconde coluna (retorna bool)      │
+ * │  visible-groups="rh, fin" Só estes grupos (código) e logins recebem a       │
+ * │  visible-users="joao"     coluna; para os outros ela sai no servidor (tela, │
+ * │                           total, exportação, busca, ordenação). Vale junto  │
+ * │                           com display-condition (fórum #545)                │
  * │                                                                              │
  * │  filter-type="dbcombo"    Filtro TIPADO seguro (recomendado) — ver abaixo   │
  * │                                                                              │
@@ -3073,6 +3077,14 @@ class MadGridCompiler
         // Display condition: 'Classe::metodo' estático
         if (isset($a['display-condition'])) {
             $c[] = static::kv('displayCondition', static::qs(static::str($a, 'display-condition')));
+        }
+
+        // "Visível para" (fórum #545): grupos e logins que recebem a coluna —
+        // mesmo formato das ações da linha. Quem decide é o servidor, a cada
+        // requisição (GridColumn::audienceAllows).
+        $visibleFor = static::actVisibleFor($a);
+        if ($visibleFor !== null) {
+            $c[] = "'visibleFor' => " . $visibleFor;
         }
 
         // Condição por linha da célula (fórum #365): `visible-when="{tipo} == 'A'"`.

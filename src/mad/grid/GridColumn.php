@@ -146,6 +146,13 @@ class GridColumn
     public bool    $isHtml        = false;
     public         $displayConditionFn = null;  // callable () => bool
     /**
+     * "Visível para" da coluna (fórum #545): `['g' => grupos, 'u' => logins]`,
+     * ou null sem restrição. Ver {@see visibleFor()}.
+     *
+     * @var array{g: list<string>, u: list<string>}|null
+     */
+    public ?array  $visibleFor = null;
+    /**
      * Mostra o valor da célula só nas linhas em que a expressão vale (fórum
      * #365): `{campo} == 'A'`, com `{campo}` lido da própria linha, como o
      * `visible-when` dos campos. '' = sempre.
@@ -619,9 +626,42 @@ class GridColumn
         return $v; // lista/objeto: o avaliador responde "não sei" e a célula fica visível
     }
 
-    /** Verifica se a coluna deve ser exibida (avalia displayCondition se definida). */
+    /**
+     * Só estes grupos de permissão (pelo código) e logins recebem a coluna
+     * (fórum #545) — a mesma regra do "Visível para" das ações da linha, da
+     * aba, da seção e da grade ({@see \Mad\Security\VisibleFor::allows()}).
+     * Para os outros a coluna não existe: a listagem a tira das colunas da
+     * tela no servidor, a cada requisição (cabeçalho, células, seletor de
+     * colunas, cartões, total, exportações, busca, ordenação e edição na
+     * célula). Vale junto com o `display-condition`. Listas vazias = sem
+     * restrição.
+     *
+     * @param  list<string>|string  $groups  "rh, financeiro" ou ['rh', 'financeiro']
+     * @param  list<string>|string  $users
+     */
+    public function visibleFor(array|string $groups, array|string $users = []): self
+    {
+        $this->visibleFor = \Mad\Security\VisibleFor::rule($groups, $users);
+
+        return $this;
+    }
+
+    /** O usuário logado recebe a coluna? Sem "Visível para", sempre. */
+    public function audienceAllows(): bool
+    {
+        return $this->visibleFor === null
+            || \Mad\Security\VisibleFor::allows($this->visibleFor['g'], $this->visibleFor['u']);
+    }
+
+    /**
+     * Verifica se a coluna deve ser exibida: o "Visível para" (usuário
+     * logado) e o `display-condition`, os dois.
+     */
     public function checkDisplay(): bool
     {
+        if (!$this->audienceAllows()) {
+            return false;
+        }
         if ($this->displayConditionFn !== null && is_callable($this->displayConditionFn)) {
             return (bool)call_user_func($this->displayConditionFn);
         }

@@ -1386,6 +1386,14 @@ class MadFormRegistry
             if ($field === '') {
                 continue;
             }
+            // "Visível para" da coluna (fórum #545): quem não vê não a recebe
+            // montada — reavaliado aqui, para quem pede.
+            if (is_array($col['vf'] ?? null)) {
+                $rule = \Mad\Security\VisibleFor::rule($col['vf']['g'] ?? [], $col['vf']['u'] ?? []);
+                if ($rule !== null && !\Mad\Security\VisibleFor::allows($rule['g'], $rule['u'])) {
+                    continue;
+                }
+            }
             // Chain NUA (`produto->nome`, sem chaves): mesma regra da carga
             // do banco (GridRenderHelpers::detectRenderFields) — a chave da
             // linha é o `field` como declarado, o pattern ganha as chaves.

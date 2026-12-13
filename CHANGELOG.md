@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.395.0] — 2026-12-13
+
+### Novidades
+
+- **Listagem (grid):** a coluna da listagem e do Detalhe ganhou "Visível para": com `visible-groups` e `visible-users` no `<mad-col>`, só os grupos e logins escolhidos veem a coluna. Para os outros ela some do cabeçalho, das células, do seletor de colunas, do total e das exportações, a busca e a ordenação deixam de usar o campo dela e, no Detalhe, o valor não vai para a tela e o Salvar mantém o que está gravado.
+
 ## [5.394.0] — 2026-12-13
 
 ### Novidades

@@ -59,6 +59,24 @@
         if ($_dfShowCol[$_dfCi] && $_dfCol->visibleWhen !== '') $_dfColWhen[$_dfCi] = $_dfCol->visibleWhen;
     }
     unset($_dfCi, $_dfCol);
+    // "Visível para" da coluna (fórum #545): para quem não está liberado, o
+    // VALOR também não vai ao navegador — sai das linhas (e do `__fmt` e do
+    // `__hlv:` delas) logo antes do x-data, a não ser que outra coluna, sem
+    // regra ou liberada, mostre o mesmo campo. A regra fica no estado cifrado
+    // para o Salvar ignorar o que chegar no campo (MadForm::deniedDetailKeys).
+    $_dfDenied   = [];
+    $_dfOpenKeys = [];
+    $_dfColAud   = [];
+    foreach ($columns as $_dfCol) {
+        $_dfKeys = \Mad\Form\MadForm::detailColumnKeys((string) $_dfCol->field);
+        $_dfColAud[] = ['k' => $_dfKeys, 'r' => $_dfCol->visibleFor];
+        foreach ($_dfKeys as $_dfK) {
+            if ($_dfCol->audienceAllows()) $_dfOpenKeys[$_dfK] = true; else $_dfDenied[$_dfK] = true;
+        }
+    }
+    $_dfDenied = array_diff_key($_dfDenied, $_dfOpenKeys);
+    \Mad\Component\MadRenderContext::getForm()?->declareDetailColumnAudience($name, $_dfColAud);
+    unset($_dfCol, $_dfKeys, $_dfK, $_dfOpenKeys, $_dfColAud);
     // A linha do detalhe roda na TELA que contém o <mad-detail-form> — é ela que
     // o perfil marca. Sem informar o dono aqui, as ações da linha (Excluir e
     // companhia) eram as únicas da tela que escapavam da permissão por ação:
@@ -175,7 +193,7 @@
     // MadFormRegistry::resolveDetailFormat) — até a resposta, o valor cru.
     $_dfFmtCols = array_filter(
         $columns,
-        fn($c) => $c->hasTransform || $c->mediaFormat !== '' || $c->iconFormat !== ''
+        fn($c) => $c->audienceAllows() && ($c->hasTransform || $c->mediaFormat !== '' || $c->iconFormat !== '')
     );
     // Config das colunas acima, só o que pinta a célula: vai no estado cifrado
     // para o pedido da linha nova refazer a MESMA formatação.
@@ -246,6 +264,8 @@
         unset($_dfRi, $_dfR, $_dfCell, $_dfCols, $_dfCls, $_dfCi, $_dfCol, $_dfCc, $_dfIsFn, $_dfI, $_dfRow, $_dfF);
     }
 
+    $normalizedRows = \Mad\Form\MadForm::withoutDetailKeys($normalizedRows, $_dfDenied);
+
     // ── Config JSON para Alpine ─────────────────────────────────────────────
     $alpineCfg = [
         'name'      => $name,
@@ -268,11 +288,13 @@
     ];
 
     // ── Registra no MadFormRegistry para acesso via $form->getDetailForm() ──
-    \Mad\Form\MadFormRegistry::registerDetailForm($name, array_map(fn($c) => [
+    \Mad\Form\MadFormRegistry::registerDetailForm($name, array_map(fn($c) => array_filter([
         'field'    => $c->field,
         'label'    => $c->label,
         'evaluate' => $c->evaluate ?: null,
-    ], $columns), $model, $foreignKey, $database);
+        // "Visível para" (fórum #545): a linha nova não resolve esta coluna para quem não vê.
+        'vf'       => $c->visibleFor,
+    ], fn($v, $k) => $k !== 'vf' || $v !== null, ARRAY_FILTER_USE_BOTH), $columns), $model, $foreignKey, $database);
     \Mad\Form\MadFormRegistry::registerDetailFormatColumns($name, $_dfFmtCfgs);
 
     // ── Form fields: renderiza os componentes Blade do fieldSlot ────────────

@@ -5120,7 +5120,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             return null;
         }
 
-        $configs = $this->exportColConfigs;
+        $configs = $this->_stateColConfigs();
         if (empty($configs)) {
             foreach ($this->_effectiveColumns() as $c) {
                 // _effectiveColumns() já passou pelo _normalizeSortable().
@@ -5318,7 +5318,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             return null;
         }
 
-        $configs = $this->exportColConfigs;
+        $configs = $this->_stateColConfigs();
         if (empty($configs)) {
             foreach ($this->_effectiveColumns() as $c) {
                 if ($c instanceof GridColumn && $c->editable && $c->field === $field) {
@@ -5601,7 +5601,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             return null;
         }
 
-        $configs = $this->exportColConfigs;
+        $configs = $this->_stateColConfigs();
         if (empty($configs)) {
             $configs = array_map(
                 fn($c) => [
@@ -6503,9 +6503,9 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
     {
         $columns = $this->_effectiveColumns();
         if (empty($columns) && !empty($this->exportColConfigs)) {
-            $columns = $this->_normalizeFilterTokens($this->_normalizeSortable(
+            $columns = static::_columnsForUser($this->_normalizeFilterTokens($this->_normalizeSortable(
                 array_map(fn ($c) => static::_colFromConfig($c), $this->exportColConfigs)
-            ));
+            )));
         }
 
         return $columns;
@@ -6826,7 +6826,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         // Reconstrói colunas a partir do config salvo (AJAX perde _inlineConfig)
         $columns = $this->_effectiveColumns();
         if (empty($columns) && !empty($this->exportColConfigs)) {
-            $columns = static::assignColKeys(array_map(fn($c) => static::_colFromConfig($c), $this->exportColConfigs));
+            $columns = static::_columnsForUser(static::assignColKeys(array_map(fn($c) => static::_colFromConfig($c), $this->exportColConfigs)));
         }
 
         // O chooser usa a chave da coluna (fieldKey, inclusive para campos de
@@ -8195,9 +8195,101 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
 
     /**
      * Retorna as colunas efetivas: usa $_inlineConfig se definido via Blade,
-     * caso contrário chama columns() da subclasse.
+     * caso contrário chama columns() da subclasse. Sem as colunas que o
+     * usuário logado não recebe ("Visível para", fórum #545): para ele a
+     * coluna não existe em nada que a listagem faça.
      */
     protected function _effectiveColumns(): array
+    {
+        return static::_columnsForUser($this->_declaredColumns());
+    }
+
+    /**
+     * Tira as colunas com "Visível para" que o usuário logado não recebe
+     * (fórum #545). A chave de cada coluna (`colKey`) já foi dada sobre a
+     * lista inteira: a da coluna que fica é a mesma para todos.
+     *
+     * @param  array<int, mixed> $cols
+     * @return array<int, mixed>
+     */
+    public static function _columnsForUser(array $cols): array
+    {
+        foreach ($cols as $c) {
+            if ($c instanceof GridColumn && !$c->audienceAllows()) {
+                return array_values(array_filter($cols, fn ($c) => !($c instanceof GridColumn) || $c->audienceAllows()));
+            }
+        }
+
+        return $cols;
+    }
+
+    /**
+     * As colunas da tela guardadas no estado (`exportColConfigs`), sem as que
+     * o usuário logado não recebe (fórum #545). O estado foi feito no render,
+     * talvez para outro usuário: quem decide é o de agora.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function _stateColConfigs(): array
+    {
+        foreach ($this->exportColConfigs as $c) {
+            if (!static::_configAudienceAllows($c)) {
+                return array_values(array_filter($this->exportColConfigs, fn ($c) => static::_configAudienceAllows($c)));
+            }
+        }
+
+        return $this->exportColConfigs;
+    }
+
+    /** O usuário logado recebe a coluna desta config? Regra ilegível = não. */
+    private static function _configAudienceAllows(mixed $c): bool
+    {
+        if (!is_array($c) || !array_key_exists('visibleFor', $c) || $c['visibleFor'] === null) {
+            return true;
+        }
+        if (!is_array($c['visibleFor'])) {
+            return false;
+        }
+        $rule = \Mad\Security\VisibleFor::rule($c['visibleFor']['g'] ?? [], $c['visibleFor']['u'] ?? []);
+
+        return $rule === null || \Mad\Security\VisibleFor::allows($rule['g'], $rule['u']);
+    }
+
+    /**
+     * Campos das colunas que o usuário logado não recebe ("Visível para",
+     * fórum #545) e que nenhuma coluna que ele recebe mostra. Vazio = nada a
+     * esconder (o caso de quase toda listagem, sem custo de montar colunas
+     * além das declaradas).
+     *
+     * @return array<string, true>
+     */
+    private function _deniedColumnFields(): array
+    {
+        $cols = $this->_declaredColumns();
+        if ($cols === [] && !empty($this->exportColConfigs)) {
+            $cols = array_map(fn ($c) => static::_colFromConfig($c), array_filter($this->exportColConfigs, 'is_array'));
+        }
+        $denied = $allowed = [];
+        foreach ($cols as $c) {
+            if (!$c instanceof GridColumn) {
+                continue;
+            }
+            $f = static::_unbrace((string) $c->field);
+            if ($f === '') {
+                continue;
+            }
+            if ($c->audienceAllows()) {
+                $allowed[$f] = true;
+            } else {
+                $denied[$f] = true;
+            }
+        }
+
+        return array_diff_key($denied, $allowed);
+    }
+
+    /** As colunas declaradas, para todos os usuários (ver {@see _effectiveColumns()}). */
+    private function _declaredColumns(): array
     {
         $cols = $this->_inlineConfig !== null
             ? array_map(
@@ -8552,14 +8644,16 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
     /**
      * Colunas que o madDataGrid conhece no navegador (seletor de colunas e
      * `hide-below`). `hideBelow` só vai quando ligado — o x-data da grid sem a
-     * opção fica byte a byte igual.
+     * opção fica byte a byte igual. Só as que a tela desenha: a coluna com
+     * `display-condition` falso ou fora do "Visível para" (fórum #545) não
+     * aparece no seletor nem leva o rótulo para o navegador.
      */
     public static function _colsClientConfig(array $columns): array
     {
         return array_values(array_map(
             fn($c) => ['field' => $c->colKey(), 'label' => $c->label, 'hideable' => $c->hideable]
                 + ($c->hideBelow > 0 ? ['hideBelow' => $c->hideBelow] : []),
-            array_filter($columns, fn($c) => !$c->hidden)
+            array_filter($columns, fn($c) => !$c->hidden && $c->checkDisplay())
         ));
     }
 
@@ -8752,6 +8846,11 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         // Display condition: string callable 'Classe::metodo'
         if (!empty($c['displayCondition'])) {
             $col->displayCondition($c['displayCondition']);
+        }
+
+        // "Visível para" (fórum #545): `['g' => grupos, 'u' => logins]`.
+        if (isset($c['visibleFor']) && is_array($c['visibleFor'])) {
+            $col->visibleFor((array) ($c['visibleFor']['g'] ?? []), (array) ($c['visibleFor']['u'] ?? []));
         }
 
         // Condição por linha da célula (fórum #365): `{campo} == 'A'`.
@@ -9105,15 +9204,25 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
      */
     protected function _searchableFields(): array
     {
+        // "Visível para" (fórum #545): buscar pelo campo de uma coluna que o
+        // usuário não recebe diria, pelas linhas que sobram, o valor dela.
+        $denied = $this->_deniedColumnFields();
         if (!empty($this->searchColumns)) {
-            return $this->searchColumns;
+            return $denied === []
+                ? $this->searchColumns
+                : array_values(array_filter($this->searchColumns, fn ($f) => !isset($denied[static::_unbrace((string) $f)])));
         }
 
         $cols = $this->_effectiveColumns();
         // fw#430: sem isto a busca geral de `<mad-grid self searchable>` sem
         // `:search-columns` não achava campo nenhum no AJAX e não filtrava.
         if (empty($cols) && !empty($this->exportColConfigs)) {
-            $cols = array_map(fn ($c) => static::_colFromConfig($c), $this->exportColConfigs);
+            $cols = static::_columnsForUser(array_map(fn ($c) => static::_colFromConfig($c), $this->exportColConfigs));
+        }
+        // Todas as colunas são de quem não é este usuário: sem campo de busca
+        // (a reserva abaixo, as colunas de texto da tabela, as incluiria).
+        if (empty($cols) && $denied !== []) {
+            return [];
         }
         if (!empty($cols)) {
             $fields = [];
@@ -9375,7 +9484,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
 
         $cols = $this->_effectiveColumns();
         if (empty($cols) && !empty($this->exportColConfigs)) {
-            $cols = array_map(fn ($c) => static::_colFromConfig($c), $this->exportColConfigs);
+            $cols = static::_columnsForUser(array_map(fn ($c) => static::_colFromConfig($c), $this->exportColConfigs));
         }
 
         $out = [];

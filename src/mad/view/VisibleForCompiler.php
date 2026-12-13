@@ -48,6 +48,15 @@ final class VisibleForCompiler
      */
     private const GRID_ACTION = '/^mad-(act|action|nav|del)$/';
 
+    /**
+     * Coluna da listagem e do detalhe (fórum #545): o compilador da grade lê o
+     * "Visível para" dela e a listagem tira a coluna, a cada requisição, de
+     * tudo o que mostra (tela, total, exportação, busca). Embrulhada aqui, o
+     * `if` ficava solto dentro de `<mad-columns>` e a coluna aparecia para
+     * todos.
+     */
+    private const GRID_COLUMN = '/^mad-col(umn)?$/';
+
     /** Item de grade que POSTA linhas: o `name` dele é campo do formulário. */
     private const ROWS_FIELD = ['mad-field-list', 'mad-detail-form', 'mad-sheet'];
 
@@ -87,7 +96,7 @@ final class VisibleForCompiler
         }
         for ($i = count($m) - 1; $i >= 0; $i--) {
             $attrs = $m[$i][2][0];
-            if (preg_match(self::GRID_ACTION, strtolower($m[$i][1][0]))) {
+            if (preg_match(self::GRID_ACTION, strtolower($m[$i][1][0])) || preg_match(self::GRID_COLUMN, strtolower($m[$i][1][0]))) {
                 continue;
             }
             if (preg_match('/(?:^|\s):?visible-(?:groups|users)\s*=/', $attrs)) {

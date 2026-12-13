@@ -2951,6 +2951,166 @@ class MadForm
     }
 
     /**
+     * "Visível para" das colunas do detalhe `$name` (fórum #545). Anota, no
+     * estado cifrado, a regra de cada coluna restrita e as chaves da linha que
+     * ela lê (ver detailColumnKeys()), e as chaves das colunas sem regra. Quem
+     * não está liberado não recebe o valor (view, estado, respostas) e o
+     * Salvar ignora o que chegar nele: ver deniedDetailKeys(). Sem coluna
+     * restrita, nada fica anotado e as linhas seguem como sempre.
+     *
+     * @internal chamado pela view do framework (detail-form)
+     *
+     * @param list<array{k: list<string>, r: array{g: list<string>, u: list<string>}|null}> $columns
+     */
+    public function declareDetailColumnAudience(string $name, array $columns): void
+    {
+        if ($name === '' || $this->_openedBefore) {
+            return;
+        }
+        $restricted = [];
+        $open       = [];
+        foreach ($columns as $column) {
+            $keys = array_values(array_filter(
+                array_map('strval', (array) ($column['k'] ?? [])),
+                static fn (string $k): bool => $k !== '',
+            ));
+            if ($keys === []) {
+                continue;
+            }
+            $rule = is_array($column['r'] ?? null)
+                ? \Mad\Security\VisibleFor::rule($column['r']['g'] ?? [], $column['r']['u'] ?? [])
+                : null;
+            if ($rule === null) {
+                foreach ($keys as $key) {
+                    $open[$key] = 1;
+                }
+                continue;
+            }
+            $restricted[] = ['k' => $keys, 'r' => $rule];
+        }
+        if ($restricted === []) {
+            unset($this->_known[self::DECLARED]['dk'][$name]);
+
+            return;
+        }
+        $this->_openDeclared();
+        $this->_known[self::DECLARED]['dk'][$name] = ['c' => $restricted, 'o' => $open];
+    }
+
+    /**
+     * As chaves da linha do detalhe `$name` que o usuário LOGADO não pode
+     * receber nem gravar: as das colunas cujo "Visível para" o nega, menos as
+     * que outra coluna, sem regra ou liberada, também mostra. A regra vem do
+     * estado cifrado (nunca do navegador) e é reavaliada a cada requisição.
+     *
+     * @return array<string,true>
+     */
+    public function deniedDetailKeys(string $name): array
+    {
+        $entry = $this->_known[self::DECLARED]['dk'][$name] ?? null;
+        if (!is_array($entry) || !is_array($entry['c'] ?? null)) {
+            return [];
+        }
+        $allowed = (array) ($entry['o'] ?? []);
+        $denied  = [];
+        foreach ($entry['c'] as $column) {
+            $rule = is_array($column['r'] ?? null)
+                ? \Mad\Security\VisibleFor::rule($column['r']['g'] ?? [], $column['r']['u'] ?? [])
+                : null;
+            $ok = $rule === null || \Mad\Security\VisibleFor::allows($rule['g'], $rule['u']);
+            foreach ((array) ($column['k'] ?? []) as $key) {
+                if ($ok) {
+                    $allowed[(string) $key] = 1;
+                } else {
+                    $denied[(string) $key] = true;
+                }
+            }
+        }
+
+        return array_diff_key($denied, $allowed);
+    }
+
+    /**
+     * As chaves que uma coluna do detalhe lê da linha: o próprio `field`
+     * (a chave em que o servidor monta o template, a chain ou o campo simples)
+     * e cada `{campo}` simples do template. O campo de outra tabela
+     * (`{produto->nome}`) não leva a chave estrangeira: ela é da linha.
+     *
+     * @internal usado pela view do framework (detail-form)
+     *
+     * @return list<string>
+     */
+    public static function detailColumnKeys(string $field): array
+    {
+        $field = trim($field);
+        if ($field === '') {
+            return [];
+        }
+        $keys = [$field => true];
+        if (preg_match_all('/\{([^{}]+)\}/', $field, $m)) {
+            foreach ($m[1] as $token) {
+                $token = trim($token);
+                if ($token !== '' && !str_contains($token, '->')) {
+                    $keys[$token] = true;
+                }
+            }
+        }
+
+        return array_keys($keys);
+    }
+
+    /**
+     * Tira de cada linha as chaves `$keys` — e o que a linha carrega derivado
+     * delas: a célula formatada no servidor (`__fmt`) e o valor do destaque
+     * (`__hlv:<campo>`).
+     *
+     * @internal usado pela view do framework (detail-form)
+     *
+     * @param  array<int|string,mixed> $rows
+     * @param  array<string,mixed>     $keys
+     * @return array<int|string,mixed>
+     */
+    public static function withoutDetailKeys(array $rows, array $keys): array
+    {
+        if ($keys === []) {
+            return $rows;
+        }
+        foreach ($rows as $i => $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            foreach (array_keys($keys) as $key) {
+                unset($row[$key], $row['__hlv:' . $key]);
+                if (is_array($row['__fmt'] ?? null)) {
+                    unset($row['__fmt'][$key]);
+                }
+            }
+            $rows[$i] = $row;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * As listas de detalhe de `$fields` sem as chaves que o usuário logado
+     * não pode receber (deniedDetailKeys): o estado da tela não as leva, nem
+     * cifrado.
+     *
+     * @param  array<string,mixed> $fields
+     * @return array<string,mixed>
+     */
+    private function _withoutDeniedDetailKeys(array $fields): array
+    {
+        foreach ((array) ($this->_known[self::DECLARED]['dk'] ?? []) as $name => $_) {
+            if (is_array($fields[$name] ?? null)) {
+                $fields[$name] = self::withoutDetailKeys($fields[$name], $this->deniedDetailKeys((string) $name));
+            }
+        }
+
+        return $fields;
+    }
+
+    /**
      * As travas do Editar/Remover (detailRowLocks) da lista gravada à mão com
      * `saveDetailItems()`: pelo nome dela ou, sem nome, pela lista que o
      * `loadDetailRows()` carregou com este model e esta chave sob este pai.
@@ -3903,6 +4063,11 @@ class MadForm
                 return;
             }
         }
+
+        // Coluna com "Visível para" que nega quem salva (fórum #545): o que o
+        // navegador mandar nela não entra — o item já gravado fica com o valor
+        // do banco e o novo, com o padrão do banco.
+        $rows = self::withoutDetailKeys($rows, $this->deniedDetailKeys($name));
 
         if (!$this->declares()) {
             $this->fields[$name] = $rows;
@@ -11653,9 +11818,12 @@ class MadForm
             // Sem chave não dá para separar a linha nova da que já estava:
             // gravar seria trocar todas. Com o Editar ou o Remover travado e o
             // pai já com linhas, o conjunto fica como está.
-            if (($locks['edit'] || $locks['remove']) && $cls::query()->where($fk, '=', $parentId)->exists()) {
+            // Idem com coluna "Visível para" negada (fórum #545): trocar as linhas
+            // perderia o valor que quem salva não recebeu.
+            $hidden = $detailName !== '' && $this->deniedDetailKeys($detailName) !== [];
+            if (($locks['edit'] || $locks['remove'] || $hidden) && $cls::query()->where($fk, '=', $parentId)->exists()) {
                 if (count($rows) !== $cls::query()->where($fk, '=', $parentId)->count()) {
-                    $this->noteLockedDetailRows($detailName, $locks['edit'] ? ['*'] : [], $locks['edit'] ? [] : ['*']);
+                    $this->noteLockedDetailRows($detailName, ($locks['edit'] || $hidden) ? ['*'] : [], ($locks['edit'] || $hidden) ? [] : ['*']);
                 }
 
                 return;
@@ -13241,7 +13409,8 @@ class MadForm
             '__mad_form_name' => $this->name,
             // "Visível para" (fórum #346): o valor do campo que o usuário não
             // vê não vai ao navegador, nem cifrado.
-            'fields'          => $this->_withoutDenied($this->fields),
+            // Idem para a coluna de detalhe com "Visível para" (fórum #545).
+            'fields'          => $this->_withoutDeniedDetailKeys($this->_withoutDenied($this->fields)),
             'items'           => $this->items,
             'placeholders'    => $this->placeholders,
             'hidden'          => $this->hidden,
