@@ -36,7 +36,7 @@
     <div class="mad-dashf-sb-head">
         <span class="mad-dashf-sb-title">{{ $wrapper['title'] ?? mad_t('mad.dashf.filters') }}</span>
         @if ($totalActive > 0)
-            <span class="mad-dashf-sb-count">{{ mad_t('mad.dashf.active_count', ['n' => $totalActive]) }}</span>
+            <span class="mad-dashf-sb-count">{{ $totalActive === 1 ? mad_t('mad.dashf.active_one') : mad_t('mad.dashf.active_count', ['n' => $totalActive]) }}</span>
         @endif
     </div>
 

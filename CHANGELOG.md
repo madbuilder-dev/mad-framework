@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.395.1] — 2026-12-13
+
+### Correções
+
+- **Listagem (grid):** o bloco de filtros na lateral mostrava "1 ativos" com um filtro aplicado (em espanhol, "1 activos"). Agora mostra "1 ativo".
+
 ## [5.395.0] — 2026-12-13
 
 ### Novidades

@@ -60,6 +60,7 @@ return [
             'filter_many'       => ':n filtros',
             'filter_one_active' => '1 filtro activo',
             'filter_many_active'=> ':n filtros activos',
+            'active_one'        => '1 activo',
             'active_count'      => ':n activos',
             'all'               => 'Todos',
             'period'            => 'Período',
