@@ -1435,6 +1435,10 @@ class MadGridCompiler
         // Lado da coluna de ações da listagem: mesmo nome e valores da <mad-grid>
         // (`action-side="left|right"`, ou o atalho `actions-left`). Padrão: direita.
         $actionSide = static::detailActionSide($attrs, 'right');
+        // Onde fica o + Adicionar no modo inline (fórum #546): `below` (padrão,
+        // linha própria abaixo dos campos) ou `inline` (à direita do último
+        // campo). Só `inline` vai ao array: sem ele a tela compila como antes.
+        $addInline = strtolower(trim(static::str($attrs, 'add-position', 'below'))) === 'inline';
 
         // form-title e add-label suportam expressões PHP (:form-title="__('key')")
         $formTitleExpr = isset($attrs['form-title']) ? static::emit($attrs['form-title']) : "''";
@@ -1594,6 +1598,7 @@ class MadGridCompiler
              . "'formTitle' => {$formTitleExpr}, "
              . "'formCols' => " . (int)$formCols . ", "
              . "'addLabel' => {$addLabelExpr}, "
+             . ($addInline ? "'addPosition' => 'inline', " : '')
              . ($toolbarTitleExpr !== '' ? "'toolbarTitle' => {$toolbarTitleExpr}, " : '')
              . ($toolbarBg !== '' ? "'toolbarBg' => " . static::qs($toolbarBg) . ", " : '')
              . "'beforeAdd' => " . static::qs($beforeAdd) . ", "

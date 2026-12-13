@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.394.0] — 2026-12-13
+
+### Novidades
+
+- **Detalhe:** no modo inline, `add-position="inline"` no `<mad-detail-form>` põe o botão Adicionar na mesma linha dos campos, à direita do último. Em tela estreita o botão desce para baixo dos campos.
+
 ## [5.393.5] — 2026-12-12
 
 ### Correções

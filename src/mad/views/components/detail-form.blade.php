@@ -5,6 +5,9 @@
     $formTitle  = $formTitle  ?? '';
     $formCols   = (int)($formCols ?? 2);
     $addLabel   = $addLabel   ?? mad_t('mad.ui.add');
+    // + Adicionar na linha dos campos, à direita do último (fórum #546). Só no
+    // modo inline; sem a opção o cartão do formulário sai como antes, byte a byte.
+    $_dfAddInline = strtolower(trim((string) ($addPosition ?? 'below'))) === 'inline';
     // Barra do Adicionar com título e cor de fundo (modal/cortina, fórum #439).
     // Título escapado na saída; cor validada (CssUnits::color) e a tinta do texto
     // escolhida pelo contraste com o fundo (vale no tema escuro). Sem os dois, a
@@ -675,7 +678,7 @@
 
     @else {{-- inline --}}
 
-    <div class="mad-df-form-inline mad-card">
+    <div class="mad-df-form-inline mad-card{{ $_dfAddInline ? ' mad-df-form-inline--add-inline' : '' }}">
         <div data-df-fields data-df-name="{{ $name }}">
             {!! $formHtml !!}
         </div>

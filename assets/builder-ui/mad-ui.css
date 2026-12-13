@@ -11257,6 +11257,29 @@ textarea.mad-dg-inline-input {
   border-top: 1px solid var(--mad-border);
 }
 
+/* + Adicionar na linha dos campos (`add-position="inline"`, fórum #546): botão à
+   direita do último campo, na base dos inputs e sem a linha divisória. Em tela
+   estreita (a grade dos campos vira uma coluna) o botão desce para baixo deles. */
+.mad-df-form-inline--add-inline {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+.mad-df-form-inline--add-inline > [data-df-fields] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.mad-df-form-inline--add-inline > .mad-df-form-actions {
+  flex: 0 0 auto;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+@media (max-width: 640px) {
+  .mad-df-form-inline--add-inline { flex-wrap: wrap; }
+  .mad-df-form-inline--add-inline > [data-df-fields] { flex-basis: 100%; }
+}
+
 .mad-df-list { margin-top: 0; }
 
 .mad-df-row-editing {
