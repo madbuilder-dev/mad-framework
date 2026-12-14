@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.400.1] — 2026-12-14
+
+### Correções
+
+- **Menu:** o atalho no topo da barra mostrava o ícone na **Cor** do item, com pouco contraste sobre o botão. Agora o ícone do atalho segue o tema; a **Cor** continua valendo nos outros menus.
+
 ## [5.400.0] — 2026-12-14
 
 ### Novidades
