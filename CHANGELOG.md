@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.401.1] — 2026-12-14
+
+### Correções
+
+- **Menu:** desde a 5.400.1, os ícones postos direto na barra do topo, como o atalho no topo, apareciam sem a **Cor** do item. Agora mostram a cor em repouso, no tema claro, como os grupos da barra. Escolha uma cor que contraste com o fundo da barra.
+
 ## [5.401.0] — 2026-12-14
 
 ### Novidades
