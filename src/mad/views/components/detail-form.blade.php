@@ -21,6 +21,7 @@
         : '';
     $beforeAdd    = $beforeAdd    ?? '';         // método PHP para validação server-side ao adicionar
     $beforeDelete = $beforeDelete ?? '';         // método PHP para validação server-side ao deletar
+    $onTotalize   = trim((string) ($onTotalize ?? '')); // método PHP chamado com os totais (fórum #554)
     $model        = $model        ?? '';         // classe do model Eloquent (ex: 'DocReceitaItem')
     $foreignKey   = $foreignKey   ?? '';         // coluna FK no model filho (habilita auto-save/load)
     $database     = $database     ?? '';         // conexão do banco (default: MAIN_DATABASE)
@@ -396,6 +397,31 @@
         $alpineCfg['mestreComputes'] = $_dfMestreComputes;
     }
     unset($_dfTags, $_dfTag, $_dfC, $_dfN, $_dfMestreComputes);
+
+    // ── Ao totalizar (`on-totalize`, fórum #554) ───────────────────────────────
+    // Mesmo evento do <mad-field-list>: depois de incluir, editar ou remover uma
+    // linha, o navegador chama o método com `<campo>_sum` (texto pt-BR com as
+    // casas da coluna), `<campo>_sum_value` (número) e `<campo>_count`. Entram as
+    // colunas com `total="sum"`/`"count"` — oculta também, a que o usuário não pode
+    // ver (Visível para) não: os valores dela nem chegam ao navegador. `k` é a
+    // chave da linha (`{campo}` → `campo`), `f` a coluna (a linha carregada traz o
+    // template resolvido nela). Sem o evento, a config sai como antes.
+    if ($onTotalize !== '') {
+        $_dfTot = [];
+        foreach ($columns as $_dfTc) {
+            if (!in_array($_dfTc->totalFunc, ['sum', 'count'], true) || !$_dfTc->checkDisplay()) continue;
+            $_dfTe = ['k' => \Mad\Grid\GridRenderHelpers::rowDataKey($_dfTc->field), 'f' => $_dfTc->field, 'fn' => $_dfTc->totalFunc];
+            if ($_dfTc->totalFunc === 'sum') {
+                $_dfTe['d'] = $_dfInheritDec($_dfTc) ?? ($_dfTc->isMoney ? $_dfTc->moneyDecimals
+                    : ($_dfTc->isNumber ? $_dfTc->numberDecimals
+                    : ['integer' => 0, 'decimal-4' => 4][$_dfTc->builtinFormat] ?? 2));
+            }
+            $_dfTot[] = $_dfTe;
+        }
+        $alpineCfg['onTotalize'] = $onTotalize;
+        $alpineCfg['totals']     = $_dfTot;
+        unset($_dfTot, $_dfTc, $_dfTe);
+    }
 
     // ── Ações da linha que só valem em algumas linhas (fw#363) ──────────────
     // `when-*`/`disabled-*` o navegador avalia na linha como ela está (também a

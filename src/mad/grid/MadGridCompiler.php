@@ -1459,6 +1459,10 @@ class MadGridCompiler
         $toolbarBg = \Mad\Support\CssUnits::color(static::str($attrs, 'toolbar-bg', ''));
         $beforeAdd     = static::str($attrs, 'before-add', '');
         $beforeDelete  = static::str($attrs, 'before-delete', '');
+        // Ao totalizar (fórum #554): método da tela chamado com os totais depois
+        // de incluir, editar ou remover uma linha. Só vai ao array quando escrito:
+        // sem ele a tela compila como antes.
+        $onTotalize    = trim(static::str($attrs, 'on-totalize', ''));
         $model         = static::str($attrs, 'model', '');
         $foreignKey    = static::str($attrs, 'foreign-key', '');
         $detailDb      = static::str($attrs, 'database', '');
@@ -1607,6 +1611,7 @@ class MadGridCompiler
              . ($toolbarBg !== '' ? "'toolbarBg' => " . static::qs($toolbarBg) . ", " : '')
              . "'beforeAdd' => " . static::qs($beforeAdd) . ", "
              . "'beforeDelete' => " . static::qs($beforeDelete) . ", "
+             . ($onTotalize !== '' ? "'onTotalize' => " . static::qs($onTotalize) . ", " : '')
              . "'model' => " . static::qs($model) . ", "
              . "'foreignKey' => " . static::qs($foreignKey) . ", "
              . "'database' => " . static::qs($detailDb) . ", "

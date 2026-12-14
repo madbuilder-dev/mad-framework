@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.398.0] — 2026-12-14
+
+### Novidades
+
+- **Detalhe:** o `<mad-detail-form>` ganha o evento **Ao totalizar** (`on-totalize`), como a Lista de itens. Ao incluir, editar ou remover uma linha, o método recebe os totais (`<campo>_sum_value`) e pode atualizar o Total do formulário na hora.
+
 ## [5.397.0] — 2026-12-14
 
 ### Novidades

@@ -15669,6 +15669,13 @@ document.addEventListener('alpine:init', () => {
             labels:    cfg.labels || {},
             beforeAdd:    cfg.beforeAdd || '',    // método PHP para validação server-side
             beforeDelete: cfg.beforeDelete || '', // método PHP para validação server-side ao deletar
+            // Ao totalizar (fórum #554): método PHP chamado com os totais das
+            // colunas `total="sum"`/`"count"` quando eles mudam.
+            onTotalize:   cfg.onTotalize || '',
+            _totCols:     cfg.totals || [],
+            _totReady:    false,
+            _totLast:     '',
+            _totTimer:    null,
             perPage:      cfg.perPage || 0,
             page:      1,
             _bound:    false,
@@ -15688,6 +15695,58 @@ document.addEventListener('alpine:init', () => {
                 // Fórum #291: as linhas carregadas (e as novas) seguem o formulário principal.
                 this._bindMaster();
                 this.$nextTick(() => this._recalcAll());
+                this._watchTotals();
+            },
+
+            // ── Ao totalizar (`on-totalize`, fórum #554) ────────────────────
+            // Como no <mad-field-list>: a lista é observada inteira, então
+            // incluir, editar, remover — com ou sem before-add/before-delete —
+            // e a coluna recalculada disparam pelo mesmo caminho. A carga não
+            // dispara (a referência é tirada depois do recálculo inicial), e
+            // o método só é chamado quando algum total muda de fato.
+            _watchTotals() {
+                if (!this.onTotalize) return;
+                this.$nextTick(() => {
+                    this._totLast  = JSON.stringify(this._computeTotals());
+                    this._totReady = true;
+                });
+                this.$watch('rows', () => {
+                    if (!this._totReady) return;
+                    clearTimeout(this._totTimer);
+                    this._totTimer = setTimeout(() => this._fireTotalize(), 150);
+                }, { deep: true });
+            },
+
+            // Mesmas chaves do on-totalize do <mad-field-list>: `<campo>_sum`
+            // (texto pt-BR com as casas da coluna), `<campo>_sum_value` (número,
+            // sem o ruído do ponto flutuante) e `<campo>_count`.
+            _computeTotals() {
+                const totals = {};
+                const read = (row, c) => {
+                    const v = row[c.k] ?? row[c.f];
+                    return (v === undefined || v === null) ? '' : v;
+                };
+                (this._totCols || []).forEach(c => {
+                    if (c.fn === 'count') { totals[c.k + '_count'] = this.rows.length; return; }
+                    const sum = this.rows.reduce((acc, row) => acc + madNumParse(read(row, c)), 0);
+                    const val = parseFloat(sum.toPrecision(15));
+                    totals[c.k + '_sum']       = madNumFmt(val, c.d ?? 2);
+                    totals[c.k + '_sum_value'] = val;
+                });
+                return totals;
+            },
+
+            _fireTotalize() {
+                const totals = this._computeTotals();
+                const sig = JSON.stringify(totals);
+                if (sig === this._totLast) return;
+                this._totLast = sig;
+                // Pela fila do componente, como o before-add: sai depois do
+                // pedido em curso e leva as linhas e o mestre da hora do envio.
+                const w = this._getComponentWrapper();
+                if (w && typeof MadWire !== 'undefined') MadWire.call(w, this.onTotalize, [totals]);
+                else console.error('[madDetailForm] on-totalize="' + this.onTotalize
+                    + '": wrapper [mad-component] nao encontrado no detail "' + this.name + '".');
             },
 
             // [mad-component] dono de `el`. O detail-form pode morar num painel
