@@ -4167,7 +4167,8 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             unset($state['loadRequested']);
             // Config do Blade (o bloco de filtros declara de novo a cada
             // render) — guardada, sobreviveria à tela que tirou o `required`.
-            unset($state['requiredFilters']);
+            // A máscara dos campos de filtro (#557), idem.
+            unset($state['requiredFilters'], $state['_maskedFilters']);
         }
 
         session([$key => $state]);

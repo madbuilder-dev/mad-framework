@@ -103,6 +103,18 @@ trait MadFiltersTrait
      */
     public array $_hiddenFilters = [];
 
+    /**
+     * Campos de filtro de texto com máscara (`mask=` ou `mask-by` no campo do
+     * bloco `<mad-*-filters>`, fórum #557): nome => `strip-mask` ligado.
+     * Anotados no render por declareFilterFields(). O filtro automático procura
+     * o digitado OU o valor sem máscara ({@see _autoFilterValues()}). Pública
+     * para viajar no estado da tela (exportar não redesenha); o `_` a deixa
+     * fora do que o navegador escreve e dos filtros da tela.
+     *
+     * @var array<string,bool>
+     */
+    public array $_maskedFilters = [];
+
     /** Operadores aceitos no filtro automatico. */
     public const AUTO_FILTER_OPS = ['=', '!=', 'like', 'starts', 'ends', '>', '>=', '<', '<='];
 
@@ -885,14 +897,19 @@ trait MadFiltersTrait
                 if ($val === []) continue;
                 $q->whereIn(\Mad\Database\QuerySource::qualify($q, $name), $val);
             } else {
-                $op = $this->autoFilterOpFor($name, $model);
+                $op   = $this->autoFilterOpFor($name, $model);
+                $vals = $this->_autoFilterValues($name, (string) $val);
                 // like/starts/ends é busca por TEXTO pedida de propósito
                 // (`filter-op=`): "ab" numa coluna de código achar nada é a
-                // resposta certa, não um filtro a pular.
-                if ($numeric && !is_numeric($val) && !in_array($op, ['like', 'starts', 'ends'], true)) continue;
+                // resposta certa, não um filtro a pular. Com máscara, o valor
+                // sem ela pode ser o número que a coluna guarda (#557).
+                if ($numeric && !in_array($op, ['like', 'starts', 'ends'], true)) {
+                    $vals = array_values(array_filter($vals, 'is_numeric'));
+                    if ($vals === []) continue;
+                }
                 // Com a tabela na frente: o onSearch pode ligar outra tabela com a
                 // mesma coluna, e sem tabela o WHERE fica ambíguo (fórum #175).
-                $this->_applyAutoFilterWhere($q, \Mad\Database\QuerySource::qualify($q, $name), (string) $val, $op);
+                $this->_applyAutoFilterValues($q, \Mad\Database\QuerySource::qualify($q, $name), $vals, $op);
             }
         }
         // onSearch(Builder) é aplicado por _applyOnSearch (camada B); o antigo
@@ -934,26 +951,34 @@ trait MadFiltersTrait
             $vals = array_values(array_filter($val, 'is_scalar'));
             if ($vals === []) return;
             $op = 'in';
+        } else {
+            // Campo com máscara: o digitado e o valor sem máscara (#557).
+            $vals = $this->_autoFilterValues($name, (string) $val);
         }
 
         $eligible = [];
+        $perCol   = [];
         foreach ($columns as $col) {
             $numeric = $this->_isNumericColumn($modelClass, $col);
+            $colVals = $vals;
             if ($numeric && $op === 'in') {
                 if (array_filter($vals, 'is_numeric') === []) continue;
-            } elseif ($numeric && !is_numeric($val) && !in_array($op, ['like', 'starts', 'ends'], true)) {
-                continue;
+            } elseif ($numeric && !in_array($op, ['like', 'starts', 'ends'], true)) {
+                $colVals = array_values(array_filter($vals, 'is_numeric'));
+                if ($colVals === []) continue;
             }
-            $eligible[] = \Mad\Database\QuerySource::qualify($q, $col);
+            $qualified            = \Mad\Database\QuerySource::qualify($q, $col);
+            $eligible[]           = $qualified;
+            $perCol[$qualified]   = $colVals;
         }
         if ($eligible === []) return;
 
-        \Mad\Database\ModelAccessors::whereAnyColumn($q, $eligible, $op, function ($w, string $col, string $o) use ($val): void {
+        \Mad\Database\ModelAccessors::whereAnyColumn($q, $eligible, $op, function ($w, string $col, string $o) use ($val, $perCol): void {
             if ($o === 'in') {
                 $w->whereIn($col, array_values(array_filter((array) $val, 'is_scalar')));
                 return;
             }
-            $this->_applyAutoFilterWhere($w, $col, (string) $val, $o);
+            $this->_applyAutoFilterValues($w, $col, $perCol[$col] ?? [(string) $val], $o);
         });
     }
 
@@ -1054,6 +1079,7 @@ trait MadFiltersTrait
     public function declareFilterFields(array $fields): void
     {
         $this->requiredFilters = self::requiredFiltersOf($fields);
+        $this->_maskedFilters  = self::maskedFiltersOf($fields);
 
         if (! property_exists($this, 'exportMeta')) {
             return;
@@ -1137,6 +1163,40 @@ trait MadFiltersTrait
         return $out;
     }
 
+    /**
+     * Campos de texto do bloco com máscara (fórum #557): nome => `strip-mask`.
+     *
+     * Só o literal conta: `mask="phone"`, ou `mask-by` com `mask-map` (a
+     * máscara pelo valor de outro campo, fórum #381). Um `:mask="..."` é
+     * expressão de runtime e fica de fora — pode não dar máscara nenhuma, e
+     * tirar a pontuação de um texto livre mudaria a busca.
+     *
+     * @param array<int,array<string,mixed>> $fields
+     * @return array<string,bool>
+     */
+    public static function maskedFiltersOf(array $fields): array
+    {
+        $out = [];
+        foreach ($fields as $f) {
+            if (($f['type'] ?? '') !== 'input') continue;
+            $attrs = is_array($f['attrs'] ?? null) ? $f['attrs'] : [];
+            $name  = self::_firstAttr($attrs, ['name']);
+            if ($name === '') continue;
+
+            $mask   = $attrs['mask'] ?? null;
+            $by     = $attrs['mask-by'] ?? null;
+            $map    = $attrs['mask-map'] ?? null;
+            $masked = (is_string($mask) && trim($mask) !== '')
+                || (is_string($by) && \Mad\Support\MadMask::maskByName($by) !== ''
+                    && is_string($map) && \Mad\Support\MadMask::parseMap($map) !== []);
+            if (!$masked) continue;
+
+            $out[$name] = self::_attrIsOn($attrs['strip-mask'] ?? null);
+        }
+
+        return $out;
+    }
+
     /** Atributo booleano ligado: presença nua ou valor que não seja false/0/off/no. */
     private static function _attrIsOn(mixed $v): bool
     {
@@ -1178,6 +1238,61 @@ trait MadFiltersTrait
         }
 
         return $this->_isTextColumn($model, $name) ? 'like' : '=';
+    }
+
+    /**
+     * Valores que o filtro automático procura para a prop `$name` (fórum #557).
+     *
+     * Campo de filtro com máscara ({@see $_maskedFilters}): o digitado OU o
+     * valor sem máscara — só letras e dígitos, como o `strip-mask` grava —,
+     * porque a coluna pode guardar o número em outro formato (a grade o
+     * mostra formatado de qualquer jeito). Com `strip-mask` no campo de
+     * filtro, só o valor sem máscara. Sem máscara, vazio sem ela ou igual ao
+     * digitado: só o digitado, sem condição repetida.
+     *
+     * @return list<string>
+     */
+    protected function _autoFilterValues(string $name, string $val): array
+    {
+        $masks = $this->_maskedFilters ?? [];
+        if (!is_array($masks) || !array_key_exists($name, $masks)) {
+            return [$val];
+        }
+        $plain = \Mad\Support\MadMask::strip($val);
+        if ($plain === '' || $plain === $val) {
+            return [$val];
+        }
+
+        return $masks[$name] ? [$plain] : [$val, $plain];
+    }
+
+    /**
+     * Aplica o operador do filtro automático a um ou mais valores da mesma
+     * coluna. Vários valores (#557) vão em OU, num grupo entre parênteses, para
+     * não abrir a busca para fora do E dos outros filtros. `!=` exige as duas
+     * condições: "diferente" de qualquer das formas.
+     *
+     * @param list<string> $vals
+     */
+    protected function _applyAutoFilterValues($q, string $col, array $vals, string $op): void
+    {
+        if (count($vals) === 1) {
+            $this->_applyAutoFilterWhere($q, $col, $vals[0], $op);
+            return;
+        }
+        if ($op === '!=') {
+            foreach ($vals as $v) {
+                $this->_applyAutoFilterWhere($q, $col, $v, $op);
+            }
+            return;
+        }
+        $q->where(function ($group) use ($col, $vals, $op): void {
+            foreach ($vals as $v) {
+                $group->orWhere(function ($one) use ($col, $v, $op): void {
+                    $this->_applyAutoFilterWhere($one, $col, $v, $op);
+                });
+            }
+        });
     }
 
     /**
