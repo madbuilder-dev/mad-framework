@@ -143,6 +143,37 @@ class McpTableGateway
         return (int) ($row['c'] ?? 0);
     }
 
+    /** Funcoes de agregacao aceitas (lista fechada). */
+    private const AGGREGATES = ['sum' => 'SUM', 'avg' => 'AVG', 'min' => 'MIN', 'max' => 'MAX'];
+
+    /**
+     * SUM/AVG/MIN/MAX parametrizado de UMA coluna (query salva, forum #553).
+     * Mesmo WHERE do count()/select(); o chamador garante coluna exposta.
+     *
+     * @param array<int,array{0:string,1:string,2:mixed}> $filters
+     */
+    public function aggregate(string $table, string $fn, string $column, array $filters = []): int|float|string|null
+    {
+        $sqlFn = self::AGGREGATES[strtolower($fn)] ?? null;
+        if ($sqlFn === null) {
+            throw new \InvalidArgumentException("Agregação não permitida: {$fn}");
+        }
+        $table  = self::protectedIdent($table);
+        $column = self::ident($column);
+        ProtectedData::assertColumn($column);
+        [$where, $binds] = $this->buildWhere($filters);
+
+        $stmt = $this->pdo()->prepare("SELECT {$sqlFn}({$column}) AS v FROM {$table}{$where}");
+        $stmt->execute($binds);
+        $value = $stmt->fetch(PDO::FETCH_ASSOC)['v'] ?? null;
+
+        if (is_string($value) && is_numeric($value)) {
+            return $value + 0; // pgsql devolve numeric como string
+        }
+
+        return $value;
+    }
+
     /**
      * SELECT por chave primaria. Retorna null se nao achar.
      *

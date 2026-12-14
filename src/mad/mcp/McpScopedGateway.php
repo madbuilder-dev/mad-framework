@@ -95,6 +95,11 @@ final class McpScopedGateway extends McpTableGateway
         return parent::count($table, $this->forced($filters));
     }
 
+    public function aggregate(string $table, string $fn, string $column, array $filters = []): int|float|string|null
+    {
+        return parent::aggregate($table, $fn, $column, $this->forced($filters));
+    }
+
     // find() herdado chama $this->select() => by-PK tambem e escopado.
 
     /** INSERT: carimba dono/unidade/tenant (server-side), sobrescrevendo o LLM. */

@@ -12,6 +12,17 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.397.0] — 2026-12-14
+
+### Novidades
+
+- **MCP:** a consulta salva pode contar os registros ou somar, tirar a média, o mínimo ou o máximo de uma coluna numérica. O assistente recebe só o número, com os mesmos filtros.
+- **MCP:** o filtro da consulta salva pode usar um parâmetro, como `preco >= :preco_min`. O valor que o assistente manda entra só como dado; parâmetro opcional que não vier tira o filtro.
+
+### Correções
+
+- **MCP:** filtro de consulta salva em coluna que o MCP não mostra agora dá erro. Antes ele filtrava por esse dado escondido.
+
 ## [5.396.1] — 2026-12-14
 
 ### Correções
