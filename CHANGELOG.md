@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.400.0] — 2026-12-14
+
+### Novidades
+
+- **Menu:** a **Cor** do item, escolhida no Editor de menus, passa a pintar o ícone no menu do app. Vale no tema claro, com o ícone em repouso; com o mouse, no item ativo e no tema escuro, o ícone segue o tema.
+
 ## [5.399.0] — 2026-12-14
 
 ### Melhorias
