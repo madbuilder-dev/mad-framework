@@ -88,20 +88,25 @@ abstract class McpManifestTool extends Tool
      * declarado no manifest valem nos DOIS modos: com o row-scope desligado (o
      * default) o gateway cru lia a tabela inteira — o chat de um usuario da
      * unidade A listava, lia por id e somava as linhas da unidade B.
+     *
+     * Estrutura de dados (forum #561): o gateway le o SELECT dela como
+     * subconsulta e recusa escrita, nos tres caminhos.
      */
     protected function gateway(): McpTableGateway
     {
         $entity = $this->entity();
-        [$tenancy, $stamp] = McpScopeContext::tenancyFor($this->db(), $entity);
+        $source = $this->manifest->structureSqlFor($entity);
+        [$tenancy, $stamp] = McpScopeContext::tenancyFor($this->db(), $entity, $source);
         $softDelete = $this->manifest->softDeleteColumnFor($entity);
 
         if (! (bool) (\Mad\Core\AppConfig::get()['mcp']['row_scope_enabled'] ?? false)) {
             if ($tenancy === [] && $softDelete === null) {
-                return (new McpTableGateway())->on($this->db()); // flag off, sem tenancy => comportamento legado explicito
+                return (new McpTableGateway())->on($this->db())->withSource($source); // flag off, sem tenancy => comportamento legado explicito
             }
 
             return (new McpScopedGateway())
                 ->on($this->db())
+                ->withSource($source)
                 ->withTenancy($tenancy, $stamp)
                 ->withSoftDeleteColumn($softDelete);
         }
@@ -110,6 +115,7 @@ abstract class McpManifestTool extends Tool
 
         return (new McpScopedGateway())
             ->on($this->db())
+            ->withSource($source)
             ->withPlan($plan)
             ->withTenancy($tenancy, $stamp)
             ->withSoftDeleteColumn($softDelete);

@@ -4,6 +4,7 @@ namespace Mad\Mcp;
 
 use Illuminate\Support\Facades\DB;
 use Mad\Security\ProtectedData;
+use Mad\Security\ProtectedDataException;
 use PDO;
 
 /**
@@ -23,6 +24,10 @@ use PDO;
  * tabela protegida e coluna de credencial (em coluna, filtro, ordenacao ou
  * escrita) sao recusadas aqui, no unico chokepoint, e o `SELECT *` nunca devolve
  * coluna de credencial. Ver \Mad\Security\ProtectedData.
+ *
+ * ESTRUTURA DE DADOS (5.401.0, forum #561): entidade sem tabela no banco. Com
+ * withSource(SELECT do manifest), as leituras viram `FROM (SELECT …) AS nome`
+ * (um SELECT so, conferido contra dado protegido) e as escritas sao recusadas.
  */
 // NAO-final: McpScopedGateway estende este gateway p/ injetar o WHERE de
 // row-scope no unico chokepoint (buildWhere). Ver McpScopedGateway.
@@ -32,6 +37,12 @@ class McpTableGateway
 
     /** Conexao alvo (nome em config/database.php), injetada pelo chokepoint. */
     protected ?string $connection = null;
+
+    /**
+     * SELECT da estrutura de dados (fórum #561), quando a entidade é uma:
+     * as leituras viram `FROM (SELECT …) AS nome` e as escritas são recusadas.
+     */
+    protected ?string $source = null;
 
     /**
      * As colunas e os valores da última escrita como foram ao banco (depois
@@ -55,9 +66,113 @@ class McpTableGateway
         return $this;
     }
 
+    /**
+     * Estrutura de dados: a entidade é lida pelo SELECT dela (do manifest),
+     * como subconsulta, e não aceita escrita. null = tabela/view de verdade.
+     */
+    public function withSource(?string $sql): static
+    {
+        $this->source = $sql !== null && trim($sql) !== '' ? $sql : null;
+
+        return $this;
+    }
+
     protected function pdo(): PDO
     {
         return DB::connection($this->connection)->getPdo();
+    }
+
+    /**
+     * O que vai depois do FROM nas leituras: a tabela, ou o SELECT da
+     * estrutura de dados como subconsulta com o nome dela. O SELECT passa pela
+     * mesma conferência de dado protegido da SQL que o assistente escreve
+     * (tabela de credencial, catálogo, função de sistema, view que os lê).
+     */
+    private function from(string $table): string
+    {
+        $table = self::protectedIdent($table);
+        if ($this->source === null) {
+            return $table;
+        }
+
+        $sql = self::structureSelect($this->source);
+        $violation = ProtectedData::sqlViolation($this->connection ?? DB::getDefaultConnection(), $sql, 'mcp');
+        if ($violation !== null) {
+            throw new ProtectedDataException($violation);
+        }
+
+        // quebra de linha antes do `)`: um `-- comentário` no fim do SELECT não engole o fechamento
+        return "(\n{$sql}\n) AS " . self::ident($table);
+    }
+
+    /**
+     * SELECT da estrutura de dados pronto para virar subconsulta: sem o `;`
+     * final, um comando só, começando por SELECT ou WITH. Outra coisa é
+     * recusada antes de chegar ao banco.
+     */
+    public static function structureSelect(string $sql): string
+    {
+        $sql = rtrim(trim($sql), "; \t\r\n");
+        $body = (string) preg_replace('/^(?:\s+|--[^\n]*(?:\n|$)|\/\*.*?\*\/)*/s', '', $sql);
+        if (! preg_match('/^\(*\s*(?:select|with)\b/i', $body)) {
+            throw new \InvalidArgumentException('A estrutura de dados precisa ser uma consulta SELECT.');
+        }
+        // `;` fora de texto e comentário = mais de um comando. Confere pelas
+        // regras do SQL padrão e pelas do MySQL (`\` escapa aspas, `--` só é
+        // comentário com espaço depois, `/*! … */` roda): basta uma achar.
+        if (self::hasStatementBreak($sql, false) || self::hasStatementBreak($sql, true)) {
+            throw new \InvalidArgumentException('A estrutura de dados precisa ser uma consulta SELECT única, sem outro comando depois do ";".');
+        }
+
+        return $sql;
+    }
+
+    private static function hasStatementBreak(string $sql, bool $mysql): bool
+    {
+        $len = strlen($sql);
+        for ($i = 0; $i < $len; $i++) {
+            $c = $sql[$i];
+            if ($c === "'" || $c === '"' || $c === '`') {
+                for ($i++; $i < $len && $sql[$i] !== $c; $i++) {
+                    if ($mysql && $sql[$i] === '\\') {
+                        $i++;
+                    }
+                }
+                if ($i >= $len) {
+                    return true; // aspas sem fechar: não dá para provar que é um comando só
+                }
+                continue;
+            }
+            if ($c === '-' && ($sql[$i + 1] ?? '') === '-' && (! $mysql || ctype_space($sql[$i + 2] ?? ' '))) {
+                $nl = strpos($sql, "\n", $i);
+                if ($nl === false) {
+                    return false;
+                }
+                $i = $nl;
+                continue;
+            }
+            if ($c === '/' && ($sql[$i + 1] ?? '') === '*' && ! ($mysql && ($sql[$i + 2] ?? '') === '!')) {
+                $end = strpos($sql, '*/', $i + 2);
+                if ($end === false) {
+                    return true;
+                }
+                $i = $end + 1;
+                continue;
+            }
+            if ($c === ';') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Estrutura de dados é só leitura: nenhuma escrita chega ao banco. */
+    private function assertWritable(string $table): void
+    {
+        if ($this->source !== null) {
+            throw new \RuntimeException("\"{$table}\" é uma estrutura de dados, somente leitura: não aceita inclusão, alteração nem exclusão.");
+        }
     }
 
     private static function ident(string $name): string
@@ -86,13 +201,13 @@ class McpTableGateway
         int $limit = 50,
         int $offset = 0
     ): array {
-        $table = self::protectedIdent($table);
+        $from = $this->from($table);
         foreach ($columns as $c) {
             ProtectedData::assertColumn((string) $c);
         }
         $cols  = $columns === [] ? '*' : implode(', ', array_map([self::class, 'ident'], $columns));
 
-        $sql  = "SELECT {$cols} FROM {$table}";
+        $sql  = "SELECT {$cols} FROM {$from}";
         [$where, $binds] = $this->buildWhere($filters);
         $sql .= $where;
 
@@ -133,10 +248,10 @@ class McpTableGateway
      */
     public function count(string $table, array $filters = []): int
     {
-        $table = self::protectedIdent($table);
+        $from = $this->from($table);
         [$where, $binds] = $this->buildWhere($filters);
 
-        $stmt = $this->pdo()->prepare("SELECT COUNT(*) AS c FROM {$table}{$where}");
+        $stmt = $this->pdo()->prepare("SELECT COUNT(*) AS c FROM {$from}{$where}");
         $stmt->execute($binds);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -158,12 +273,12 @@ class McpTableGateway
         if ($sqlFn === null) {
             throw new \InvalidArgumentException("Agregação não permitida: {$fn}");
         }
-        $table  = self::protectedIdent($table);
+        $from   = $this->from($table);
         $column = self::ident($column);
         ProtectedData::assertColumn($column);
         [$where, $binds] = $this->buildWhere($filters);
 
-        $stmt = $this->pdo()->prepare("SELECT {$sqlFn}({$column}) AS v FROM {$table}{$where}");
+        $stmt = $this->pdo()->prepare("SELECT {$sqlFn}({$column}) AS v FROM {$from}{$where}");
         $stmt->execute($binds);
         $value = $stmt->fetch(PDO::FETCH_ASSOC)['v'] ?? null;
 
@@ -194,6 +309,7 @@ class McpTableGateway
      */
     public function insert(string $table, array $data): string
     {
+        $this->assertWritable($table);
         $table = self::protectedIdent($table);
         foreach (array_keys($data) as $c) {
             ProtectedData::assertColumn((string) $c);
@@ -226,6 +342,7 @@ class McpTableGateway
      */
     public function update(string $table, string $pk, mixed $id, array $data): int
     {
+        $this->assertWritable($table);
         $table = self::protectedIdent($table);
         foreach (array_keys($data) as $c) {
             ProtectedData::assertColumn((string) $c);
@@ -257,6 +374,7 @@ class McpTableGateway
     /** DELETE por PK. Retorna linhas afetadas. */
     public function delete(string $table, string $pk, mixed $id): int
     {
+        $this->assertWritable($table);
         $table = self::protectedIdent($table);
         $sql   = 'DELETE FROM ' . $table . ' WHERE ' . self::ident($pk) . ' = :id';
         $stmt  = $this->pdo()->prepare($sql);

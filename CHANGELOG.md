@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.401.0] — 2026-12-14
+
+### Novidades
+
+- **MCP:** a estrutura de dados do MadBuilder passa a ser lida pelo assistente: listar, ler, consultas salvas e contas, com os mesmos filtros e proteções das tabelas. Ela é só leitura: o assistente não inclui, altera nem exclui nela.
+
 ## [5.400.1] — 2026-12-14
 
 ### Correções

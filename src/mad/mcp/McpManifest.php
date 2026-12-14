@@ -167,6 +167,35 @@ final class McpManifest
         );
     }
 
+    /**
+     * Estrutura de dados (fórum #561): entidade que não cria tabela nem view
+     * no banco. O builder grava o SELECT dela em
+     * `structures: {nome: {sql: "SELECT …"}}` e o gateway lê esse SELECT como
+     * subconsulta, só leitura (sem tool de gravação). null = tabela ou view
+     * de verdade.
+     */
+    public function structureSqlFor(string $table): ?string
+    {
+        $all   = (array) ($this->data['structures'] ?? []);
+        $block = $all[$table] ?? null;
+        if ($block === null) {
+            foreach ($all as $name => $candidate) {
+                if (is_string($name) && strcasecmp($name, $table) === 0) {
+                    $block = $candidate;
+                    break;
+                }
+            }
+        }
+        $sql = is_array($block) ? ($block['sql'] ?? null) : $block;
+
+        return is_string($sql) && trim($sql) !== '' ? $sql : null;
+    }
+
+    public function isStructure(string $table): bool
+    {
+        return $this->structureSqlFor($table) !== null;
+    }
+
     public function primaryKeyFor(string $table): string
     {
         foreach ($this->fieldsFor($table) as $f) {

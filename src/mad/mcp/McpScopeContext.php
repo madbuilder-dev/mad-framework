@@ -30,9 +30,12 @@ final class McpScopeContext
      * emissao) — nunca dos args do LLM. Sem unidade/tenant corrente => id
      * impossivel (-1): fail-closed, o agente nao le a tabela inteira.
      *
+     * Estrutura de dados (forum #561, `$source` = SELECT dela): as colunas
+     * conferidas sao as que o SELECT devolve, nao as de uma tabela.
+     *
      * @return array{0: list<array{0:string,1:string,2:mixed}>, 1: array<string,int>}
      */
-    public static function tenancyFor(?string $connection, string $table): array
+    public static function tenancyFor(?string $connection, string $table, ?string $source = null): array
     {
         $filters = [];
         $stamp   = [];
@@ -46,7 +49,7 @@ final class McpScopeContext
         }
 
         foreach ($dims as $col => $id) {
-            if (! self::tableHasColumn($connection, $table, $col)) {
+            if (! self::tableHasColumn($connection, $table, $col, $source)) {
                 continue;
             }
             $ok        = $id !== null && $id > 0;
@@ -85,17 +88,45 @@ final class McpScopeContext
     }
 
     /** Colunas reais da tabela (1 introspecção por tabela/request). Falha => assume que tem (filtra). */
-    private static function tableHasColumn(?string $connection, string $table, string $column): bool
+    private static function tableHasColumn(?string $connection, string $table, string $column, ?string $source = null): bool
     {
-        $cols = \Mad\Database\DataScope::memo('mcp.columns', ($connection ?? '') . '|' . $table, static function () use ($connection, $table): ?array {
+        $key  = ($connection ?? '') . '|' . $table . ($source !== null ? '|' . md5($source) : '');
+        $cols = \Mad\Database\DataScope::memo('mcp.columns', $key, static function () use ($connection, $table, $source): ?array {
             try {
-                return array_map('strtolower', \Illuminate\Support\Facades\Schema::connection($connection)->getColumnListing($table));
+                return $source !== null
+                    ? self::selectColumns($connection, $source)
+                    : array_map('strtolower', \Illuminate\Support\Facades\Schema::connection($connection)->getColumnListing($table));
             } catch (\Throwable) {
                 return null;
             }
         });
 
         return $cols === null || in_array(strtolower($column), $cols, true);
+    }
+
+    /**
+     * Colunas que o SELECT da estrutura de dados devolve, sem trazer linha
+     * (`WHERE 1=0`). SELECT recusado ou sem colunas legíveis => exceção (o
+     * chamador assume que tem a coluna e filtra).
+     *
+     * @return list<string>
+     */
+    private static function selectColumns(?string $connection, string $source): array
+    {
+        $sql  = McpTableGateway::structureSelect($source);
+        $stmt = \Illuminate\Support\Facades\DB::connection($connection)->getPdo()->prepare("SELECT * FROM (\n{$sql}\n) AS mad_mcp_structure WHERE 1=0");
+        $stmt->execute();
+
+        $cols = [];
+        for ($i = 0, $n = $stmt->columnCount(); $i < $n; $i++) {
+            $meta = $stmt->getColumnMeta($i);
+            if (! is_array($meta) || ! isset($meta['name'])) {
+                throw new \RuntimeException('colunas da estrutura ilegíveis');
+            }
+            $cols[] = strtolower((string) $meta['name']);
+        }
+
+        return $cols;
     }
 
     public static function userId(): ?int

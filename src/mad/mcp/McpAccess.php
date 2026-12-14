@@ -56,24 +56,30 @@ final class McpAccess
     /**
      * Tabelas legíveis (chave em minúsculas → nome como está no manifest).
      * As de `mad.ai.sql_excluded_tables` ficam de fora: o app as tirou do SQL
-     * livre e elas só se leem pelas tools (fw#648).
+     * livre e elas só se leem pelas tools (fw#648). A estrutura de dados
+     * também (fórum #561): ela não existe no banco, a SQL livre não a acha.
      *
      * @return array<string, string>
      */
     public function readableTables(): array
     {
-        return array_filter($this->grantedTables(), static fn (string $t): bool => ! self::listed('mad.ai.sql_excluded_tables', $t));
+        return array_filter($this->grantedTables(), fn (string $t): bool => ! $this->toolOnly($t));
     }
 
     /**
-     * Tabelas concedidas que o app tirou do SQL livre (`mad.ai.sql_excluded_tables`):
-     * o usuário as lê só pelas tools list_/read_ (fw#648).
+     * Tabelas concedidas que o app tirou do SQL livre (`mad.ai.sql_excluded_tables`)
+     * e estruturas de dados: o usuário as lê só pelas tools list_/read_ (fw#648, #561).
      *
      * @return array<string, string>
      */
     public function toolOnlyTables(): array
     {
-        return array_filter($this->grantedTables(), static fn (string $t): bool => self::listed('mad.ai.sql_excluded_tables', $t));
+        return array_filter($this->grantedTables(), fn (string $t): bool => $this->toolOnly($t));
+    }
+
+    private function toolOnly(string $table): bool
+    {
+        return self::listed('mad.ai.sql_excluded_tables', $table) || (bool) $this->manifest?->isStructure($table);
     }
 
     /**
