@@ -5053,13 +5053,19 @@ document.addEventListener('alpine:initialized', function () { _madComputeMountOr
    expressão), e no Salvar ele mesmo decide o valor (Mad\Form\SessionFill).
 
    QUANDO preenche: no instante em que a regra PASSA a valer por uma mudança
-   feita na tela. Fica de fora, de propósito:
+   feita na tela. Quando o valor lê `{campo}` (ou `{combo->campo}`), também a
+   cada mudança, na tela, de um campo que ele lê enquanto a regra continua
+   valendo: a conta acompanha (fórum #552 — `{dias} != ''` vale no 1º dígito,
+   e o "10" saía com 1 dia porque o 0 não refazia a conta). Fica de fora, de
+   propósito:
      - a abertura da tela — um registro que já atende à regra não muda (para
        o valor inicial existe o "Valor padrão");
      - valor posto pelo servidor (`$this->form->set()`: os eventos do op `val`
        levam `madFromServer`) e a linha do detalhe carregada no editor
        (`_madFill.rebase`): são registros sendo carregados, não o usuário.
-   Sem `fill-overwrite` só preenche campo vazio. Quando a regra deixa de
+   Sem `fill-overwrite` só preenche campo vazio ou que ainda tem o valor que a
+   própria regra escreveu — o que o usuário digitou por cima fica; com
+   `fill-overwrite`, troca sempre. Quando a regra deixa de
    valer, o valor fica. O campo é escrito como o op `val` do servidor escreve
    (MAD Select, campo com máscara, rádio/checkbox) e dispara input + change:
    as outras condições, o `compute` e o On Change do campo reagem.
@@ -5665,17 +5671,28 @@ var _madFill = (function () {
         };
         g.relField = function (c, f) { return new FieldRef(g.rel(c, f), ''); };
 
-        // Com {combo->campo} no valor, o preenchimento ACOMPANHA o que ele lê:
-        // com a regra valendo, mudar o combo ou um campo do valor preenche de
-        // novo (follow) — o "Próximo vencimento" segue o Documento trocado.
-        // Sem {combo->campo}: só na passagem da regra, como sempre.
+        // O preenchimento ACOMPANHA o que o valor lê: com a regra valendo,
+        // mudar um `{campo}` ou o combo de um `{combo->campo}` do valor
+        // preenche de novo (follow) — o "Próximo vencimento" segue o Documento
+        // trocado (fórum #440), a "Data de validade" segue os dias digitados
+        // (fórum #552). Valor que não lê campo nenhum (today(), texto fixo,
+        // sessão): só na passagem da regra, como sempre.
         var relMode = relCombos.length > 0;
-        var deps = {};
-        if (relMode) {
-            relCombos.forEach(function (c) { deps[c] = true; });
-            String(valueExpr).replace(/\{([a-zA-Z_]\w*)\}/g, function (_, n) { deps[n] = true; return _; });
+        var deps = {}, follows = false;
+        if (fixedText === null) {
+            relCombos.forEach(function (c) { deps[c] = true; follows = true; });
+            // Entre aspas é texto: '{x}' não é campo.
+            outsideQuotes(valueExpr, function (chunk) {
+                chunk.replace(/\{([a-zA-Z_]\w*)\}/g, function (_, n) { deps[n] = true; follows = true; return _; });
+                return chunk;
+            });
         }
         var waitingRel = false;
+        // O que esta regra escreveu por último no campo: [texto escrito, valor
+        // lido logo depois]. Campo que ainda tem isso é da regra — refazer a
+        // conta pode trocar; o que o usuário digitou por cima, não.
+        var mine = null;
+        function isMine(cur) { return mine !== null && (cur === mine[0] || cur === mine[1]); }
 
         var prev = null;        // estado da regra na última olhada (null = ainda sem base)
         var warned = false;
@@ -5719,9 +5736,10 @@ var _madFill = (function () {
             }
             var text = (v instanceof Stamp) ? stampText(v, t) : plain(v);
             var cur = currentValue(t);
-            if (!opts.overwrite && cur.trim() !== '') return false;
+            if (!opts.overwrite && cur.trim() !== '' && !isMine(cur)) return false;
             if (cur === text) return false;
             write(t, text, depth || 0);
+            mine = [text, currentValue(t)];
             return true;
         }
 
@@ -5746,9 +5764,10 @@ var _madFill = (function () {
             return r;
         }
 
-        // {combo->campo} (fórum #440): a regra CONTINUA valendo e o usuário
-        // mudou algo que o valor lê — preenche de novo (sem fill-overwrite,
-        // só campo vazio, como sempre).
+        // A regra CONTINUA valendo e o usuário mudou algo que o valor lê
+        // (`{campo}`, fórum #552; `{combo->campo}`, fórum #440) — preenche de
+        // novo. Sem fill-overwrite, só campo vazio ou com o valor que a regra
+        // escreveu (fill decide).
         function follow(depth) {
             depth = depth || 0;
             var on = evaluate();
@@ -5771,7 +5790,7 @@ var _madFill = (function () {
 
         // Alguma das mudanças é de um campo que o valor lê?
         function touches(names) {
-            if (!relMode || !names) return false;
+            if (!follows || !names) return false;
             var own = targetOf(root);
             for (var n in names) {
                 if (Object.prototype.hasOwnProperty.call(names, n) && deps[n] && !(own && own.name === n)) return true;
@@ -5779,9 +5798,14 @@ var _madFill = (function () {
             return false;
         }
 
+        // Linha do detalhe carregada no editor: o valor do campo é o da linha,
+        // não mais o que a regra escreveu na anterior.
+        function forget() { mine = null; }
+
         return {
             id: id, root: root, scope: scope, baseline: baseline, apply: apply, fill: fill,
-            relMode: relMode, follow: follow, retryRel: retryRel, touches: touches,
+            relMode: relMode, follows: follows, follow: follow, retryRel: retryRel, touches: touches,
+            forget: forget,
         };
     }
 
@@ -5894,8 +5918,9 @@ function _madFillAttach(el, expression, onCleanup) {
             // usuário não são corrente: o lote traz o evento dele.
             chain = own ? 0 : chain + 1;
             var did = inst.apply(chain);
-            // {combo->campo}: a regra continua valendo e mudou o que o valor lê.
-            if (inst.relMode && did === false && inst.touches(names)) inst.follow(chain);
+            // A regra continua valendo e mudou o que o valor lê ({campo},
+            // {combo->campo}): a conta é refeita (fórum #440, #552).
+            if (inst.follows && did === false && inst.touches(names)) inst.follow(chain);
             else if (gotRel) inst.retryRel(chain);
         }, 0);
     };
@@ -5909,7 +5934,7 @@ function _madFillAttach(el, expression, onCleanup) {
     var relOn = !!(REL_EVT && inst.relMode);
     if (relOn) inst.scope.addEventListener(REL_EVT, schedule);
 
-    inst.rebase = function () { base = true; schedule(); };
+    inst.rebase = function () { base = true; inst.forget(); schedule(); };
 
     var teardown = function () {
         if (dead) return;

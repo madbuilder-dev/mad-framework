@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.396.1] — 2026-12-14
+
+### Correções
+
+- **Campos:** no "Preencher valor quando", digitar 10 nos dias de `addDays({data}, {dias})` preenchia a data com 1 dia. Agora a conta acompanha os campos que o valor lê enquanto a regra vale; a data digitada à mão só muda com `fill-overwrite`.
+
 ## [5.396.0] — 2026-12-14
 
 ### Novidades
