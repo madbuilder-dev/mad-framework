@@ -73,6 +73,15 @@ class FieldListColumn
      * @var list<array{0: string, 1?: string, 2?: mixed}>
      */
     public array  $filters       = [];
+    /**
+     * Preenchimento de campos (`<fill>` filho da coluna, type='dbcombo'):
+     * escolher o registro no combo da linha preenche outras colunas DA MESMA
+     * linha (fórum #550). Mesmo formato do `:auto-fill` do `<mad-dbcombo-field>`:
+     * `[['field' => 'preco', 'from' => 'preco', 'transform' => '…', 'only_empty' => true], …]`.
+     *
+     * @var list<array{field: string, from: string, transform?: string, only_empty?: bool}>
+     */
+    public array  $autoFill      = [];
 
     // ── Atributos extras ──────────────────────────────────────────────────
     public string $attrs        = '';   // HTML attrs extras: 'data-mad-autocomplete="methods" autocomplete="off"'
@@ -169,6 +178,13 @@ class FieldListColumn
             $v = trim($v) === '' ? [] : json_decode($v, true);
         }
         $this->filters = is_array($v) ? array_values($v) : [];
+        return $this;
+    }
+    /** `<fill>` da coluna dbcombo — ver {@see $autoFill}. */
+    public function autoFill(array $fills): self
+    {
+        $this->autoFill = array_values(array_filter($fills, static fn ($f) => is_array($f)
+            && trim((string) ($f['field'] ?? '')) !== '' && trim((string) ($f['from'] ?? '')) !== ''));
         return $this;
     }
     public function onChange(string $v): self      { $this->onChange = $v;                     return $this; }

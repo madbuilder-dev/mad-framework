@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.396.0] — 2026-12-14
+
+### Novidades
+
+- **Campos:** a coluna de combo da Lista de itens aceita Preenchimento de campos: com `<fill>` dentro do `<mad-field-list-column type="dbcombo">`, escolher o registro preenche outras colunas da mesma linha, como o Preço da peça escolhida.
+
 ## [5.395.1] — 2026-12-13
 
 ### Correções

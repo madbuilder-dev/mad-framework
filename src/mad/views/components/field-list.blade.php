@@ -711,6 +711,37 @@
                                 }
                             }
 
+                            // ── Preenchimento de campos (<fill> da coluna, fórum #550) ──
+                            // Mesmo serviço e mesmo token cifrado do <fill> do
+                            // <mad-dbcombo-field>: o navegador manda só {token, valor}.
+                            // O SQL do token é o da coluna (where= + :filters, sem o
+                            // filtro de render do depends-on): um valor fora dele não
+                            // devolve nada. Os destinos são colunas DA MESMA linha
+                            // (mad-ui.js, _madAutoFill → _madFlApplyVal).
+                            $__flAfToken = '';
+                            if ($col->type === 'dbcombo' && $col->model && $col->autoFill) {
+                                try {
+                                    $__afq = $__m::query();
+                                    \Mad\Form\FieldListColumn::applyWhereStringToQuery($__afq, (string) $col->where);
+                                    if ($col->filters) {
+                                        \Mad\Database\QuerySource::applyArrayFilters($__afq, $col->filters);
+                                    }
+                                    [$__afSql, $__afBindings] = \Mad\Database\QuerySource::compileSql($__afq);
+                                    $__flAfToken = \Mad\Http\MadStateCrypt::encryptFor('auto-fill', [
+                                        'database'       => $col->database ?: $__afq->getConnection()->getName(),
+                                        'model'          => $col->model,
+                                        'key'            => $col->keyField,
+                                        'query_sql'      => $__afSql,
+                                        'query_bindings' => $__afBindings,
+                                        'fills'          => $col->autoFill,
+                                    ]);
+                                } catch (\Throwable $e) {
+                                    @error_log('[mad-field-list] <fill> da coluna ' . $fld . ': ' . $e->getMessage());
+                                    $__flAfToken = '';
+                                }
+                                unset($__afq, $__afSql, $__afBindings);
+                            }
+
                             // Valor da linha que a lista de quem edita não mostra
                             // (cadastro de outra unidade, usuário que a pessoa não
                             // enxerga, registro inativo): a linha ganha a opção
@@ -761,6 +792,10 @@
                                     @if($col->dependsOn)
                                         data-mad-fl-depends="{{ $col->dependsOn }}"
                                         data-mad-fl-dep-token="{{ $depToken }}"
+                                    @endif
+                                    @if($__flAfToken !== '')
+                                        data-mad-autofill-token="{{ $__flAfToken }}"
+                                        data-mad-autofill-fields="{{ implode(',', array_column($col->autoFill, 'field')) }}"
                                     @endif
                                     @if($col->attrs) {!! $col->attrs !!} @endif>
                                 <option value="">{{ $col->placeholder !== '' ? $col->placeholder : mad_t('mad.ui.select_placeholder') }}</option>

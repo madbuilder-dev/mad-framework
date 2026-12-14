@@ -3935,12 +3935,41 @@ class MadGridCompiler
         $warn         = [];   // erros de ESTRUTURA do corpo (filho inválido, sobra)
         $warnAttr     = [];   // erros de ATRIBUTO numa coluna (ex: width inválido)
 
+        // Coluna emparelhada aberta: [índice em $colChains, fim da tag de abertura,
+        // é dbcombo?, campo]. O corpo dela pode ter `<fill>` (fórum #550).
+        $openCol = null;
+
         preg_match_all(static::FL_CHILD_RE, $inner, $tokens, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         foreach ($tokens as $t) {
             $spans[]   = [$t[0][1], strlen($t[0][0])];
             $isClose   = $t[1][0] === '/';
             $kind      = $t[2][0];
             $childAttr = static::parseAttrs(rtrim($t[3][0], " \t\r\n/"));
+
+            // `</mad-field-list-column>`: o corpo entre as duas tags é lido aqui.
+            // Só `<fill>` tem lugar nele; o resto continua caindo no aviso de
+            // "conteúdo descartado" abaixo.
+            if ($kind === 'column' && $isClose && $openCol !== null) {
+                [$colIdx, $bodyStart, $isDbcombo, $colField] = $openCol;
+                $openCol = null;
+                $body = substr($inner, $bodyStart, $t[0][1] - $bodyStart);
+                if (stripos($body, '<fill') === false) {
+                    continue;
+                }
+                preg_match_all('/<fill\b(?:"[^"]*"|\'[^\']*\'|[^>"\'])*?\/?>|<\/fill\s*>/i', $body, $fm, PREG_OFFSET_CAPTURE);
+                foreach ($fm[0] as [$txt, $off]) {
+                    $spans[] = [$bodyStart + $off, strlen($txt)];
+                }
+                if (!$isDbcombo) {
+                    $warnAttr[] = "coluna '{$colField}': <fill> só vale em coluna type=\"dbcombo\" — ignorado.";
+                    continue;
+                }
+                $fills = \Mad\Form\MadAutoFillCompiler::parseFills($body);
+                if ($fills) {
+                    $colChains[$colIdx] .= '->autoFill(' . \Mad\Form\MadAutoFillCompiler::fillsToPhpLiteral($fills) . ')';
+                }
+                continue;
+            }
 
             if ($kind === 'group') {
                 if ($isClose) { array_pop($grpStack); continue; }
@@ -3977,6 +4006,15 @@ class MadGridCompiler
                     $chain .= "->group({$g['label']})->groupKey('{$g['key']}')";
                 }
                 $colChains[] = $chain;
+                // Tag de abertura (não self-closing): o corpo vai até o fechamento.
+                if (!str_ends_with(rtrim($t[3][0]), '/')) {
+                    $openCol = [
+                        count($colChains) - 1,
+                        $t[0][1] + strlen($t[0][0]),
+                        strtolower(trim((string) ($childAttr['type']['value'] ?? ''))) === 'dbcombo',
+                        static::str($childAttr, 'field'),
+                    ];
+                }
             } else {
                 $actionChains[] = static::buildFieldListActionConfig($childAttr);
             }
@@ -3987,7 +4025,10 @@ class MadGridCompiler
 
         // ── Sobra no corpo = erro de authoring (antes sumia sem diagnóstico) ──
         $rest = $inner;
-        foreach (array_reverse($spans) as [$off, $len]) {   // de trás pra frente: offsets não deslocam
+        // De trás pra frente: offsets não deslocam. Ordena antes — os `<fill>`
+        // do corpo de uma coluna entram na lista DEPOIS do fechamento dela.
+        usort($spans, static fn (array $a, array $b): int => $b[0] <=> $a[0]);
+        foreach ($spans as [$off, $len]) {
             $rest = substr_replace($rest, '', $off, $len);
         }
         // compile() já mascarou {{-- --}} em MAD__BLADE_COMMENT__N__ (ver o topo

@@ -1097,6 +1097,10 @@ document.addEventListener('alpine:init', () => {
    `hydrate` — ver _madFlOnChange.
 */
 document.addEventListener('change', function(e) {
+    // Coluna com Preenchimento de campos (<fill>, fórum #550): o preenchimento
+    // da linha roda primeiro e chama o on-change quando termina, para o método
+    // receber a linha já preenchida e ter a última palavra (_madFlAutoFillRow).
+    if (typeof _madFlAutoFillsRow === 'function' && _madFlAutoFillsRow(e.target)) return;
     _madFlOnChange(e.target);
 });
 
@@ -6132,6 +6136,11 @@ function _madAutoFillOnOpen(root) {
 function _madAutoFill(src, only) {
     if (!src || !src.dataset || src.dataset.madAutofillToken === undefined) return;
 
+    // Combo de uma linha da Lista de itens (fórum #550): os destinos são as
+    // células DA linha (`preco[]`), nunca o formulário principal.
+    var flRow = _madFlAutoFillsRow(src);
+    if (flRow) { _madFlAutoFillRow(src, flRow); return; }
+
     var token   = src.dataset.madAutofillToken || '';
     var fields  = (src.dataset.madAutofillFields || '').split(',')
         .map(function (s) { return s.trim(); }).filter(Boolean);
@@ -6242,6 +6251,82 @@ function _madAutoFill(src, only) {
         .catch(function (err) {
             console.error('[MadAutoFill] error:', err);
         });
+}
+
+/* Linha da Lista de itens cujo combo tem Preenchimento de campos — ou null.
+ * Célula da lista = `name` terminado em `[]` dentro de `.mad-fl-row`.
+ */
+function _madFlAutoFillsRow(el) {
+    if (!el || !el.dataset || el.dataset.madAutofillToken === undefined) return null;
+    if (!/\[\]$/.test(String(el.name || '')) || !el.closest) return null;
+    return el.closest('.mad-fl-row') || null;
+}
+
+/* `<fill>` da coluna dbcombo da Lista de itens (fórum #550).
+ * (Comentário simples, não doc-comment, de propósito: os testes em tests/js
+ * fatiam o bloco do auto-fill até o próximo doc-comment.)
+ *
+ * Mesmo serviço e mesmo token do `<fill>` do formulário; a escrita é a do
+ * `fl_val` (_madFlApplyVal): célula da MESMA linha, MAD Select, máscara de
+ * dinheiro e o `row` do Alpine (é ele que o Salvar envia). Linha nova vem do
+ * mesmo template, então ganha o preenchimento sem nada a mais.
+ *
+ * Ordem com o On Change (método PHP) da coluna: preenchimento primeiro, On
+ * Change depois — uma vez por troca, também ao limpar e se a busca falhar.
+ * Ao abrir um registro salvo nada roda: as células ficam como vieram do banco.
+ */
+function _madFlAutoFillRow(src, row) {
+    var token  = src.dataset.madAutofillToken || '';
+    var fields = (src.dataset.madAutofillFields || '').split(',')
+        .map(function (s) { return s.trim(); }).filter(Boolean);
+    var srcCol = String(src.name || '').replace(/\[\]$/, '');
+    var value  = src.value;
+
+    var done = false;
+    function after() {
+        if (done) return;
+        done = true;
+        if (typeof _madFlOnChange === 'function') _madFlOnChange(src);
+    }
+    function cell(name) { return row.querySelector('[name="' + name + '[]"]'); }
+
+    // Limpou a escolha: desfaz só o que ESTE combo escreveu e continua igual
+    // (mesma regra do formulário, #115).
+    if (!value) {
+        fields.forEach(function (name) {
+            if (name === srcCol) return;
+            var el = cell(name);
+            var mark = el && el._madAutofillWrote;
+            if (!mark || mark.src !== srcCol || mark.value !== _madFlCellValue(row, name, el)) return;
+            _madFlApplyVal(row, name, '', false);
+            el._madAutofillWrote = null;
+        });
+        after();
+        return;
+    }
+    if (!token || !fields.length) { after(); return; }
+
+    fetch(_madServiceUrl('auto-fill', 'resolve', { token: token, value: value }))
+        .then(function (r) { return r.text(); })
+        .then(function (text) { return _madExtractJson(text) || { values: {}, onlyEmpty: [] }; })
+        .then(function (data) {
+            (data.warnings || []).forEach(function (w) { console.warn('[MadAutoFill]', w); });
+            // A linha trocou de escolha enquanto a busca ia e voltava: vale a nova.
+            if (String(src.value) !== String(value)) return;
+            var values    = data.values || {};
+            var onlyEmpty = {};
+            (data.onlyEmpty || []).forEach(function (f) { onlyEmpty[f] = true; });
+            Object.keys(values).forEach(function (name) {
+                if (name === srcCol || fields.indexOf(name) === -1) return;
+                var el = cell(name);
+                if (!el) return;
+                if (onlyEmpty[name] && _madFlCellValue(row, name, el) !== '') return;
+                _madFlApplyVal(row, name, values[name] == null ? '' : String(values[name]), false);
+                el._madAutofillWrote = { src: srcCol, value: _madFlCellValue(row, name, el) };
+            });
+        })
+        .catch(function (err) { console.error('[MadAutoFill] error:', err); })
+        .then(after);
 }
 
 /**

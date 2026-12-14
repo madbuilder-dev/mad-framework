@@ -89,8 +89,13 @@ class MadAutoFillCompiler
         }, $template);
     }
 
-    /** Extrai cada `<fill ... />` do corpo em [['field','from','transform','only_empty'], ...]. */
-    private static function parseFills(string $body): array
+    /**
+     * Extrai cada `<fill ... />` do corpo em [['field','from','transform','only_empty'], ...].
+     *
+     * @internal também usado pela coluna `type="dbcombo"` da Lista de itens
+     *           (MadGridCompiler::compileFieldListBlock, fórum #550).
+     */
+    public static function parseFills(string $body): array
     {
         $fills = [];
         preg_match_all(
@@ -148,8 +153,12 @@ class MadAutoFillCompiler
         return $out;
     }
 
-    /** Converte os fills em string PHP literal segura pra embutir no Blade. */
-    private static function fillsToPhpLiteral(array $fills): string
+    /**
+     * Converte os fills em string PHP literal segura pra embutir no Blade.
+     *
+     * @internal também usado pela coluna da Lista de itens (fórum #550).
+     */
+    public static function fillsToPhpLiteral(array $fills): string
     {
         $items = [];
         foreach ($fills as $f) {
