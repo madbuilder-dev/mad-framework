@@ -245,8 +245,16 @@ class MadDashFiltersCompiler
             '#<mad-(' . $alt . ')-filters(' . self::ATTR_PATTERN . ')\s*>(.*?)</mad-\1-filters>#s',
             function ($m) {
                 $wrapperAttrs = self::parseAttrs($m[2] ?? '');
-                $inner = $m[3] ?? '';
+                [$inner, $paths] = self::relationFieldNames($m[3] ?? '');
                 $fields = self::parseInnerTags($inner);
+                if ($paths !== []) {
+                    foreach ($fields as $i => $f) {
+                        $name = (string) ($f['attrs']['name'] ?? '');
+                        if (isset($paths[$name])) {
+                            $fields[$i]['path'] = $paths[$name];
+                        }
+                    }
+                }
                 // Preserva inner cru pra renderers que suportam layout="custom"
                 // (form/drawer/modal/sidebar). Permite uso de <mad-form-grid>,
                 // <mad-form-section>, <mad-tabs>, etc. dentro do wrapper.
@@ -255,6 +263,67 @@ class MadDashFiltersCompiler
             },
             $template
         );
+    }
+
+    /**
+     * Campo cujo `name` é uma coluna de tabela ligada (`pessoa->celular`,
+     * `{pessoa->pais->nome}`, fórum #566): o PHP não tem prop com `->` no
+     * nome, então o campo passa a mandar a prop `pessoa__celular` (a que o
+     * MadBuilder declara) e o caminho vai junto nos metadados do campo — o
+     * filtro automático segue a relação ({@see \Mad\Filters\MadFiltersTrait}).
+     * O `depends-on` de um combo irmão que copiava esse nome segue junto.
+     * Nome simples, máscara ou caminho com mais saltos que o teto: intocado.
+     *
+     * @return array{0:string,1:array<string,string>} [miolo, prop => caminho]
+     */
+    private static function relationFieldNames(string $inner): array
+    {
+        if (strpos($inner, '->') === false) {
+            return [$inner, []];
+        }
+
+        $tags  = implode('|', array_map(static fn ($t) => preg_quote($t, '#'), array_keys(self::TAG_TYPES)));
+        $tagRe = '#<(' . $tags . ')(?=[\s/>])(' . self::ATTR_PATTERN . ')(\s*/?\s*>)#s';
+        $paths = [];
+
+        $rename = static function (string $attr, string $attrs, callable $to): string {
+            return preg_replace_callback(
+                '/(\s' . preg_quote($attr, '/') . '\s*=\s*)(["\'])(.*?)\2/s',
+                static fn ($a) => $a[1] . $a[2] . $to($a[3]) . $a[2],
+                $attrs,
+                1
+            ) ?? $attrs;
+        };
+
+        $inner = preg_replace_callback($tagRe, static function ($m) use (&$paths, $rename) {
+            $attrs = $rename('name', $m[2], static function (string $value) use (&$paths): string {
+                $parts = \Mad\Database\RelationPath::parts($value);
+                if ($parts === null || count($parts) - 1 > \Mad\Database\RelationPath::MAX_HOPS) {
+                    return $value;
+                }
+                $prop = \Mad\Database\RelationPath::propName($parts);
+                $paths[$prop] = implode('->', $parts);
+
+                return $prop;
+            });
+
+            return '<' . $m[1] . $attrs . $m[3];
+        }, $inner) ?? $inner;
+
+        if ($paths !== []) {
+            $props = array_flip($paths);
+            $inner = preg_replace_callback($tagRe, static function ($m) use ($props, $rename) {
+                $attrs = $rename('depends-on', $m[2], static function (string $value) use ($props): string {
+                    $parts = \Mad\Database\RelationPath::parts($value);
+
+                    return $parts !== null ? ($props[implode('->', $parts)] ?? $value) : $value;
+                });
+
+                return '<' . $m[1] . $attrs . $m[3];
+            }, $inner) ?? $inner;
+        }
+
+        return [$inner, $paths];
     }
 
     /**

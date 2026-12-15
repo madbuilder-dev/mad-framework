@@ -122,6 +122,24 @@ trait MadFiltersTrait
      */
     public array $_maskedFilters = [];
 
+    /**
+     * Campos da barra `<mad-*-filters>` cujo nome é uma coluna de tabela
+     * ligada (fórum #566): prop => caminho (`pessoa__celular` =>
+     * `pessoa->celular`). Anotados no render por declareFilterFields(); o
+     * filtro automático segue a relação ({@see _applyRelationAutoFilter()}).
+     * Pública para viajar no estado da tela (exportar não redesenha); o `_` a
+     * deixa fora do que o navegador escreve e dos filtros da tela.
+     *
+     * @var array<string,string>
+     */
+    public array $_relationFilters = [];
+
+    /**
+     * Teto de ids trazidos do outro banco quando o caminho do campo da barra
+     * atravessa conexão (um salto belongsTo). Gêmeo de `MadDataGrid::REL_ID_CAP`.
+     */
+    private const RELATION_FILTER_ID_CAP = 5000;
+
     /** Operadores aceitos no filtro automatico. */
     public const AUTO_FILTER_OPS = ['=', '!=', 'like', 'starts', 'ends', '>', '>=', '<', '<='];
 
@@ -878,6 +896,13 @@ trait MadFiltersTrait
 
             $val = $this->$name;
             if ($val === '' || $val === null || $val === []) continue;
+            // Campo da barra com coluna de tabela ligada (`pessoa->celular`,
+            // fórum #566): segue a relação, como o filtro da coluna da grade.
+            $path = $this->_relationFilters[$name] ?? null;
+            if (is_string($path) && $path !== '') {
+                $this->_applyRelationAutoFilter($q, $name, $path, $val);
+                continue;
+            }
             if ($model !== null && !$this->modelHasColumn($model, $name)) {
                 // Campo calculado do Model com `#[FilterBy('cpf', 'cnpj')]`
                 // (fórum #393): filtra nas colunas declaradas, com OU.
@@ -990,6 +1015,102 @@ trait MadFiltersTrait
     }
 
     /**
+     * Filtro automático de um campo da barra cujo nome é uma coluna de tabela
+     * ligada (`pessoa->celular`, prop `pessoa__celular`, fórum #566).
+     *
+     * Segue a relação como o filtro da coluna da grade
+     * ({@see \Mad\Database\RelationPath}): whereHas aninhado quando todo salto
+     * é relação no mesmo banco (até 5 saltos); num único salto belongsTo para
+     * outro banco, os ids de lá. As regras são as do automático, lidas na
+     * coluna do destino: texto procura por pedaço, número pula valor que não é
+     * número, lista vira IN, operador declarado (`filter-op=`) vale, máscara
+     * procura também sem ela. Caminho que não se sabe percorrer ou coluna que
+     * não existe: o campo não filtra (aviso no log) e a listagem não quebra.
+     */
+    protected function _applyRelationAutoFilter($q, string $name, string $path, mixed $val): void
+    {
+        $parts = \Mad\Database\RelationPath::parts($path);
+        $model = $q instanceof \Illuminate\Database\Eloquent\Builder ? $q->getModel() : null;
+        if ($parts === null || $model === null || count($parts) - 1 > \Mad\Database\RelationPath::MAX_HOPS) {
+            self::_warnRelationFilter($name, $path, 'a consulta não é de um Model ou o caminho passa do limite de saltos');
+            return;
+        }
+        $col = array_pop($parts);
+
+        $hop    = count($parts) === 1 ? \Mad\Database\RelationPath::crossConnectionHop($model, $parts[0]) : null;
+        $target = $hop['related'] ?? \Mad\Database\RelationPath::target($model, $parts);
+        if ($target === null) {
+            self::_warnRelationFilter($name, $path, 'relação desconhecida ou atravessando banco em mais de um salto');
+            return;
+        }
+        $targetClass = get_class($target);
+        if (!$this->modelHasColumn($targetClass, $col)) {
+            self::_warnRelationFilter($name, $path, '"' . $col . '" não é coluna de ' . $target->getTable());
+            return;
+        }
+
+        $numeric = $this->_isNumericColumn($targetClass, $col);
+        if (is_array($val)) {
+            $vals = array_values(array_filter($val, 'is_scalar'));
+            if ($numeric) {
+                $vals = array_values(array_filter($vals, 'is_numeric'));
+            }
+            if ($vals === []) return;
+            $where = static function ($sub) use ($col, $vals): void {
+                $sub->whereIn(\Mad\Database\QuerySource::qualify($sub, $col), $vals);
+            };
+        } else {
+            $declared = strtolower(trim((string) (($this->autoFilterOps ?? [])[$name] ?? ($this->_madBladeFilterOps[$name] ?? ''))));
+            $op = in_array($declared, self::AUTO_FILTER_OPS, true)
+                ? $declared
+                : ($this->_isTextColumn($targetClass, $col) ? 'like' : '=');
+            $vals = $this->_autoFilterValues($name, (string) $val);
+            if ($numeric && !in_array($op, ['like', 'starts', 'ends'], true)) {
+                $vals = array_values(array_filter($vals, 'is_numeric'));
+                if ($vals === []) return;
+            }
+            $where = function ($sub) use ($col, $vals, $op): void {
+                $this->_applyAutoFilterValues($sub, \Mad\Database\QuerySource::qualify($sub, $col), $vals, $op);
+            };
+        }
+
+        if ($hop !== null) {
+            $related = $hop['related']->newQuery();
+            $where($related);
+            $ids = $related->limit(self::RELATION_FILTER_ID_CAP + 1)->pluck($hop['ownerKey'])->all();
+            if (count($ids) > self::RELATION_FILTER_ID_CAP) {
+                array_pop($ids);
+                self::_warnRelationFilter($name, $path, 'resultado limitado a ' . self::RELATION_FILTER_ID_CAP . ' registros do outro banco');
+            }
+            if ($ids === []) {
+                $q->whereRaw('1 = 0');
+            } else {
+                $q->whereIn(\Mad\Database\QuerySource::qualify($q, $hop['fk']), $ids);
+            }
+            return;
+        }
+
+        $relPath = \Mad\Database\RelationPath::sameConnectionPath($model, $parts);
+        if ($relPath === null) {
+            self::_warnRelationFilter($name, $path, 'relação desconhecida');
+            return;
+        }
+        $q->whereHas($relPath, $where);
+    }
+
+    /** Aviso no log, uma vez por campo e motivo, de que o campo da barra não filtrou. */
+    private static function _warnRelationFilter(string $name, string $path, string $why): void
+    {
+        static $warned = [];
+        $key = static::class . '|' . $name . '|' . $why;
+        if (isset($warned[$key])) return;
+        $warned[$key] = true;
+        \Illuminate\Support\Facades\Log::warning(
+            static::class . ': filtro "' . $name . '" (' . $path . ') ignorado: ' . $why . '.'
+        );
+    }
+
+    /**
      * Colunas declaradas no accessor `$name` do Model `$modelClass` com
      * `#[FilterBy]`, já validadas contra a tabela. Lista vazia = não declarado.
      *
@@ -1087,6 +1208,9 @@ trait MadFiltersTrait
     {
         $this->requiredFilters = self::requiredFiltersOf($fields);
         $this->_maskedFilters  = self::maskedFiltersOf($fields);
+        // Soma em vez de trocar: tela com mais de um bloco de filtros não perde
+        // o caminho dos campos do primeiro ao desenhar o segundo.
+        $this->_relationFilters = self::relationFiltersOf($fields) + $this->_relationFilters;
 
         if (! property_exists($this, 'exportMeta')) {
             return;
@@ -1199,6 +1323,30 @@ trait MadFiltersTrait
             if (!$masked) continue;
 
             $out[$name] = self::_attrIsOn($attrs['strip-mask'] ?? null);
+        }
+
+        return $out;
+    }
+
+    /**
+     * Campos com coluna de tabela ligada, a partir dos metadados que o bloco
+     * compilado passa (`path`, fórum #566). Só vale o caminho que corresponde
+     * ao nome da prop do campo.
+     *
+     * @param array<int,array<string,mixed>> $fields
+     * @return array<string,string> prop => caminho
+     */
+    public static function relationFiltersOf(array $fields): array
+    {
+        $out = [];
+        foreach ($fields as $f) {
+            $path  = $f['path'] ?? null;
+            $attrs = is_array($f['attrs'] ?? null) ? $f['attrs'] : [];
+            $name  = is_string($attrs['name'] ?? null) ? $attrs['name'] : '';
+            if (!is_string($path) || $name === '') continue;
+            $parts = \Mad\Database\RelationPath::parts($path);
+            if ($parts === null || \Mad\Database\RelationPath::propName($parts) !== $name) continue;
+            $out[$name] = implode('->', $parts);
         }
 
         return $out;

@@ -11912,7 +11912,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
      * `MadGridCompiler::normalizeCustomFilterField` e, no MadBuilder,
      * `ATTRIBUTE_CHAIN_MAX_HOPS`.
      */
-    protected const CHAIN_FILTER_MAX_HOPS = 5;
+    protected const CHAIN_FILTER_MAX_HOPS = \Mad\Database\RelationPath::MAX_HOPS;
 
     /**
      * Operadores aceitos num filtro de coluna. Allowlist DURA: o `where()` do
@@ -12269,15 +12269,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
      */
     protected static function _chainParts(string $field): ?array
     {
-        $f = trim($field);
-        if (strlen($f) > 2 && $f[0] === '{' && substr($f, -1) === '}') {
-            $f = substr($f, 1, -1);
-        }
-        $ident = '[A-Za-z_][A-Za-z0-9_]*';
-        if (preg_match('/^' . $ident . '(?:->' . $ident . ')+$/', $f)) {
-            return explode('->', $f);
-        }
-        return null;
+        return \Mad\Database\RelationPath::parts($field);
     }
 
     /**
@@ -12341,11 +12333,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
      */
     protected static function _relMethodName($model, string $rel): ?string
     {
-        if ($rel === '') return null;
-        if (method_exists($model, $rel)) return $rel;
-        $resolved = GridRenderHelpers::relationOn(get_class($model), $rel);
-
-        return $resolved[0] ?? null;
+        return \Mad\Database\RelationPath::relationMethod($model, $rel);
     }
 
     /**
@@ -12366,25 +12354,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             return null;
         }
 
-        $conn   = $model->getConnectionName();
-        $cursor = $model;
-        $names  = [];
-        try {
-            foreach ($rels as $seg) {
-                $name = static::_relMethodName($cursor, (string) $seg);
-                if ($name === null) return null;
-                $relation = $cursor->$name();
-                if (! $relation instanceof \Illuminate\Database\Eloquent\Relations\Relation) return null;
-                $related = $relation->getRelated();
-                if ($related->getConnectionName() !== $conn) return null;
-                $names[] = $name;
-                $cursor  = $related;
-            }
-        } catch (\Throwable $e) {
-            return null;
-        }
-
-        return implode('.', $names);
+        return \Mad\Database\RelationPath::sameConnectionPath($model, $rels);
     }
 
     /**

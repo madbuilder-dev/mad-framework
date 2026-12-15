@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.405.0] — 2026-12-15
+
+### Novidades
+
+- **Listagem (grid), kanban e dashboard:** um campo da barra de filtros pode ter o Nome numa coluna de tabela ligada, como `pessoa->celular` ou `pessoa->pais->nome` (até 5 níveis), e filtra sozinho, sem regra escrita à mão. Texto busca por pedaço, número ignora o que não é número e campo vazio não filtra. Um caminho que não existe é ignorado, sem derrubar a tela, e as telas que já filtravam com regra própria continuam iguais.
+
 ## [5.404.0] — 2026-12-15
 
 ### Novidades
