@@ -1426,8 +1426,11 @@ abstract class MadComponent
         // HTML é o mesmo de antes.
         $toastAt = \Mad\Ui\MadToastPosition::configured();
 
+        // `{#saved}` nas condições (fórum #568): cadastro novo ou registro salvo.
+        $saved = $this->_savedForWhen($html);
+
         $component = sprintf(
-            '<div mad-component="%s" mad-id="%s" mad-state="%s" mad-endpoint="%s"%s%s%s>%s</div>',
+            '<div mad-component="%s" mad-id="%s" mad-state="%s" mad-endpoint="%s"%s%s%s%s>%s</div>',
             htmlspecialchars($class,    ENT_QUOTES),
             htmlspecialchars($id,       ENT_QUOTES),
             htmlspecialchars($state,    ENT_QUOTES),
@@ -1435,6 +1438,7 @@ abstract class MadComponent
             $who !== '' ? ' data-mad-user="' . htmlspecialchars($who, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"' : '',
             $toastAt !== '' ? ' data-mad-toast-position="' . $toastAt . '"' : '',
             $leave,
+            $saved === null ? '' : ' data-mad-saved="' . ($saved ? '1' : '0') . '"',
             $html
         );
 
@@ -2608,6 +2612,25 @@ abstract class MadComponent
         }
 
         return null;
+    }
+
+    /**
+     * `{#saved}` nas condições do campo (fórum #568): `readonly-when="{#saved} == 1"`
+     * trava o campo ao editar um registro salvo. Quem avalia é o navegador; o
+     * servidor só diz o modo — `data-mad-saved` na raiz do componente e
+     * `mad_saved` na resposta parcial de uma ação (o Salvar de um registro
+     * novo que deixa a tela aberta passa a "salvo"). Salvo = a tela tem um
+     * registro aberto, o mesmo `_recordId()` que separa incluir de editar na
+     * permissão do Salvar.
+     *
+     * null quando a tela não usa `{#saved}`: o HTML e as respostas ficam como
+     * antes.
+     *
+     * @internal usado por _wrapRenderedHtml() e MadComponentHandler
+     */
+    public function _savedForWhen(string $html): ?bool
+    {
+        return str_contains($html, '{#saved}') ? $this->_recordId() !== null : null;
     }
 
     /** Primeiro MadForm público do componente (o form "da tela"). */

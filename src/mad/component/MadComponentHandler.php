@@ -1065,12 +1065,20 @@ class MadComponentHandler
         $component->_noteResponseOps($allOps);
 
         if (!$precisaRender && !empty($allOps)) {
-            return [
+            $partial = [
                 'partial'   => true,
                 'id'        => $component->_getId(),
                 'mad_state' => $component->_encryptState(),
                 'ops'       => $allOps,
             ];
+            // `{#saved}` nas condições (fórum #568): o Salvar de um registro
+            // novo que deixa a tela aberta passa a "salvo" sem redesenho.
+            $saved = $component->_savedForWhen($html);
+            if ($saved !== null) {
+                $partial['mad_saved'] = $saved;
+            }
+
+            return $partial;
         }
 
         // ── 6c. Re-render completo — reusa o HTML já renderizado acima ────────

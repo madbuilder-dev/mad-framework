@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.406.0] — 2026-12-15
+
+### Novidades
+
+- **Formulário:** as condições de campo (`readonly-when`, `disabled-when`, `required-when`, `visible-when`) aceitam `{#saved}`: `1` ao editar um registro salvo, `0` no cadastro novo. Ex.: `readonly-when="{#saved} == 1"` trava a Empresa ao editar.
+
 ## [5.405.1] — 2026-12-15
 
 ### Correções

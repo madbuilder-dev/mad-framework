@@ -1941,6 +1941,9 @@ const MadWire = (() => {
             if (data.partial) {
                 // Atualiza o estado encriptado no wrapper (para a próxima ação)
                 wrapper.setAttribute('mad-state', data.mad_state);
+                // `{#saved}` nas condições (fórum #568): o Salvar de um registro
+                // novo passa a tela a "salvo" (o x-mad-when observa o atributo).
+                if (typeof data.mad_saved === 'boolean') wrapper.setAttribute('data-mad-saved', data.mad_saved ? '1' : '0');
                 // Aplica ops — 'bind' é scoped ao wrapper; outros vão via Mad.applyOps
                 _applyWireOps(data.ops || [], wrapper, data.id, opts.flRow || null);
                 _setLoading(wrapper, false, sourceForm);

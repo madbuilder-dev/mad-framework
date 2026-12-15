@@ -3563,6 +3563,13 @@ window._madInitSelects = _madInitSelects;
    chegar o campo fica como estava. Combo sem escolha, registro apagado ou
    fora do filtro do combo = vazio. Não deu para ler (a busca falhou, o campo
    não é um combo de Model) = sem efeito, como no servidor.
+   `{#saved}` (fórum #568): o modo da tela — true num registro já salvo,
+   false no cadastro novo (`readonly-when="{#saved} == 1"` trava o campo ao
+   editar). Vem do `data-mad-saved` do componente, que o servidor só põe na
+   tela que usa `{#saved}`; o Salvar de um registro novo que deixa a tela
+   aberta o troca (`mad_saved` da resposta) e a condição acompanha. Sem o
+   atributo = sem efeito. Não vale no fill-when nem na linha de Lista de
+   itens / Detail Form.
 */
 // <madWhen:core> — núcleo puro, fatiado por tests/js/mad-when.test.mjs
 var _madWhen = (function () {
@@ -3582,12 +3589,39 @@ var _madWhen = (function () {
     var _seq = 0;
 
     function compile(expr) {
-        var js = String(expr == null ? '' : expr).replace(/\{([a-zA-Z_]\w*)\}/g, function (_, n) {
-            return '$v(' + JSON.stringify(n) + ')';
-        });
+        var js = String(expr == null ? '' : expr)
+            // `{#saved}` (fórum #568): true/false, lido por `$v.saved` (ver mount).
+            .replace(/\{#saved\}/g, function () { return '$v.saved()'; })
+            .replace(/\{([a-zA-Z_]\w*)\}/g, function (_, n) {
+                return '$v(' + JSON.stringify(n) + ')';
+            });
         if (js.trim() === '') return null;
         try { return new Function('$v', 'return (' + js + ');'); }
         catch (e) { return null; }
+    }
+
+    // `{#saved}` (fórum #568): o modo da tela vem do `data-mad-saved` do
+    // componente dono do campo — '1' registro salvo, '0' cadastro novo. O
+    // servidor só o põe na tela que usa `{#saved}`; o Salvar o troca.
+    var SAVED = 'data-mad-saved';
+    var SAVED_RE = /\{#saved\}/;
+
+    // Componente dono de `el`. Campo de modal/gaveta levado para o <body>:
+    // o MadWire acha o dono (como o _madOwnerComponent).
+    function ownerOf(el) {
+        var c = (el && el.closest) ? el.closest('[mad-component]') : null;
+        var mw = window.MadWire;
+        if (!c && mw && typeof mw.closestComponent === 'function') {
+            try { c = mw.closestComponent(el); } catch (e) { c = null; }
+        }
+        return c || null;
+    }
+
+    // true/false pelo componente dono; null quando ele não diz (sem o atributo).
+    function savedOf(el) {
+        var c = ownerOf(el);
+        if (!c || typeof c.hasAttribute !== 'function' || !c.hasAttribute(SAVED)) return null;
+        return c.getAttribute(SAVED) === '1';
     }
 
     function _q(name) { return String(name).replace(/["\\]/g, '\\$&'); }
@@ -4105,6 +4139,13 @@ var _madWhen = (function () {
             if (r.unknown) unknown = true;
             return r.value;
         };
+        // `{#saved}`: componente que não diz o modo = sem efeito, como o
+        // `{combo->campo}` que não dá para ler.
+        getter.saved = function () {
+            var s = savedOf(el);
+            if (s === null) { unknown = true; return false; }
+            return s;
+        };
         // Último resultado que valeu: é como o campo fica enquanto espera.
         var last;
 
@@ -4185,10 +4226,15 @@ var _madWhen = (function () {
             recheck(root);
         }
 
-        return { id: id, root: root, scope: scope, apply: apply, release: release, rel: usesRel };
+        // `savedRoot`: o componente cujo `data-mad-saved` a condição lê — a
+        // diretiva reavalia quando o Salvar o troca.
+        var savedRoot = SAVED_RE.test(String(expression)) ? ownerOf(el) : null;
+        return { id: id, root: root, scope: scope, apply: apply, release: release, rel: usesRel, savedRoot: savedRoot };
     }
 
     api.KINDS = KINDS;
+    api.SAVED = SAVED;
+    api.savedOf = savedOf;
     api.compile = compile;
     api.readValue = readValue;
     api.displayValue = displayValue;
@@ -4288,6 +4334,13 @@ function _madWhenAttach(el, kind, expression, onCleanup) {
         inst.scope.addEventListener('input', schedule);
         // `{combo->campo}`: o registro buscado chegou (fórum #478).
         if (inst.rel) inst.scope.addEventListener(window._madRel.EVENT, schedule);
+        // `{#saved}`: o Salvar de um registro novo que deixa a tela aberta
+        // troca o `data-mad-saved` do componente (fórum #568).
+        var savedObs = null;
+        if (inst.savedRoot && typeof MutationObserver === 'function') {
+            savedObs = new MutationObserver(function () { schedule(); });
+            savedObs.observe(inst.savedRoot, { attributes: true, attributeFilter: [_madWhen.SAVED] });
+        }
 
         var teardown = function () {
             if (dead) return;
@@ -4295,6 +4348,7 @@ function _madWhenAttach(el, kind, expression, onCleanup) {
             inst.scope.removeEventListener('change', schedule);
             inst.scope.removeEventListener('input', schedule);
             if (inst.rel) inst.scope.removeEventListener(window._madRel.EVENT, schedule);
+            if (savedObs) savedObs.disconnect();
             inst.release();
             if (reg[kind] === teardown) delete reg[kind];
         };
