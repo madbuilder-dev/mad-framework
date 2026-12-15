@@ -630,6 +630,12 @@ class PermissionGate
         }
 
         if ($method !== null && $method !== '') {
+            // Reação da tela (campo alterado, registro escolhido…, ligada no
+            // Blade dela — fórum #538) não é permissão: quem abre a tela usa,
+            // mesmo com a caixinha antiga ainda gravada no perfil.
+            if (ActionVocab::isReaction($original, $method)) {
+                return true;
+            }
             // Compat: chave gravada com o nome do método (apps publicados).
             if (self::deniedIn($acoes, $method)) {
                 return false;
@@ -772,6 +778,11 @@ class PermissionGate
         $original = $class;
         if (class_exists(\Mad\Registry\ControlRegistry::class)) {
             $class = \Mad\Registry\ControlRegistry::idFor($class);
+        }
+
+        // Reação da tela não é permissão (fórum #538) — ver decide().
+        if (ActionVocab::isReaction($original, $key)) {
+            return true;
         }
 
         $programs_actions = session('programs_actions');

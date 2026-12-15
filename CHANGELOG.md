@@ -12,6 +12,16 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.411.0] — 2026-12-15
+
+### Correções
+
+- **Permissões:** métodos ligados no Blade só a reações da tela (`mad:change`, `on-change` da coluna, `on-seek`, `on-range-change`) deixam de ser permissão: somem de Perfis e Grupos e o perfil só com Visualizar não leva mais 403 ao mudar um campo, escolher um registro ou trocar o período.
+
+### Atenção
+
+- **Permissões:** o mesmo método também num botão, ou com `#[MadPermission('Rótulo')]`, continua permissão. Se uma reação grava dados e deve ser restrita, dê um rótulo a ela. Republique o app para as caixinhas antigas saírem.
+
 ## [5.410.0] — 2026-12-15
 
 ### Novidades

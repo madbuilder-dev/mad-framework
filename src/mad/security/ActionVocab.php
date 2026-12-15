@@ -196,6 +196,55 @@ final class ActionVocab
     }
 
     /**
+     * O método é uma REAÇÃO da tela — ligado no Blade dela só a campo alterado,
+     * coluna alterada, registro escolhido ou período trocado (fórum #538)?
+     * Reação não é permissão: quem abre a tela usa.
+     *
+     * Decide pelo Blade, nunca pelo nome ({@see ReactionBindings}). Continua
+     * permissão o que a tela batizou à mão (`#[MadPermission('Rótulo')]`), o
+     * que também está num botão ou numa ação de linha, e as chaves do
+     * vocabulário (Salvar, Excluir…). Nunca estoura: na dúvida, false.
+     */
+    public static function isReaction(string $class, string $method): bool
+    {
+        $class  = ltrim(trim($class), '\\');
+        $method = trim($method);
+        if ($class === '' || preg_match('/^on[A-Z]/', $method) !== 1) {
+            return false;
+        }
+        if (self::staticKey($method) !== null || in_array($method, self::CONTEXTUAL, true)
+            || self::isNavigation($method)) {
+            return false; // vocabulário e navegação já têm a régua deles
+        }
+
+        try {
+            $fqcn = self::resolveClass($class);
+            if ($fqcn === null || !method_exists($fqcn, $method)) {
+                return false;
+            }
+            // Método herdado do framework não é da tela: fica com a régua dele.
+            if (str_starts_with((new \ReflectionMethod($fqcn, $method))->getDeclaringClass()->getName(), 'Mad\\')) {
+                return false;
+            }
+            if (!isset(ReactionBindings::forClass($fqcn)[$method])) {
+                return false;
+            }
+
+            foreach ((new \ReflectionMethod($fqcn, $method))->getAttributes(MadPermission::class) as $atributo) {
+                $declarado = $atributo->newInstance();
+                if ($declarado->permission && trim((string) $declarado->label) !== '') {
+                    return false; // a tela batizou: é uma ação
+                }
+                break;
+            }
+        } catch (\Throwable $e) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
      * O método é uma AÇÃO PRÓPRIA da tela que a descoberta de ações listaria
      * como permissão no cadastro do programa?
      *
@@ -211,7 +260,8 @@ final class ActionVocab
      *   • o canal reativo aceita chamar;
      *   • não é dos blocos de comentário/anexo nem o "Executar rotina";
      *   • não está marcado `#[MadPermission(permission: false)]`;
-     *   • não é navegação — a não ser que a tela o batize à mão
+     *   • não é navegação nem reação ligada no Blade da tela
+     *     ({@see isReaction()}) — a não ser que a tela o batize à mão
      *     (`#[MadPermission('Trocar plano')]`);
      *   • não recebe a consulta pronta (`Builder $q`);
      *   • é da aplicação (não herdado de uma classe `Mad\…`).
@@ -253,6 +303,7 @@ final class ActionVocab
     {
         self::$ownPermission = [];
         self::$inherited     = [];
+        ReactionBindings::flush();
     }
 
     /** @var array<string, string|null> `Classe::metodo` => chave herdada */
@@ -320,6 +371,10 @@ final class ActionVocab
             && $declarado->label !== null
             && trim($declarado->label) !== '';
         if (self::isNavigation($method) && !$batizado) {
+            return false;
+        }
+        // Reação da tela no Blade (fórum #538): quem abre a tela usa.
+        if (!$batizado && self::isReaction($fqcn, $method)) {
             return false;
         }
 
