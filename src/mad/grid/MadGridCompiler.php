@@ -1499,6 +1499,12 @@ class MadGridCompiler
         $fieldSlot = str_replace('mad:model.live=', 'data-df-bind=', $fieldSlot);
         $fieldSlot = str_replace('mad:model=', 'data-df-bind=', $fieldSlot);
 
+        // "Repetir no próximo item" (fórum #564): campos do editor com
+        // `keep-value` voltam com o valor do item anterior depois de Adicionar.
+        // Só a lista de nomes vai ao componente (e dele à config do Alpine); a
+        // tag do campo sai sem o atributo. Sem nenhum, a tela compila como antes.
+        $keepFields = static::detailKeepFields($fieldSlot);
+
         // Auto-wrap em <mad-form-grid> — opt-out via form-layout="custom" (ou "none")
         // e skip automatico quando o usuario ja declarou um container de layout conhecido
         // (form-grid, form-stack, form-section, tabs, tabs-list, accordion, card).
@@ -1612,6 +1618,7 @@ class MadGridCompiler
              . "'beforeAdd' => " . static::qs($beforeAdd) . ", "
              . "'beforeDelete' => " . static::qs($beforeDelete) . ", "
              . ($onTotalize !== '' ? "'onTotalize' => " . static::qs($onTotalize) . ", " : '')
+             . ($keepFields ? "'keepFields' => [" . implode(', ', array_map(static fn (string $f): string => static::qs($f), $keepFields)) . "], " : '')
              . "'model' => " . static::qs($model) . ", "
              . "'foreignKey' => " . static::qs($foreignKey) . ", "
              . "'database' => " . static::qs($detailDb) . ", "
@@ -1630,6 +1637,53 @@ class MadGridCompiler
              . "'rows' => {$rowsExpr}"
              . "]); ?>"
              . "<?php echo \$__env->renderComponent(); ?>";
+    }
+
+    /**
+     * Campos do `<mad-detail-fields>` marcados com `keep-value` ("Repetir no
+     * próximo item", fórum #564), na ordem da tela e sem o `[]` da seleção
+     * múltipla. O atributo sai da tag — o campo desenha como sempre.
+     *
+     * Ficam de fora: valor desligado (`false`, `0`, `off`, `no`), atributo por
+     * expressão (`:keep-value`), nome por expressão (`:name`) e campos de
+     * arquivo/imagem — o arquivo escolhido não passa de uma linha para a outra.
+     *
+     * @return list<string>
+     */
+    protected static function detailKeepFields(string &$slot): array
+    {
+        if (stripos($slot, 'keep-value') === false) {
+            return [];
+        }
+        $out  = [];
+        $slot = preg_replace_callback(
+            '/<mad-([a-z][a-z0-9-]*-field)(?![\w-])(' . self::ATTR_RUN_SC . ')/i',
+            static function (array $m) use (&$out): string {
+                $attrs = static::parseAttrs($m[2]);
+                if (!isset($attrs['keep-value'])) {
+                    return $m[0];
+                }
+                $kv   = $attrs['keep-value'];
+                $on   = $kv['type'] === 'bool' || ($kv['type'] === 'string'
+                    && !in_array(strtolower(trim((string) $kv['value'])), ['', 'false', '0', 'off', 'no'], true));
+                $name = (string) preg_replace('/\[\]$/', '', trim(static::str($attrs, 'name', '')));
+                $file = (bool) preg_match('/^(file|multi-file|image|avatar|signature)-field$/i', $m[1]);
+                if ($on && $name !== '' && !$file && !in_array($name, $out, true)) {
+                    $out[] = $name;
+                }
+                // Tira o atributo literal; texto entre aspas ou em {{ }} não é atributo.
+                $run = preg_replace_callback(
+                    '/\{\{[\s\S]*?\}\}|\{!![\s\S]*?!!\}|"[^"]*"|\'[^\']*\'|(\s+keep-value(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'))?)(?![\w-])/',
+                    static fn (array $a): string => isset($a[1]) && $a[1] !== '' ? '' : $a[0],
+                    $m[2]
+                );
+
+                return '<mad-' . $m[1] . $run;
+            },
+            $slot
+        );
+
+        return $out;
     }
 
     /**

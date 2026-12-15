@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.402.0] — 2026-12-14
+
+### Novidades
+
+- **Detalhe:** campo do `<mad-detail-fields>` com `keep-value` ("Repetir no próximo item") já vem com o valor do item anterior depois de Adicionar, e o combo que depende dele carrega as opções certas. Ao salvar o formulário, a repetição recomeça do zero.
+
 ## [5.401.1] — 2026-12-14
 
 ### Correções

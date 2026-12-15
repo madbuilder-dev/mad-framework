@@ -498,6 +498,10 @@
     unset($_dfByMeth);
     if ($_dfColWhen) $alpineCfg['colWhen'] = $_dfColWhen;
     if ($_dfHlCfg) $alpineCfg['hl'] = $_dfHlCfg;
+    // "Repetir no próximo item" (fórum #564): campos `keep-value` do editor,
+    // lidos pelo compilador. Sem nenhum, a config sai como antes.
+    $_dfKeep = array_values(array_filter(array_map('strval', (array) ($keepFields ?? [])), fn ($f) => $f !== ''));
+    if ($_dfKeep) $alpineCfg['keepFields'] = $_dfKeep;
     $alpineCfg = json_encode($alpineCfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
     $_dfFileCols = [];

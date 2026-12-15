@@ -15667,6 +15667,13 @@ document.addEventListener('alpine:init', () => {
             // editor. Ao editar, a opção entra com o texto antes do valor
             // (fórum #273: o campo mostrava só a chave).
             labels:    cfg.labels || {},
+            // "Repetir no próximo item" (fórum #564): campos do editor com
+            // `keep-value`. Depois de INCLUIR uma linha, o item novo abre com o
+            // valor que eles tinham nela (`_kept`), por cima do padrão da tag.
+            // Editar e Cancelar não mexem; o Salvar do formulário principal e
+            // a troca das linhas pelo servidor (outro registro) zeram.
+            _keepFields: (cfg.keepFields || []).map(f => String(f).replace(/\[\]$/, '')).filter(f => f !== ''),
+            _kept:     null,
             beforeAdd:    cfg.beforeAdd || '',    // método PHP para validação server-side
             beforeDelete: cfg.beforeDelete || '', // método PHP para validação server-side ao deletar
             // Ao totalizar (fórum #554): método PHP chamado com os totais das
@@ -15921,8 +15928,9 @@ document.addEventListener('alpine:init', () => {
                 return c;
             },
 
-            // Popula inputs do form a partir do formData (edit/reset)
-            _syncFormInputs() {
+            // Popula inputs do form a partir do formData (edit/reset).
+            // `only` (Set de colunas): só esses campos — ver _cascadeKept().
+            _syncFormInputs(only = null) {
                 const container = this._getFieldsContainer();
                 if (!container) return;
                 const doneGroups = new Set();
@@ -15933,6 +15941,7 @@ document.addEventListener('alpine:init', () => {
 
                     // ── Seleção múltipla (`campo[]`): marca o que a linha tem.
                     const multi = /\[\]$/.test(field) ? field.slice(0, -2) : null;
+                    if (only && !only.has(multi || field)) return;
                     if (multi) {
                         const keys = _dfSelectionKeys(this.formData[multi]);
                         if (inp.type === 'checkbox') {
@@ -16084,9 +16093,69 @@ document.addEventListener('alpine:init', () => {
                 this.$nextTick(() => {
                     // Só na linha nova: se um editRow() entrou antes deste
                     // tick, o formData já é o da linha em edição.
-                    if (this.formData === fresh) { this._applyFieldDefaults(); this._nestedLoad(null); }
+                    const isNew = this.formData === fresh;
+                    if (isNew) { this._applyFieldDefaults(); this._applyKept(); this._nestedLoad(null); }
                     this._syncFormInputs(); this._clearFileInputs();
+                    if (isNew) this._cascadeKept();
                 });
+            },
+
+            // ── Repetir no próximo item (fórum #564) ─────────────────────
+            // Guarda o valor dos campos `keep-value` da linha que acabou de
+            // ENTRAR: sem before-add no addOrUpdate(), com before-add no op
+            // `df_add` (só quando o servidor aceitou). Edição não passa aqui.
+            _rememberKept(row) {
+                if (!this._keepFields.length || !row) return;
+                const kept = {};
+                this._keepFields.forEach(f => {
+                    if (!Object.prototype.hasOwnProperty.call(row, f)) return;
+                    const v = row[f];
+                    kept[f] = Array.isArray(v) ? v.slice() : v;
+                });
+                this._kept = kept;
+            },
+
+            _forgetKept() { this._kept = null; },
+
+            // Item novo: o valor guardado entra DEPOIS do padrão da tag — o
+            // padrão não o sobrescreve.
+            _applyKept() {
+                if (!this._kept) return;
+                Object.keys(this._kept).forEach(k => {
+                    const v = this._kept[k];
+                    this.formData[k] = Array.isArray(v) ? v.slice() : v;
+                });
+            },
+
+            // O _syncFormInputs põe o valor em silêncio, e o combo dependente
+            // (`depends-on`) do campo repetido ficava com a lista errada. O pai
+            // repetido avisa `change` (a cascata busca as opções do filho); o
+            // filho também repetido volta ao valor logo em seguida — a cascata
+            // o limpou, e a lista nova o mantém quando ele está nela. Só o pai
+            // que TEM dependente avisa: nenhuma outra reação do campo dispara.
+            _cascadeKept() {
+                if (!this._kept) return;
+                const container = this._getFieldsContainer();
+                if (!container) return;
+                const inputs = Array.from(container.querySelectorAll('[name]'))
+                    .filter(el => !el.closest('[data-mad-fl-nested]'));
+                const inputOf = (k) => inputs.find(el => String(el.getAttribute('name') || '').replace(/\[\]$/, '') === k);
+                const empty = (v) => v === '' || v === null || v === undefined || (Array.isArray(v) && !v.length);
+                let fired = false;
+                Object.keys(this._kept).forEach(k => {
+                    const inp = inputOf(k);
+                    if (!inp || empty(this._kept[k])) return;
+                    const scope = inp.closest('[mad-component]') || inp.closest('form') || document;
+                    if (!scope.querySelector('[data-mad-depends="' + k + '"]')) return;
+                    inp.dispatchEvent(new Event('change', { bubbles: true }));
+                    fired = true;
+                });
+                if (!fired) return;
+                const deps = new Set(Object.keys(this._kept).filter(k => {
+                    const inp = inputOf(k);
+                    return inp && inp.hasAttribute && inp.hasAttribute('data-mad-depends');
+                }));
+                if (deps.size) this._syncFormInputs(deps);
             },
 
             // ── Listas de itens da LINHA (fw#251) ───────────────────────
@@ -16406,6 +16475,8 @@ document.addEventListener('alpine:init', () => {
                 } else {
                     this.rows.push(row);
                     slot = this.rows[this.rows.length - 1];
+                    // Linha INCLUÍDA: o item seguinte repete os campos `keep-value` dela.
+                    this._rememberKept(row);
                 }
                 // Coluna de outra tabela: so o servidor resolve. A linha ja esta
                 // na listagem; o patch chega depois pelo op `df_display`. Usa o

@@ -631,6 +631,35 @@ function _madCollectDetailForms(wrapper, body) {
     }
 }
 
+/**
+ * "Repetir no próximo item" (fórum #564): o Salvar do formulário principal que
+ * GRAVOU zera a memória dos detalhes dele — o próximo lançamento começa limpo.
+ * Gravou = envio do <form data-mad-submit> sem erro de campo, sem aviso de
+ * erro e sem pergunta do servidor na resposta (a mesma leitura do
+ * MadLeaveGuard.saved). Detalhe de outro formulário da tela fica como está.
+ * Resposta que redesenha o componente recria o detalhe — a memória vai junto.
+ */
+function _madDfForgetKept(wrapper, sourceForm, ops) {
+    if (!wrapper || !sourceForm || !sourceForm.matches || !sourceForm.matches('form[data-mad-submit]')) return;
+    if (!window.Alpine || typeof Alpine.$data !== 'function') return;
+    var list = Array.isArray(ops) ? ops : [];
+    var failed = list.some(function(o) {
+        if (!o) return false;
+        if ((o.op === 'addClass' && o.content === 'mad-error') || o.op === 'df_field_error') return true;
+        if ((o.op === 'toast' || o.op === 'alert') && /^(error|danger|warning)$/i.test(String(o.type || ''))) return true;
+        return o.op === 'script' && /\b(MadDialog\.|madConfirm\(|__mad_question\()/.test(String(o.content || ''));
+    });
+    if (failed) return;
+    _madListNodes(wrapper, '[data-mad-df-name]').forEach(function(df) {
+        var form = df.closest ? df.closest('form[data-mad-submit]') : null;
+        if (form && form !== sourceForm) return;
+        try {
+            var ad = Alpine.$data(df);
+            if (ad && typeof ad._forgetKept === 'function') ad._forgetKept();
+        } catch(e) {}
+    });
+}
+
 function _madCollectFieldLists(wrapper, body) {
     var result = {};
     _madListNodes(wrapper, '[data-mad-fl-name]').forEach(function(fl) {
@@ -1128,6 +1157,11 @@ const MadWire = (() => {
                             rows = rows.map(r => (r && atuais.has(r.__id))
                                 ? { ...r, __id: Date.now().toString(36) + Math.random().toString(36).slice(2) }
                                 : r);
+                        } else if (typeof ad._forgetKept === 'function') {
+                            // Detail Form: o servidor trocou as linhas (outro
+                            // registro aberto, recarga depois do Salvar) — o
+                            // "Repetir no próximo item" recomeça (fórum #564).
+                            ad._forgetKept();
                         }
                         ad.rows = rows;
                     }
@@ -1176,6 +1210,9 @@ const MadWire = (() => {
                             row.__id = row.__id || (Date.now().toString(36) + Math.random().toString(36).slice(2));
                             ad.rows.push(row);
                             slot = ad.rows[ad.rows.length - 1];
+                            // "Repetir no próximo item" (fórum #564): só a linha
+                            // INCLUÍDA e aceita pelo servidor vira a memória.
+                            if (typeof ad._rememberKept === 'function') ad._rememberKept(row);
                         }
                         // Coluna de outra tabela (`{produto_id->nome}`) e template
                         // composto: o "Adicionar" sem before-add pede ao servidor
@@ -1896,6 +1933,8 @@ const MadWire = (() => {
             // deu certo deixa a tela "limpa" ANTES dos ops — o redirect do Após
             // salvar, no mesmo lote, não pergunta.
             if (typeof MadLeaveGuard !== 'undefined') MadLeaveGuard.saved(wrapper, sourceForm, data.ops, action);
+            // Detalhe com "Repetir no próximo item": o Salvar que gravou zera a memória (fórum #564).
+            if (sourceForm) _madDfForgetKept(wrapper, sourceForm, data.ops);
 
             if (data.partial) {
                 // Atualiza o estado encriptado no wrapper (para a próxima ação)
