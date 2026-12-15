@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.407.1] — 2026-12-15
+
+### Correções
+
+- **Listagem (grid), kanban e dashboard:** o `filter-op` de um campo da barra de filtros se perdia ao Recarregar a listagem ou ao filtrar o kanban e o dashboard, e o filtro voltava ao padrão, como buscar por pedaço. Agora vale sempre.
+
 ## [5.407.0] — 2026-12-15
 
 ### Novidades

@@ -93,9 +93,26 @@ trait MadFiltersTrait
 
     /**
      * Operadores vindos do blade (`filter-op=` num filho de
-     * <mad-*-filters>), registrados por declareFilterOps() no render do bloco.
-     * Estado de INSTANCIA de proposito: registry estatico sobreviveria ao
-     * request no Octane e vazaria operador de uma tela pra outra.
+     * <mad-*-filters>), registrados por declareFilterOps() no render do bloco:
+     * coluna => operador. Estado de INSTANCIA de proposito: registry estatico
+     * sobreviveria ao request no Octane e vazaria operador de uma tela pra
+     * outra.
+     *
+     * Pública para viajar no estado da tela: a ação que consulta antes de
+     * redesenhar a barra (Recarregar, exportar, o filtro do kanban) não a vê
+     * registrada naquele request e caía no operador padrão. O `_` a deixa fora
+     * do que o navegador escreve e dos filtros da tela; o estado é cifrado, e
+     * quem lê ({@see _declaredFilterOp()}) só aceita AUTO_FILTER_OPS.
+     *
+     * @var array<string,string>
+     */
+    public array $_filterOps = [];
+
+    /**
+     * Nome antigo de {@see $_filterOps}, protegido e fora do estado. Mantido
+     * (e preenchido junto) para quem o lia numa subclasse.
+     *
+     * @deprecated use $_filterOps
      */
     protected array $_madBladeFilterOps = [];
 
@@ -969,7 +986,7 @@ trait MadFiltersTrait
             return;
         }
 
-        $declared = strtolower(trim((string) (($this->autoFilterOps ?? [])[$name] ?? ($this->_madBladeFilterOps[$name] ?? ''))));
+        $declared = $this->_declaredFilterOp($name);
         $anyText  = false;
         foreach ($columns as $col) {
             if ($this->_isTextColumn($modelClass, $col)) {
@@ -1060,7 +1077,7 @@ trait MadFiltersTrait
                 $sub->whereIn(\Mad\Database\QuerySource::qualify($sub, $col), $vals);
             };
         } else {
-            $declared = strtolower(trim((string) (($this->autoFilterOps ?? [])[$name] ?? ($this->_madBladeFilterOps[$name] ?? ''))));
+            $declared = $this->_declaredFilterOp($name);
             $op = in_array($declared, self::AUTO_FILTER_OPS, true)
                 ? $declared
                 : ($this->_isTextColumn($targetClass, $col) ? 'like' : '=');
@@ -1180,8 +1197,25 @@ trait MadFiltersTrait
         foreach ($ops as $col => $op) {
             $op = strtolower(trim((string) $op));
             if ($col === '' || !in_array($op, self::AUTO_FILTER_OPS, true)) continue;
+            $this->_filterOps[(string) $col]         = $op;
             $this->_madBladeFilterOps[(string) $col] = $op;
         }
+    }
+
+    /**
+     * Operador declarado para a prop `$name`, em minúsculas, ou '' sem um
+     * válido. Precedência: declaração do host ($autoFilterOps) > `filter-op=`
+     * do blade (registrado neste request ou vindo no estado da tela).
+     */
+    protected function _declaredFilterOp(string $name): string
+    {
+        $declared = ($this->autoFilterOps ?? [])[$name]
+            ?? $this->_filterOps[$name]
+            ?? $this->_madBladeFilterOps[$name]
+            ?? '';
+        $declared = strtolower(trim(is_scalar($declared) ? (string) $declared : ''));
+
+        return in_array($declared, self::AUTO_FILTER_OPS, true) ? $declared : '';
     }
 
     /**
@@ -1386,9 +1420,8 @@ trait MadFiltersTrait
      */
     protected function autoFilterOpFor(string $name, ?string $model = null): string
     {
-        $declared = ($this->autoFilterOps ?? [])[$name] ?? ($this->_madBladeFilterOps[$name] ?? '');
-        $declared = strtolower(trim((string) $declared));
-        if ($declared !== '' && in_array($declared, self::AUTO_FILTER_OPS, true)) {
+        $declared = $this->_declaredFilterOp($name);
+        if ($declared !== '') {
             return $declared;
         }
 
