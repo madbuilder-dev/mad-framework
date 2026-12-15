@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.402.2] — 2026-12-14
+
+### Correções
+
+- **Listagem (grid):** as setas de página anterior e próxima página da paginação (na listagem, no `<mad-pagination>` e no detalhe com `per-page`) mostram a dica ao passar o mouse e têm esse nome no leitor de tela, no idioma do app. Antes eram só um ícone, sem nome.
+
 ## [5.402.1] — 2026-12-14
 
 ### Correções

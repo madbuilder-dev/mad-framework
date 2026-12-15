@@ -1099,6 +1099,9 @@ return [
             'orphan_many'               => 'Esos campos no están en esta pantalla: avise al responsable del sistema.',
             'orphan_one'                => 'Ese campo no está en esta pantalla: avise al responsable del sistema.',
             'pagination'                => 'Paginación',
+            // Nome das setas da paginação (só ícone): leitor de tela e dica do mouse.
+            'pagination_next'           => 'Página siguiente',
+            'pagination_prev'           => 'Página anterior',
             'preview_unavailable'       => 'Vista previa no disponible para este tipo de archivo.',
             'public'                    => 'Público',
             'pwd_lower'                 => 'Al menos 1 letra minúscula',

@@ -1111,6 +1111,9 @@ return [
             'orphan_many'               => 'Those fields are not on this screen: tell the person in charge of the system.',
             'orphan_one'                => 'That field is not on this screen: tell the person in charge of the system.',
             'pagination'                => 'Pagination',
+            // Nome das setas da paginação (só ícone): leitor de tela e dica do mouse.
+            'pagination_next'           => 'Next page',
+            'pagination_prev'           => 'Previous page',
             'preview_unavailable'       => 'Preview not available for this file type.',
             'public'                    => 'Public',
             'pwd_lower'                 => 'At least 1 lowercase letter',

@@ -29,6 +29,7 @@
     @else
         <button type="button"
                 class="mad-page-btn"
+                aria-label="{{ mad_t('mad.ui.pagination_prev') }}" title="{{ mad_t('mad.ui.pagination_prev') }}"
                 @if($page <= 1) disabled @endif
                 onclick="madPaginate({{ $page - 1 }})">
             <i data-lucide="chevron-left" style="width:14px;height:14px;"></i>
@@ -48,6 +49,7 @@
 
         <button type="button"
                 class="mad-page-btn"
+                aria-label="{{ mad_t('mad.ui.pagination_next') }}" title="{{ mad_t('mad.ui.pagination_next') }}"
                 @if($page >= $total) disabled @endif
                 onclick="madPaginate({{ $page + 1 }})">
             <i data-lucide="chevron-right" style="width:14px;height:14px;"></i>

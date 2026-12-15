@@ -1070,11 +1070,11 @@
         {{-- Paginação client-side --}}
         <template x-if="perPage > 0 && totalPages > 1">
             <div class="mad-df-pagination">
-                <button type="button" class="mad-btn mad-btn-ghost mad-btn-sm" :disabled="page <= 1" @click="goToPage(page - 1)">
+                <button type="button" class="mad-btn mad-btn-ghost mad-btn-sm" aria-label="{{ mad_t('mad.ui.pagination_prev') }}" title="{{ mad_t('mad.ui.pagination_prev') }}" :disabled="page <= 1" @click="goToPage(page - 1)">
                     <i data-lucide="chevron-left" style="width:14px;height:14px;"></i>
                 </button>
                 <span class="mad-df-page-info" x-text="page + ' / ' + totalPages"></span>
-                <button type="button" class="mad-btn mad-btn-ghost mad-btn-sm" :disabled="page >= totalPages" @click="goToPage(page + 1)">
+                <button type="button" class="mad-btn mad-btn-ghost mad-btn-sm" aria-label="{{ mad_t('mad.ui.pagination_next') }}" title="{{ mad_t('mad.ui.pagination_next') }}" :disabled="page >= totalPages" @click="goToPage(page + 1)">
                     <i data-lucide="chevron-right" style="width:14px;height:14px;"></i>
                 </button>
             </div>

@@ -1800,7 +1800,7 @@
 
         @if($totalPages > 1)
         <nav class="mad-pagination" aria-label="{{ mad_t('mad.ui.pagination') }}">
-            <button type="button" class="mad-page-btn" {{ $page<=1?'disabled':'' }}
+            <button type="button" class="mad-page-btn" aria-label="{{ mad_t('mad.ui.pagination_prev') }}" title="{{ mad_t('mad.ui.pagination_prev') }}" {{ $page<=1?'disabled':'' }}
                     @click="$dispatch('mad-dg-page',{page:{{ $page-1 }}})">
                 <i data-lucide="chevron-left" style="width:14px;height:14px;"></i>
             </button>
@@ -1812,7 +1812,7 @@
                     @click="$dispatch('mad-dg-page',{page:{{ $p['n'] }}})">{{ $p['n'] }}</button>
             @endif
             @endforeach
-            <button type="button" class="mad-page-btn" {{ $page>=$totalPages?'disabled':'' }}
+            <button type="button" class="mad-page-btn" aria-label="{{ mad_t('mad.ui.pagination_next') }}" title="{{ mad_t('mad.ui.pagination_next') }}" {{ $page>=$totalPages?'disabled':'' }}
                     @click="$dispatch('mad-dg-page',{page:{{ $page+1 }}})">
                 <i data-lucide="chevron-right" style="width:14px;height:14px;"></i>
             </button>
