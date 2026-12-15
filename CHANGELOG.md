@@ -12,6 +12,22 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.404.0] — 2026-12-15
+
+### Novidades
+
+- **Campos:** `<mad-checklist-field>` e `<mad-dbchecklist-field>` ganham `filter-by`, `filter-map` e `filter-label`: uma opção na barra mostra só os itens ligados às marcas de outro checklist do formulário. As marcas escondidas continuam valendo.
+- **Permissões:** no cadastro de Perfil, a aba Programas extras ganha "Só telas dos grupos marcados", que mostra só as telas dos grupos marcados na aba Grupos, sem precisar salvar.
+
+### Melhorias
+
+- **Permissões:** nos cadastros de Perfil, Grupo e Programa, a lista com ações por linha ganha uma barra que marca ou desmarca cada ação (Visualizar, Editar, Excluir…) em todas as linhas à mostra, marcando a linha junto.
+
+### Correções
+
+- **Permissões:** nos cadastros de Perfil, Grupo e Programa, marcar uma ação numa linha desmarcada agora marca a linha, e desmarcar a linha limpa as ações dela. Antes, no Perfil e no Programa, a ação sumia ao salvar, sem aviso.
+- **Tema:** no tema escuro, o botão "Mostrar somente selecionados" do checklist, quando ligado, ficava com o ícone branco sobre fundo claro.
+
 ## [5.403.0] — 2026-12-15
 
 ### Novidades

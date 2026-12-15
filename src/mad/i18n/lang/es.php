@@ -459,6 +459,10 @@ return [
             'counter_outside'    => ':n más fuera de la lista',
             'only_checked'       => 'Mostrar solo seleccionados',
             'toggle_all'         => 'Marcar/desmarcar todos',
+            // Filtro por las marcas de otro checklist (`filter-by`) y acciones en lote en las filas visibles (foro #538).
+            'filter_by'          => 'Solo los vinculados a las marcas de la otra lista',
+            'bulk_label'         => 'En las filas visibles:',
+            'bulk_hint'          => 'Marca o desmarca esta acción en todas las filas visibles',
         ],
 
         // Campo de tabla (DB Combo, DB Select, DB Radio, DB Unique Search): la

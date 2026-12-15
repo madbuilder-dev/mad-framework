@@ -460,6 +460,10 @@ return [
             'only_checked'       => 'Mostrar somente selecionados',
             // Caixa de marcar/desmarcar todos (fórum #518): dica e nome para o leitor de tela.
             'toggle_all'         => 'Marcar/desmarcar todos',
+            // Filtro pelas marcas de outro checklist (`filter-by`) e ações em massa nas linhas à mostra (fórum #538).
+            'filter_by'          => 'Só os ligados às marcas da outra lista',
+            'bulk_label'         => 'Nas linhas à mostra:',
+            'bulk_hint'          => 'Marca ou desmarca esta ação em todas as linhas à mostra',
         ],
 
         // Campo de tabela (DB Combo, DB Select, DB Radio, DB Unique Search): a

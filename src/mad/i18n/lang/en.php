@@ -466,6 +466,10 @@ return [
             'counter_outside'    => ':n more not in the list',
             'only_checked'       => 'Show selected only',
             'toggle_all'         => 'Check/uncheck all',
+            // Filter by the marks of another checklist (`filter-by`) and bulk actions on the rows shown (forum #538).
+            'filter_by'          => 'Only those linked to the other list\'s marks',
+            'bulk_label'         => 'On the rows shown:',
+            'bulk_hint'          => 'Checks or unchecks this action on every row shown',
         ],
 
         // Table-backed field (DB Combo, DB Select, DB Radio, DB Unique Search): the

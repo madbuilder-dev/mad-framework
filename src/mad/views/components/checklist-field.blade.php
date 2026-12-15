@@ -1,6 +1,15 @@
 @php
     /**
      * mad-checklist-field — Lista de seleção múltipla com busca, counter e select-all.
+     *
+     * Filtro pelas marcas de outro checklist do mesmo formulário (fórum #538):
+     *   filter-by     string  `name` do outro checklist (ex.: "groups")
+     *   filter-map    array   item daqui => itens de lá que o mostram (ex.: [tela => [grupo, …]])
+     *   filter-label  string  texto da opção na barra (padrão: mad.checklist.filter_by)
+     *
+     * Linhas com a célula de ações (`<div class="mad-checklist-actions">`, no
+     * transform): marcar uma ação marca a linha, desmarcar a linha limpa as
+     * ações dela, e uma barra marca/desmarca cada ação nas linhas à mostra.
      */
 
     $name        = $name        ?? '';
@@ -177,6 +186,30 @@
     $selectedJson = json_encode($selected);
     $colsJson     = json_encode($columns, JSON_UNESCAPED_UNICODE);
 
+    // Filtro pelas marcas de OUTRO checklist do formulário (fórum #538):
+    // `filter-by` é o `name` dele; `filter-map`, item daqui => itens de lá que
+    // o mostram. Na barra aparece a opção (`filter-label`); ligada, a lista
+    // mostra só os itens ligados a alguma marca de lá. O filtro só esconde:
+    // o Salvar leva todas as marcas, como na busca.
+    $__filterBy = trim((string) ($filterBy ?? ''));
+    $__filterByJson = '';
+    if ($__filterBy !== '') {
+        $__map = [];
+        foreach ((array) ($filterMap ?? []) as $__k => $__owners) {
+            $__owners = is_array($__owners) ? $__owners : explode(',', (string) $__owners);
+            $__owners = array_values(array_filter(array_map(static fn ($o) => trim((string) $o), $__owners), static fn ($o) => $o !== ''));
+            if ($__owners !== []) {
+                $__map[(string) $__k] = $__owners;
+            }
+        }
+        $__filterLabel = trim((string) ($filterLabel ?? ''));
+        $__filterByJson = json_encode([
+            'name'  => $__filterBy,
+            'map'   => (object) $__map,
+            'label' => $__filterLabel !== '' ? $__filterLabel : mad_t('mad.checklist.filter_by'),
+        ], JSON_UNESCAPED_UNICODE);
+    }
+
     \Mad\Form\MadFormRegistry::register($name, 'checklist', [
         'label'      => strip_tags($label),
         'required'   => $required,
@@ -200,8 +233,9 @@
         <span class="mad-label">{!! $label !!}{!! $reqStar !!}{!! \Mad\Support\FieldHint::icon($__hintTip) !!}</span>
     @endif
     <div class="mad-checklist"
-         x-data="madChecklist({ items: {{ $itemsJson }}, ids: {{ $selectedJson }}, idCol: '{{ $idCol }}', cols: {{ $colsJson }} })"
+         x-data="madChecklist({ items: {{ $itemsJson }}, ids: {{ $selectedJson }}, idCol: '{{ $idCol }}', cols: {{ $colsJson }}@if($__filterByJson !== ''), filterBy: {{ $__filterByJson }}@endif })"
          data-mad-checklist="{{ $name }}"
+         @change="onCellChange($event)"
          {!! $attrs !!}>
 
         {{-- Toolbar --}}
@@ -213,6 +247,17 @@
                     @if($disabled) disabled @endif>
             </div>
             @endif
+            @if($__filterByJson !== '')
+            {{-- Filtro pelas marcas do checklist irmão (fórum #538). --}}
+            <button type="button" class="mad-checklist-link-btn"
+                :class="filterByOn && 'mad-checklist-filter-active'"
+                :aria-pressed="filterByOn ? 'true' : 'false'"
+                @click="filterByOn = !filterByOn"
+                @if($disabled) disabled @endif>
+                <i data-lucide="layers" style="width:13px;height:13px;"></i>
+                <span x-text="filterBy.label"></span>
+            </button>
+            @endif
             <span class="mad-checklist-counter" x-text="@js(mad_t('mad.checklist.counter')).replace(':n', checkedCount).replace(':total', totalCount) + (outsideCount ? ' · ' + @js(mad_t('mad.checklist.counter_outside')).replace(':n', outsideCount) : '')"></span>
             <button type="button" class="mad-checklist-filter-btn"
                 :class="showCheckedOnly && 'mad-checklist-filter-active'"
@@ -221,6 +266,28 @@
                 <i data-lucide="list-filter" style="width:14px;height:14px;"></i>
             </button>
         </div>
+
+        {{-- Ações em massa (fórum #538): só quando as linhas têm a célula de
+             ações (`.mad-checklist-actions`, cadastros de Grupo, Perfil e
+             Programa). Uma caixa por ação das linhas À MOSTRA — marcada em
+             todas, em parte ou em nenhuma; o clique marca a ação em todas
+             (e a linha junto) ou, se já está em todas, desmarca. Sem `name`:
+             não vai no Salvar. --}}
+        @unless($disabled)
+        <div class="mad-checklist-bulk" x-show="rowActs.length" x-cloak>
+            <span class="mad-checklist-bulk-label">{{ mad_t('mad.checklist.bulk_label') }}</span>
+            <template x-for="act in rowActs" :key="act.value">
+                <label class="mad-checkbox-wrap mad-checklist-bulk-act" title="{{ mad_t('mad.checklist.bulk_hint') }}">
+                    <input type="checkbox" class="mad-checkbox"
+                        :checked="act.state === 'all'"
+                        x-effect="$el.indeterminate = act.state === 'some'"
+                        @change.stop="bulkAct(act.value)">
+                    <span class="mad-checkbox-box"></span>
+                    <span class="mad-checkbox-label" x-text="act.label"></span>
+                </label>
+            </template>
+        </div>
+        @endunless
 
         {{-- Tabela --}}
         <div class="mad-checklist-body" style="max-height:{{ $height }};">

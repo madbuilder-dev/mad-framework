@@ -15,6 +15,7 @@
      *
      * Props (checklist):
      *   name, label, columns, selected, searchable, height, placeholder, hint, error, required, disabled
+     *   filter-by, filter-map, filter-label — ver checklist-field (fórum #538)
      *
      * Colunas podem ser definidas via tag:
      *   <mad-dbchecklist-field name="groups" model="IamGroup" database="iam">
@@ -181,5 +182,9 @@
     'database'    => $database,
     'optionsError' => $__optError,
     'optionsSource' => $__optionsSource,
+    // Filtro pelas marcas de outro checklist do formulário (fórum #538).
+    'filterBy'    => $filterBy ?? '',
+    'filterMap'   => $filterMap ?? [],
+    'filterLabel' => $filterLabel ?? '',
 ]); ?>
 <?php echo $__env->renderComponent(); ?>

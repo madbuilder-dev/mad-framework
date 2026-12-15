@@ -2991,7 +2991,7 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
    desmarca). A lista continua rolando. O teclado (Tab) fica travado pelo
    mad-ui.js. */
 .mad-form-read .mad-field:not(.mad-field-read) :is(.mad-iconfield-trigger, .mad-sort-list, label, td, th) { pointer-events: none; }
-.mad-form-read .mad-field:not(.mad-field-read) :is(.mad-search-clear, .mad-seek-btn, .mad-seek-clear-btn, .mad-scanner-btn, .mad-sort-handle, .mad-checklist-filter-btn, .mad-checklist-select-all) { display: none; }
+.mad-form-read .mad-field:not(.mad-field-read) :is(.mad-search-clear, .mad-seek-btn, .mad-seek-clear-btn, .mad-scanner-btn, .mad-sort-handle, .mad-checklist-filter-btn, .mad-checklist-select-all, .mad-checklist-link-btn, .mad-checklist-bulk) { display: none; }
 .mad-form-read .mad-field:not(.mad-field-read) .mad-input:has(+ .mad-seek-btn) { border-top-right-radius: var(--mad-radius); border-bottom-right-radius: var(--mad-radius); }
 /* Mapa em leitura: o rótulo no visual dos outros campos em leitura. */
 .mad-map-field-read > .mad-display-field-header { margin-bottom: 3px; }
@@ -7376,10 +7376,32 @@ input[type="checkbox"].mad-checkbox::before { display: none; content: none; }
   flex-shrink: 0;
 }
 .mad-checklist-filter-btn:hover { background: var(--mad-bg-subtle); color: var(--mad-text); }
+/* Texto no tom de primeiro plano do primário: no tema escuro o primário é
+   claro e o branco fixo sumia (1,1:1) — fórum #538. */
 .mad-checklist-filter-active {
-  background: var(--mad-primary) !important; color: #fff !important;
+  background: var(--mad-primary) !important; color: var(--mad-primary-fg, #fff) !important;
   border-color: var(--mad-primary) !important;
 }
+/* Filtro pelas marcas de outro checklist (fórum #538, `filter-by`): botão com
+   texto, no visual do "somente selecionados"; ligado, fica na cor primária. */
+.mad-checklist-link-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 28px; padding: 0 9px; border: 1px solid var(--mad-border);
+  border-radius: var(--mad-radius-sm); background: var(--mad-bg);
+  color: var(--mad-text); font-size: 0.75rem; white-space: nowrap;
+  cursor: pointer; transition: all .15s; flex-shrink: 0;
+}
+.mad-checklist-link-btn:hover { background: var(--mad-bg-subtle); }
+.mad-checklist-link-btn:disabled { opacity: .55; cursor: not-allowed; }
+/* Ações em massa nas linhas à mostra (fórum #538): uma caixa por ação. */
+.mad-checklist-bulk {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px;
+  padding: 6px 12px; border-bottom: 1px solid var(--mad-border);
+  background: var(--mad-bg); font-size: 0.78rem;
+}
+.mad-checklist-bulk-label { color: var(--mad-text); font-weight: 600; white-space: nowrap; }
+.mad-checklist-bulk .mad-checklist-bulk-act { margin: 0; color: var(--mad-text); white-space: nowrap; }
+.mad-checklist-bulk .mad-checklist-bulk-act .mad-checkbox-label { font-size: 0.78rem; }
 .mad-checklist-select-all {
   position: relative; /* âncora do .mad-checkbox escondido — ver .mad-checkbox-wrap */
   display: flex; align-items: center; gap: 4px;

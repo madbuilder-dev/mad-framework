@@ -325,6 +325,10 @@ return [
             'counter_outside'    => 'mais :n fora da lista',
             'only_checked'       => 'Mostrar apenas selecionados',
             'toggle_all'         => 'Assinalar/desassinalar todos',
+            // Filtro pelas marcas de outra lista (`filter-by`) e ações em massa nas linhas visíveis (fórum #538).
+            'filter_by'          => 'Só os ligados às marcas da outra lista',
+            'bulk_label'         => 'Nas linhas visíveis:',
+            'bulk_hint'          => 'Assinala ou desassinala esta ação em todas as linhas visíveis',
         ],
 
         // Campo de tabela (DB Combo, DB Select, DB Radio, DB Unique Search): a

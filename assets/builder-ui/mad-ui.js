@@ -8173,11 +8173,76 @@ document.addEventListener('alpine:init', () => {
         idCol: cfg.idCol || 'id',
         cols:  cfg.cols  || [],
 
-        // A linha deste item aparece com a busca e o filtro "somente
-        // selecionados" de agora? A view desenha a lista INTEIRA e esconde
-        // (x-show) o que não passa aqui: a linha escondida continua no DOM,
-        // com a marca e os campos das colunas de transform / slot.
+        // Filtro pelas marcas de OUTRO checklist do formulário (fórum #538,
+        // props `filter-by` / `filter-map` / `filter-label`): com a opção
+        // ligada, só aparece o item que o mapa liga a algum item marcado lá —
+        // no Perfil, só as telas dos grupos marcados na aba Grupos. Esconde
+        // como a busca: a marca e as ações da linha escondida continuam indo.
+        filterBy: (cfg.filterBy && cfg.filterBy.name) ? cfg.filterBy : null,
+        filterByOn: false,
+        _filterByEl: null,
+
+        // Reatividade das caixas da célula de ações (`.mad-checklist-actions`,
+        // HTML do transform): elas não são estado Alpine, e a barra de ações
+        // em massa lê o DOM. Sobe a cada mudança nelas.
+        actsTick: 0,
+
+        init() {
+            // A linha desmarcada perde as ações (fórum #538): ação marcada
+            // numa linha que não vai no Salvar sumia calada — e voltava a
+            // valer se a linha fosse marcada de novo. Vale para qualquer
+            // caminho que tira a marca (clique, "desmarcar todos", código).
+            let antes = new Set(this.checkedIds.map(String));
+            this.$watch('checkedIds', (ids) => {
+                const agora = new Set((ids || []).map(String));
+                const sairam = [...antes].filter((id) => !agora.has(id));
+                antes = agora;
+                if (sairam.length) this._clearRowActs(sairam);
+            });
+            // As células de transform entram depois do x-for (x-html) e o
+            // código da tela pode trocá-las: a barra de ações em massa refaz
+            // a lista quando o corpo da tabela muda.
+            const body = this.$root.querySelector('.mad-checklist-body');
+            if (body && typeof MutationObserver === 'function') {
+                let agendado = false;
+                new MutationObserver(() => {
+                    if (agendado) return;
+                    agendado = true;
+                    requestAnimationFrame(() => { agendado = false; this.actsTick++; });
+                }).observe(body, { childList: true, subtree: true });
+            }
+            this.$nextTick(() => this.actsTick++);
+        },
+
+        // As marcas do checklist irmão (`filter-by`), lidas do estado Alpine
+        // dele: ler `checkedIds` aqui dentro faz o filtro acompanhar a troca
+        // de marcas lá, sem salvar.
+        linkedChecked() {
+            if (!this.filterBy) return [];
+            let el = this._filterByEl;
+            if (!el || !el.isConnected) {
+                const scope = (this.$root && this.$root.closest('form, [mad-component]')) || document;
+                el = this._filterByEl = scope.querySelector('[data-mad-checklist="' + String(this.filterBy.name).replace(/"/g, '') + '"]');
+            }
+            if (!el || !window.Alpine || typeof Alpine.$data !== 'function') return [];
+            const data = Alpine.$data(el);
+            return data && Array.isArray(data.checkedIds) ? data.checkedIds : [];
+        },
+
+        _inLinked(item) {
+            const donos = (this.filterBy.map || {})[String(item[this.idCol])] || [];
+            if (!donos.length) return false;
+            const marcados = new Set(this.linkedChecked().map(String));
+            return donos.some((d) => marcados.has(String(d)));
+        },
+
+        // A linha deste item aparece com a busca, o filtro "somente
+        // selecionados" e o filtro pelo checklist irmão de agora? A view
+        // desenha a lista INTEIRA e esconde (x-show) o que não passa aqui: a
+        // linha escondida continua no DOM, com a marca e os campos das
+        // colunas de transform / slot.
         isShown(item) {
+            if (this.filterBy && this.filterByOn && !this._inLinked(item)) return false;
             if (this.showCheckedOnly && !this.checkedIds.includes(String(item[this.idCol]))) return false;
             if (!this.query) return true;
             const q = this.query.toLowerCase();
@@ -8242,6 +8307,89 @@ document.addEventListener('alpine:init', () => {
                 const removeSet = new Set(filteredIds);
                 this.checkedIds = this.checkedIds.filter(id => !removeSet.has(id));
             }
+        },
+
+        // ── Ações por linha (célula `.mad-checklist-actions`, fórum #538) ──
+        // Cadastros de Grupo, Perfil e Programa: cada linha tem as caixas das
+        // ações dela. A ação é da linha: marcá-la marca a linha, e a linha
+        // desmarcada perde as ações (init).
+
+        _rowIdOf(el) {
+            const cell = el && el.closest ? el.closest('[data-mad-cl-row]') : null;
+            return cell ? String(cell.getAttribute('data-mad-cl-row')) : null;
+        },
+
+        _rowActBoxes() {
+            return this.$root ? [...this.$root.querySelectorAll('.mad-checklist-actions input[type="checkbox"]')] : [];
+        },
+
+        // `@change` da raiz: a mudança numa caixa de ação marca a linha.
+        onCellChange(e) {
+            const box = e && e.target;
+            if (!box || box.type !== 'checkbox' || !box.closest || !box.closest('.mad-checklist-actions')) return;
+            this.actsTick++;
+            if (!box.checked) return;
+            const id = this._rowIdOf(box);
+            if (id !== null && !this.isChecked(id)) this.checkedIds.push(id);
+        },
+
+        _clearRowActs(ids) {
+            const fora = new Set(ids.map(String));
+            let mudou = false;
+            for (const box of this._rowActBoxes()) {
+                if (!box.checked || !fora.has(this._rowIdOf(box))) continue;
+                box.checked = false;
+                box.dispatchEvent(new Event('change', { bubbles: true }));
+                mudou = true;
+            }
+            if (mudou) this.actsTick++;
+        },
+
+        // As ações das linhas À MOSTRA, na ordem em que aparecem, com o estado
+        // de cada uma nelas: 'all' (marcada em todas as linhas que a têm),
+        // 'some' ou 'none'. É a barra de ações em massa.
+        get rowActs() {
+            this.actsTick;   // dependência: as caixas não são estado Alpine
+            const shown = new Set(this.filteredItems.map((item) => String(item[this.idCol])));
+            const acts = new Map();
+            for (const box of this._rowActBoxes()) {
+                if (!shown.has(this._rowIdOf(box)) || box.disabled) continue;
+                let a = acts.get(box.value);
+                if (!a) {
+                    const wrap  = box.closest('label');
+                    const label = wrap && wrap.querySelector('.mad-checkbox-label');
+                    a = { value: box.value, label: ((label || wrap || {}).textContent || box.value).trim(), on: 0, total: 0 };
+                    acts.set(box.value, a);
+                }
+                a.total++;
+                if (box.checked) a.on++;
+            }
+            return [...acts.values()].map((a) => ({
+                value: a.value, label: a.label,
+                state: a.on === 0 ? 'none' : (a.on === a.total ? 'all' : 'some'),
+            }));
+        },
+
+        // Marca (ou, quando já está em todas, desmarca) a ação em todas as
+        // linhas À MOSTRA que a têm. Marcar marca a linha junto; desmarcar
+        // não tira a linha (linha marcada sem ação vale todas as ações — a
+        // regra da permissão não muda aqui).
+        bulkAct(value) {
+            const act = this.rowActs.find((a) => a.value === value);
+            if (!act) return;
+            const on = act.state !== 'all';
+            const shown = new Set(this.filteredItems.map((item) => String(item[this.idCol])));
+            for (const box of this._rowActBoxes()) {
+                if (box.value !== value || box.disabled) continue;
+                const id = this._rowIdOf(box);
+                if (!shown.has(id)) continue;
+                if (box.checked !== on) {
+                    box.checked = on;
+                    box.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (on && !this.isChecked(id)) this.checkedIds.push(id);
+            }
+            this.actsTick++;
         },
     }));
 
