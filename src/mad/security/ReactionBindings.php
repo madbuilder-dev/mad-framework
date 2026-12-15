@@ -10,7 +10,9 @@ namespace Mad\Security;
  * perfil restrito leva 403 quando ela não está marcada. Para um botão, é isso
  * mesmo. Para a reação a um campo alterado (`mad:change="onNomeChange"`, o On
  * Change do Studio), a um registro escolhido ou ao período trocado na agenda,
- * não: o perfil "só Visualizar" parava de filtrar e de preencher a tela.
+ * não: o perfil "só Visualizar" parava de filtrar e de preencher a tela. No
+ * On Change vale também uma chamada com argumento entre aspas,
+ * `mad:change="onFiltro('nome')"` (6ª rodada): o valor é uma chamada só.
  *
  * A regra é pelo que a tela LIGA, nunca pelo nome do método: um método é
  * reação quando TODA menção a ele no Blade da tela é o valor de um destes
@@ -33,7 +35,7 @@ final class ReactionBindings
      * métodos do próprio framework, que já não são permissão.
      */
     public const ATTRIBUTES = [
-        'mad:change'      => 'campo alterado (On Change), com ou sem modificador: mad:change.blur',
+        'mad:change'      => 'campo alterado (On Change), com ou sem modificador (mad:change.blur) e argumento (onFiltro(\'nome\'))',
         'data-mad-change' => 'campo alterado (forma compilada do mad:change)',
         'on-change'       => 'coluna alterada na lista de itens (<mad-field-list-column>)',
         'on-seek'         => 'registro escolhido no campo de busca (<mad-seek-field>)',
@@ -88,28 +90,68 @@ final class ReactionBindings
         return $saida;
     }
 
+    /** On Change: o valor pode trazer argumento entre aspas (`onFiltro('nome')`). */
+    private const CHANGE_ATTRS = 'mad:change(?:\.[\w-]+)*|data-mad-change';
+
+    /** Os outros atributos: `onX` ou `onX(...)` sem aspas, como sempre. */
+    private const OTHER_ATTRS = 'on-change|on-seek|on-range-change';
+
     /**
      * Onde cada método aparece como valor de um atributo de reação.
      *
      * `:on-change="..."` (expressão PHP) não casa de propósito: o valor é
      * calculado, então a menção conta como "outra coisa".
      *
+     * No On Change o valor é UMA chamada: `onX`, `onX()` ou `onX(arg, …)`, e
+     * cada argumento é texto entre a aspa que não fecha o atributo (com `{{ }}`
+     * dentro, se quiser) ou um valor nu sem aspas, parênteses nem `;`. Duas
+     * chamadas, `;`, conta, chamada dentro do argumento ou outro `onY` no
+     * valor: não casa, e o método continua ação.
+     *
      * @return array<string, array<int, true>> método => [offset => true]
      */
     private static function reactionOffsets(string $blade): array
     {
-        $padrao = '/(?<![\w:.@-])(?:mad:change(?:\.[\w-]+)*|data-mad-change|on-change|on-seek|on-range-change)'
-            . '\s*=\s*(["\'])\s*(on[A-Z]\w*)\s*(?:\([^"\']*\))?\s*\1/';
-
-        preg_match_all($padrao, $blade, $achados, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
-
         $saida = [];
-        foreach ($achados as $achado) {
-            [$metodo, $offset] = $achado[2];
-            $saida[$metodo][$offset] = true;
+        foreach (self::reactionPatterns() as $tipo => $padrao) {
+            preg_match_all($padrao, $blade, $achados, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+            foreach ($achados as $achado) {
+                [$metodo, $offset] = $achado['metodo'];
+                if ($tipo !== 'outros'
+                    && preg_match_all('/(?<![\w$])on[A-Z]\w*/', $achado[0][0]) !== 1) {
+                    continue; // outro método no mesmo valor
+                }
+                $saida[$metodo][$offset] = true;
+            }
         }
 
         return $saida;
+    }
+
+    /** @return array<string, string> */
+    private static function reactionPatterns(): array
+    {
+        static $padroes = null;
+        if ($padroes !== null) {
+            return $padroes;
+        }
+
+        $antes = '/(?<![\w:.@-])';
+        $echo = '\{\{(?:(?!\}\}).)*\}\}';                    // {{ … }} numa linha
+        $echoNu = '\{\{(?:(?!\}\})[^"\'])*\}\}';             // idem, sem aspas
+        $nu = '(?:' . $echoNu . '|[^"\'(),;{]|\{(?!\{))+';   // argumento sem aspas
+
+        $padroes = [];
+        foreach (['aspas-duplas' => ['"', "'"], 'aspas-simples' => ["'", '"']] as $tipo => [$fora, $dentro]) {
+            $texto = $dentro . '(?:' . $echo . '|[^"\'\\\\{\n]|\{(?!\{))*' . $dentro;
+            $arg = '(?:\s*' . $texto . '\s*|' . $nu . ')';
+            $padroes[$tipo] = $antes . '(?:' . self::CHANGE_ATTRS . ')\s*=\s*' . $fora
+                . '\s*(?<metodo>on[A-Z]\w*)\s*(?:\((?:' . $arg . '(?:,' . $arg . ')*)?\))?\s*' . $fora . '/';
+        }
+        $padroes['outros'] = $antes . '(?:' . self::OTHER_ATTRS . ')'
+            . '\s*=\s*(["\'])\s*(?<metodo>on[A-Z]\w*)\s*(?:\([^"\']*\))?\s*\1/';
+
+        return $padroes;
     }
 
     private static function withoutBladeComments(string $blade): string

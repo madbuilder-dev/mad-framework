@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.411.1] — 2026-12-15
+
+### Correções
+
+- **Permissões:** o On Change com argumento entre aspas, como `mad:change="onFiltro('nome')"`, também deixa de ser permissão: o perfil só com Visualizar não leva mais 403 ao mudar o campo. Republique o app para a caixinha antiga sair.
+
 ## [5.411.0] — 2026-12-15
 
 ### Correções
