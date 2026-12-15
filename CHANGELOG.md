@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.405.1] — 2026-12-15
+
+### Correções
+
+- **Menu:** no menu lateral, o primeiro submódulo de cada módulo, quando tinha **Tela ao clicar**, pedia dois cliques para abrir a tela. Agora ele começa fechado e o primeiro clique abre a tela. Submódulo sem tela continua igual.
+
 ## [5.405.0] — 2026-12-15
 
 ### Novidades
