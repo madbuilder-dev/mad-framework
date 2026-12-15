@@ -26,6 +26,13 @@ class FieldListColumn
     public bool   $required     = false;
     public bool   $doSum        = false;    // somar na linha de totais
     public bool   $doCount      = false;    // contar na linha de totais
+    /**
+     * Campo do formulário principal que recebe o total da coluna
+     * (`total-target="valor_total"`, fórum #554): com `sum` (ou `count`),
+     * incluir, editar ou remover uma linha escreve o total nele — número com
+     * as casas da coluna. Não grava nada: o salvamento continua com o `onSave`.
+     */
+    public string $totalTarget  = '';
     public bool   $readonly     = false;
     public bool   $disabled     = false;
     public ?float $min          = null;
@@ -144,6 +151,7 @@ class FieldListColumn
     public function required(bool $on = true): self { $this->required = $on;                 return $this; }
     public function sum(bool $on = true): self    { $this->doSum = $on;                        return $this; }
     public function count(bool $on = true): self  { $this->doCount = $on;                      return $this; }
+    public function totalTarget(string $f): self  { $this->totalTarget = trim($f);             return $this; }
     public function readonly(bool $on = true): self { $this->readonly = $on;                 return $this; }
     public function disabled(bool $on = true): self { $this->disabled = $on;                 return $this; }
     public function min(float $v): self           { $this->min = $v;                           return $this; }
@@ -507,7 +515,7 @@ class FieldListColumn
             'typeField'   => $this->typeField,
             'accept'      => $this->accept,
             'maxSize'     => $this->maxSize,
-        ];
+        ] + ($this->totalTarget !== '' ? ['totalTarget' => $this->totalTarget] : []);
     }
 
     // ── Respostas para onChange em field-list (usados com data-mad-fl-change) ──

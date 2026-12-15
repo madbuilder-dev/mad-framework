@@ -6159,6 +6159,57 @@ function _madSyncMaskedField(el) {
 }
 
 /**
+ * Escreve o total de uma coluna no campo do formulário principal
+ * (`total-target`, fórum #554). `owner` é a raiz do <mad-detail-form> ou do
+ * <mad-field-list>; `value` é o número já com as casas da coluna, em texto
+ * com ponto ("100.50"), ou a contagem ("3").
+ *
+ * O campo é procurado no <form> do componente (senão no [mad-component]),
+ * fora do próprio detalhe/lista e de qualquer editor de linha — o sub-form
+ * pode ter um campo de mesmo nome. Escreve como o `$this->form->set()` (op
+ * `val`): MAD Select pelo setValue, campo mascarado (moeda, decimal)
+ * reformatado pelo _madSyncMaskedField, e `input` + `change` para quem lê o
+ * campo (outro cálculo, *-when, o On Change dele). Valor igual: não mexe.
+ * Campo que não existe na tela: aviso no console, uma vez por nome.
+ * true = escreveu.
+ */
+var _madTotalTargetWarned = {};
+function _madWriteTotalTarget(owner, name, value) {
+    if (!owner || !name) return false;
+    var scope = (owner.closest && (owner.closest('form') || _madOwnerComponent(owner))) || document;
+    var sel = '[name="' + String(name).replace(/["\\]/g, '\\$&') + '"]';
+    var el = null;
+    var all = scope.querySelectorAll(sel);
+    for (var i = 0; i < all.length; i++) {
+        var c = all[i];
+        if (owner.contains(c) || (c.closest && (c.closest('[data-df-fields]') || c.closest('.mad-fl-row')))) continue;
+        if (c.type === 'radio' || c.type === 'checkbox' || c.type === 'file') continue;
+        el = c;
+        break;
+    }
+    if (!el) {
+        if (!_madTotalTargetWarned[name]) {
+            _madTotalTargetWarned[name] = true;
+            console.warn('[mad] total-target="' + name + '": campo não encontrado no formulário principal.');
+        }
+        return false;
+    }
+    var val = value == null ? '' : String(value);
+    var before = el._madSelect ? String(el._madSelect.getValue() ?? '') : String(el.value ?? '');
+    var same = before === val || (before !== '' && val !== '' && !isNaN(Number(before)) && Number(before) === Number(val));
+    if (same) return false;
+    if (el._madSelect) {
+        el._madSelect.setValue(val, true);
+    } else {
+        el.value = val;
+        _madSyncMaskedField(el);
+    }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+}
+
+/**
  * Campo `name` visível PARA `src` — sub-form do detail (ou linha do field-list)
  * primeiro, documento depois.
  *
@@ -14016,7 +14067,11 @@ document.addEventListener('alpine:init', () => {
                 // Observa mudanças nas rows (deep) e dispara onTotalize quando
                 // os valores agregados (sum/count) mudarem. Debounce curto
                 // coalesce digitações rápidas.
-                if (this._onTotalize) {
+                // Campo do mestre que recebe o total (`total-target`, fórum
+                // #554): mesmo caminho, escrito ANTES do método (o pedido do
+                // on-totalize já leva o formulário com o total novo).
+                const targets = this._columns.filter(c => c.totalTarget && (c.doSum || c.doCount));
+                if (this._onTotalize || targets.length) {
                     this.$watch('rows', () => {
                         if (!this._ready) return;
                         clearTimeout(this._totalizeTimer);
@@ -14024,7 +14079,13 @@ document.addEventListener('alpine:init', () => {
                             const current = this._computeTotals();
                             if (JSON.stringify(current) === JSON.stringify(this._lastTotals)) return;
                             this._lastTotals = current;
-                            this._fireFlEvent(this._onTotalize, [current]);
+                            targets.forEach(c => {
+                                const v = c.doSum
+                                    ? this.getSumValue(c.field).toFixed(this._sumDecimals(c.field))
+                                    : String(this.getCount());
+                                _madWriteTotalTarget(this.$el, c.totalTarget, v);
+                            });
+                            if (this._onTotalize) this._fireFlEvent(this._onTotalize, [current]);
                         }, 150);
                     }, { deep: true });
                 }
@@ -15954,8 +16015,12 @@ document.addEventListener('alpine:init', () => {
             // e a coluna recalculada disparam pelo mesmo caminho. A carga não
             // dispara (a referência é tirada depois do recálculo inicial), e
             // o método só é chamado quando algum total muda de fato.
+            //
+            // Campo do mestre que recebe o total (`total-target`, fórum #554):
+            // colunas com `t` na config. Mesmo caminho e mesma regra — sem
+            // `on-totalize` a lista é observada só por causa delas.
             _watchTotals() {
-                if (!this.onTotalize) return;
+                if (!this.onTotalize && !(this._totCols || []).some(c => c.t)) return;
                 this.$nextTick(() => {
                     this._totLast  = JSON.stringify(this._computeTotals());
                     this._totReady = true;
@@ -15991,6 +16056,16 @@ document.addEventListener('alpine:init', () => {
                 const sig = JSON.stringify(totals);
                 if (sig === this._totLast) return;
                 this._totLast = sig;
+                // Campos do mestre ANTES do método: o pedido do on-totalize já
+                // leva o formulário com o total novo.
+                (this._totCols || []).forEach(c => {
+                    if (!c.t) return;
+                    const v = c.fn === 'count'
+                        ? String(totals[c.k + '_count'])
+                        : Number(totals[c.k + '_sum_value']).toFixed(c.d ?? 2);
+                    _madWriteTotalTarget(this._root || this.$el, c.t, v);
+                });
+                if (!this.onTotalize) return;
                 // Pela fila do componente, como o before-add: sai depois do
                 // pedido em curso e leva as linhas e o mestre da hora do envio.
                 const w = this._getComponentWrapper();

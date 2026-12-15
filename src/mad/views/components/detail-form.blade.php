@@ -448,22 +448,34 @@
     // ver (Visível para) não: os valores dela nem chegam ao navegador. `k` é a
     // chave da linha (`{campo}` → `campo`), `f` a coluna (a linha carregada traz o
     // template resolvido nela). Sem o evento, a config sai como antes.
-    if ($onTotalize !== '') {
-        $_dfTot = [];
-        foreach ($columns as $_dfTc) {
-            if (!in_array($_dfTc->totalFunc, ['sum', 'count'], true) || !$_dfTc->checkDisplay()) continue;
-            $_dfTe = ['k' => \Mad\Grid\GridRenderHelpers::rowDataKey($_dfTc->field), 'f' => $_dfTc->field, 'fn' => $_dfTc->totalFunc];
-            if ($_dfTc->totalFunc === 'sum') {
-                $_dfTe['d'] = ($_dfInheritMoney($_dfTc)[1] ?? null) ?? $_dfInheritDec($_dfTc) ?? ($_dfTc->isMoney ? $_dfTc->moneyDecimals
-                    : ($_dfTc->isNumber ? $_dfTc->numberDecimals
-                    : ['integer' => 0, 'decimal-4' => 4][$_dfTc->builtinFormat] ?? 2));
-            }
-            $_dfTot[] = $_dfTe;
+    //
+    // Campo do mestre que recebe o total (`total-target`, fórum #554): `t` na
+    // coluna. O navegador escreve o total nele pelo mesmo caminho (incluir,
+    // editar, remover; nunca na carga), com ou sem o evento. Coluna que o
+    // usuário não pode ver não entra, então também não escreve.
+    $_dfTot = [];
+    $_dfTotTarget = false;
+    foreach ($columns as $_dfTc) {
+        if (!in_array($_dfTc->totalFunc, ['sum', 'count'], true) || !$_dfTc->checkDisplay()) continue;
+        $_dfTe = ['k' => \Mad\Grid\GridRenderHelpers::rowDataKey($_dfTc->field), 'f' => $_dfTc->field, 'fn' => $_dfTc->totalFunc];
+        if ($_dfTc->totalFunc === 'sum') {
+            $_dfTe['d'] = ($_dfInheritMoney($_dfTc)[1] ?? null) ?? $_dfInheritDec($_dfTc) ?? ($_dfTc->isMoney ? $_dfTc->moneyDecimals
+                : ($_dfTc->isNumber ? $_dfTc->numberDecimals
+                : ['integer' => 0, 'decimal-4' => 4][$_dfTc->builtinFormat] ?? 2));
         }
-        $alpineCfg['onTotalize'] = $onTotalize;
-        $alpineCfg['totals']     = $_dfTot;
-        unset($_dfTot, $_dfTc, $_dfTe);
+        if ($_dfTc->totalTarget !== '') {
+            $_dfTe['t'] = $_dfTc->totalTarget;
+            $_dfTotTarget = true;
+        }
+        $_dfTot[] = $_dfTe;
     }
+    if ($onTotalize !== '') {
+        $alpineCfg['onTotalize'] = $onTotalize;
+    }
+    if ($onTotalize !== '' || $_dfTotTarget) {
+        $alpineCfg['totals'] = $_dfTot;
+    }
+    unset($_dfTot, $_dfTc, $_dfTe, $_dfTotTarget);
 
     // ── Ações da linha que só valem em algumas linhas (fw#363) ──────────────
     // `when-*`/`disabled-*` o navegador avalia na linha como ela está (também a

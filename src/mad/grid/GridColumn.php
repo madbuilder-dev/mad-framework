@@ -95,6 +95,14 @@ class GridColumn
      * `<mad-detail-form>` calcula; vence o `totalFunc` quando os dois vêm.
      */
     public string  $totalFormula = '';
+    /**
+     * Campo do formulário principal que recebe o total da coluna
+     * (`total-target="valor_total"`, fórum #554). Só o `<mad-detail-form>`
+     * usa, e só com `total` sum ou count: incluir, editar ou remover uma
+     * linha escreve o total no campo (número, com as casas da coluna). Não
+     * grava nada — o salvamento continua com o `onSave`.
+     */
+    public string  $totalTarget = '';
     public string  $group      = '';
     public bool    $hidden     = false;
     public bool    $hideable   = true;    // false = coluna sempre visível, não aparece no chooser
@@ -830,6 +838,13 @@ class GridColumn
     public function totalFormula(string $formula): self
     {
         $this->totalFormula = trim($formula);
+        return $this;
+    }
+
+    /** Campo do formulário principal que recebe o total (fórum #554). Ver {@see $totalTarget}. */
+    public function totalTarget(string $field): self
+    {
+        $this->totalTarget = trim($field);
         return $this;
     }
 

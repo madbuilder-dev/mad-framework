@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.409.0] — 2026-12-15
+
+### Novidades
+
+- **Detalhe:** no `<mad-detail-form>` e no `<mad-field-list>`, `total-target="valor_total"` na coluna com soma ou contagem leva o total ao campo do formulário principal ao incluir, editar ou remover uma linha, sem código.
+
 ## [5.408.0] — 2026-12-15
 
 ### Melhorias

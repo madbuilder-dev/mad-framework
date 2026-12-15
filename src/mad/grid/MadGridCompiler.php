@@ -3090,6 +3090,12 @@ class MadGridCompiler
         // total-formula="{ctb} / {total} * 100" — total do rodapé sobre as somas
         // de outros campos (fórum #199). Mesma DSL do `evaluate`.
         if (isset($a['total-formula'])) $c[] = static::kv('totalFormula', static::emit($a['total-formula']));
+        // total-target="valor_total" — campo do formulário principal que recebe
+        // o total (sum/count) ao incluir, editar ou remover uma linha do
+        // <mad-detail-form> (fórum #554). Vazio = sem alvo, compila como antes.
+        if (isset($a['total-target']) && trim(static::str($a, 'total-target')) !== '') {
+            $c[] = static::kv('totalTarget', static::qs(trim(static::str($a, 'total-target'))));
+        }
         if (isset($a['group'])) $c[] = static::kv('group',     static::qs(static::str($a, 'group')));
 
         // ── Saldo acumulado (running balance) ────────────────────────────────
@@ -4275,6 +4281,8 @@ class MadGridCompiler
             'icon-side'      => 'iconSide',
             'max-width'      => 'maxWidth',
             'hide-below'     => 'hideBelow',
+            // Campo do mestre que recebe o total de `sum`/`count` (fórum #554).
+            'total-target'   => 'totalTarget',
         ];
         foreach ($kebabMap as $k => $method) {
             if (isset($attrs[$k])) {
