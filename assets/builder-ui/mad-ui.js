@@ -8425,23 +8425,34 @@ document.addEventListener('alpine:init', () => {
         },
 
         // Marca (ou, quando já está em todas, desmarca) a ação em todas as
-        // linhas À MOSTRA que a têm. Marcar marca a linha junto; desmarcar
-        // não tira a linha (linha marcada sem ação vale todas as ações — a
-        // regra da permissão não muda aqui).
+        // linhas À MOSTRA que a têm. Marcar marca a linha junto. Desmarcar
+        // tira a linha que fica sem NENHUMA ação marcada (fórum #538): linha
+        // marcada sem ação vale todas as ações, e marcar e desmarcar
+        // Visualizar na barra dava tudo a quem não tinha nada. Só a linha que
+        // a barra desmarcou agora: a marcada à mão sem ação, que a barra não
+        // tocou, fica como está. A regra da permissão não muda aqui.
         bulkAct(value) {
             const act = this.rowActs.find((a) => a.value === value);
             if (!act) return;
             const on = act.state !== 'all';
             const shown = new Set(this.filteredItems.map((item) => String(item[this.idCol])));
-            for (const box of this._rowActBoxes()) {
+            const boxes = this._rowActBoxes();
+            const tocadas = new Set();
+            for (const box of boxes) {
                 if (box.value !== value || box.disabled) continue;
                 const id = this._rowIdOf(box);
                 if (!shown.has(id)) continue;
                 if (box.checked !== on) {
                     box.checked = on;
                     box.dispatchEvent(new Event('change', { bubbles: true }));
+                    if (!on) tocadas.add(id);
                 }
                 if (on && !this.isChecked(id)) this.checkedIds.push(id);
+            }
+            if (tocadas.size) {
+                // Ainda com alguma ação marcada (desabilitada também conta).
+                for (const box of boxes) if (box.checked) tocadas.delete(this._rowIdOf(box));
+                if (tocadas.size) this.checkedIds = this.checkedIds.filter((id) => !tocadas.has(String(id)));
             }
             this.actsTick++;
         },

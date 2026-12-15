@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.407.2] — 2026-12-15
+
+### Correções
+
+- **Permissões:** nos cadastros de Perfil, Grupo e Programa, desmarcar uma ação na barra "Nas linhas à mostra:" deixava a tela marcada sem nenhuma ação, o que vale todas as ações. Agora a tela que fica sem ação também é desmarcada.
+
 ## [5.407.1] — 2026-12-15
 
 ### Correções
