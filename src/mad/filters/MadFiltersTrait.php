@@ -85,6 +85,13 @@ trait MadFiltersTrait
     private static array $__columnTypeCache = [];
 
     /**
+     * Colunas => tipo lidos da PRÓPRIA consulta do Model, por (database,
+     * modelClass), para o Model que não é uma tabela do schema (fórum #561).
+     * Presente e vazio = não deu para ler: o filtro automático fecha.
+     */
+    private static array $__queryColumnTypes = [];
+
+    /**
      * Operadores vindos do blade (`filter-op=` num filho de
      * <mad-*-filters>), registrados por declareFilterOps() no render do bloco.
      * Estado de INSTANCIA de proposito: registry estatico sobreviveria ao
@@ -1366,6 +1373,15 @@ trait MadFiltersTrait
     {
         if (!$modelClass || $column === '' || strpos($column, '(') !== false) return '';
 
+        // Model fora do schema (estrutura de dados, fórum #561): o tipo vem do
+        // metadado da própria consulta, lido junto com as colunas.
+        $modelKey = $this->_filtersDb() . '.' . $modelClass;
+        $this->tableColumns($this->_filtersDb(), $modelClass);
+        if (isset(self::$__queryColumnTypes[$modelKey])) {
+            $name = strpos($column, '.') !== false ? substr($column, strrpos($column, '.') + 1) : $column;
+            return self::$__queryColumnTypes[$modelKey][$name] ?? '';
+        }
+
         $key = $this->_filtersDb() . '.' . $modelClass . '.' . $column;
         if (isset(self::$__columnTypeCache[$key])) {
             return self::$__columnTypeCache[$key];
@@ -1578,7 +1594,15 @@ trait MadFiltersTrait
     // SCHEMA HELPERS
     // ───────────────────────────────────────────────────────────────────
 
-    /** Lista colunas reais da tabela do model. Cache por request. */
+    /**
+     * Lista colunas reais da tabela do model. Cache por request.
+     *
+     * Model que não é uma tabela do schema — a estrutura de dados, cuja
+     * consulta parte de uma subconsulta (`fromSub`), ou tabela que o schema não
+     * conhece — tem as colunas lidas da PRÓPRIA consulta (fórum #561). Antes o
+     * schema devolvia vazio, o guard virava fail-open e o campo de filtro que a
+     * tela trata no onSearch entrava como `where <campo>`: "Unknown column".
+     */
     protected function tableColumns(string $database, string $modelClass): array
     {
         $key = $database . '.' . $modelClass;
@@ -1603,7 +1627,14 @@ trait MadFiltersTrait
             // Model Eloquent puro: lista colunas pela connection do próprio
             // model — sem transação explícita.
             if ($instance instanceof \Illuminate\Database\Eloquent\Model) {
+                $base = self::_modelBaseQuery($instance);
+                if ($base !== null && !is_string($base->from)) {
+                    return $this->_rememberQueryColumns($key, $base);
+                }
                 $cols = $instance->getConnection()->getSchemaBuilder()->getColumnListing($instance->getTable());
+                if ($cols === [] && $base !== null && !self::_schemaKnowsTable($instance)) {
+                    return $this->_rememberQueryColumns($key, $base);
+                }
                 self::$__columnsCache[$key] = $cols;
                 return $cols;
             }
@@ -1631,7 +1662,11 @@ trait MadFiltersTrait
         return $cols;
     }
 
-    /** Retorna true se a tabela do model tem a coluna (ou se schema desconhecido — fail-open). */
+    /**
+     * Retorna true se a tabela do model tem a coluna (ou se schema desconhecido
+     * — fail-open). Model fora do schema cujas colunas nem a própria consulta
+     * deu para ler fecha: nada que não seja coluna conhecida vira `where`.
+     */
     protected function modelHasColumn(?string $modelClass, string $column): bool
     {
         if (!$modelClass) return true;
@@ -1644,8 +1679,99 @@ trait MadFiltersTrait
         }
 
         $cols = $this->tableColumns($this->_filtersDb(), $modelClass);
-        if (empty($cols)) return true;
+        if (empty($cols)) {
+            return !isset(self::$__queryColumnTypes[$this->_filtersDb() . '.' . $modelClass]);
+        }
         return in_array($colName, $cols, true);
+    }
+
+    /** Consulta base do Model (com o `fromSub` de uma estrutura), sem escopos globais. */
+    private static function _modelBaseQuery(\Illuminate\Database\Eloquent\Model $instance): ?\Illuminate\Database\Query\Builder
+    {
+        try {
+            return $instance->newModelQuery()->getQuery();
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /** O schema conhece a tabela do Model? Na dúvida (introspecção falhou), sim: fail-open histórico. */
+    private static function _schemaKnowsTable(\Illuminate\Database\Eloquent\Model $instance): bool
+    {
+        try {
+            return $instance->getConnection()->getSchemaBuilder()->hasTable($instance->getTable());
+        } catch (\Throwable $e) {
+            return true;
+        }
+    }
+
+    /**
+     * Lê colunas e tipos da consulta do Model sem trazer linha (`limit 0` +
+     * metadado do PDO, como a fonte por consulta da listagem) e guarda no
+     * cache do request. Falhou: fica vazio e marcado — fail-closed.
+     *
+     * @return list<string>
+     */
+    private function _rememberQueryColumns(string $key, \Illuminate\Database\Query\Builder $base): array
+    {
+        $types = [];
+        try {
+            $probe = (clone $base)->limit(0);
+            $conn  = $probe->getConnection();
+            $read  = static function () use ($probe, $conn): array {
+                $stmt = $conn->getReadPdo()->prepare($probe->toSql());
+                $conn->bindValues($stmt, $conn->prepareBindings($probe->getBindings()));
+                $stmt->execute();
+                $out = [];
+                for ($i = 0, $n = $stmt->columnCount(); $i < $n; $i++) {
+                    $meta = $stmt->getColumnMeta($i);
+                    if (is_array($meta) && ($meta['name'] ?? '') !== '') {
+                        $out[(string) $meta['name']] = self::_metaColumnType($meta);
+                    }
+                }
+                $stmt->closeCursor();
+                return $out;
+            };
+            // Dentro de transação, num savepoint: no Postgres um SELECT que
+            // falha abortaria a transação inteira de quem chamou.
+            $types = $conn->transactionLevel() > 0 ? $conn->transaction($read) : $read();
+        } catch (\Throwable $e) {
+            error_log('[MadFilters] colunas de ' . $key . ' ilegíveis; filtro automático só por coluna conhecida: ' . $e->getMessage());
+            $types = [];
+        }
+
+        self::$__queryColumnTypes[$key] = $types;
+        return self::$__columnsCache[$key] = array_keys($types);
+    }
+
+    /**
+     * Tipo de uma coluna a partir do metadado do PDO, no mesmo vocabulário do
+     * schema (o que `_isTextColumn`/`_isNumericColumn` entendem). O tipo
+     * declarado vence (SQLite, SQL Server); o MySQL fala o nome do protocolo
+     * (VAR_STRING, LONG, NEWDECIMAL…); o Postgres já fala o do schema.
+     * Expressão sem tipo conhecido: ''.
+     */
+    private static function _metaColumnType(array $meta): string
+    {
+        foreach ($meta as $k => $v) {
+            if (is_string($k) && str_ends_with($k, ':decl_type') && is_string($v) && $v !== '') {
+                return strtolower($v);
+            }
+        }
+
+        $native = strtolower((string) ($meta['native_type'] ?? ''));
+
+        return match ($native) {
+            'var_string', 'string' => 'varchar',
+            'blob'                 => 'text',
+            'tiny'                 => 'tinyint',
+            'short'                => 'smallint',
+            'long', 'int24'        => 'int',
+            'longlong'             => 'bigint',
+            'newdecimal'           => 'decimal',
+            'null'                 => '',
+            default                => $native,
+        };
     }
 
     // ───────────────────────────────────────────────────────────────────

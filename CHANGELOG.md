@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.402.1] — 2026-12-14
+
+### Correções
+
+- **Listagem (grid):** numa estrutura de dados, um campo de filtro que não é coluna dela, tratado à mão na busca, dava "Unknown column". Agora o filtro automático usa só as colunas da estrutura, e texto busca por pedaço, como nas tabelas. Vale também para kanban, calendário e painel.
+
 ## [5.402.0] — 2026-12-14
 
 ### Novidades
