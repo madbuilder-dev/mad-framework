@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.408.0] — 2026-12-15
+
+### Melhorias
+
+- **Detalhe:** no `<mad-detail-form>`, a coluna sem formato cujo campo do item é `<mad-money-field>` mostra o símbolo dele, como R$, na linha e no total, sem `money="R$"` em cada `<mad-col>`. Formato escrito na coluna continua valendo.
+
 ## [5.407.2] — 2026-12-15
 
 ### Correções

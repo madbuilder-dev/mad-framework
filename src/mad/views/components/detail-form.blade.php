@@ -382,6 +382,43 @@
         return null;
     };
 
+    // ── Prefixo do <mad-money-field> do sub-form (fórum #570): a coluna SEM formato
+    // próprio (ou com o Transformador "Real", `transform="money"`) cujo campo de
+    // mesmo nome é de dinheiro mostra a linha (carregada, criada ou editada) e o
+    // total como dinheiro, com o `prefix` do campo — sem `money="R$"` à mão. Campo
+    // sem `prefix`: o do próprio campo (moeda do app ou R$); `prefix=""`: sem
+    // símbolo; `:prefix` dinâmico: não dá para saber, nada muda. Formato escrito na
+    // coluna (money, num, date, badge, transform PHP…) continua vencendo.
+    $_dfMoneyPrefix = [];
+    if (preg_match_all('/<mad-money-field\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>/', (string) $fieldSlot, $_dfMpTags)) {
+        foreach ($_dfMpTags[0] as $_dfMpTag) {
+            if (!preg_match('/\sname\s*=\s*"([^"{}$]+)"/', $_dfMpTag, $_dfMpN)) continue;
+            if (preg_match('/\s:prefix\s*=/', $_dfMpTag)) continue;
+            if (preg_match('/\sprefix\s*=\s*"([^"]*)"/', $_dfMpTag, $_dfMpP)) {
+                if (str_contains($_dfMpP[1], '{')) continue;   // {{ }} / {$x}: valor da tela
+                $_dfMoneyPrefix[$_dfMpN[1]] = trim(html_entity_decode($_dfMpP[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            } else {
+                $_dfMoneyPrefix[$_dfMpN[1]] = (string) \Mad\Support\AppCurrency::symbol('R$');
+            }
+        }
+    }
+    unset($_dfMpTags, $_dfMpTag, $_dfMpN, $_dfMpP);
+    // [prefixo, casas] quando a coluna herda o dinheiro do campo; null = como antes.
+    $_dfInheritMoney = static function ($col) use ($_dfMoneyPrefix, $_dfFieldDec): ?array {
+        if ($col->hasTransform || $col->mediaFormat !== '' || $col->iconFormat !== '') return null;
+        if ($col->isMoney || $col->isNumber || $col->isDate || $col->isBadge || $col->isHtml) return null;
+        if (!in_array($col->builtinFormat, ['', 'money'], true)) return null;
+        $key = \Mad\Grid\GridRenderHelpers::rowDataKey($col->field);
+        if (!array_key_exists($key, $_dfMoneyPrefix)) return null;
+        return [$_dfMoneyPrefix[$key], $_dfFieldDec[$key] ?? \Mad\Support\AppCurrency::decimals(2)];
+    };
+    // JS do valor em dinheiro: `"R$ " + madNumFmt(v, casas)`; sem prefixo, só o número.
+    // O prefixo vai como string JSON escapada para o atributo.
+    $_dfMoneyJs = static function (array $m, string $v): string {
+        $p = $m[0] !== '' ? e(json_encode($m[0] . ' ', JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . ' + ' : '';
+        return $p . 'madNumFmt(' . $v . ', ' . (int) $m[1] . ')';
+    };
+
     // ── Campos do sub-form com `compute` que lê o formulário principal (`{@campo}`,
     // fórum #291): as linhas que já existem recalculam esse campo quando o mestre
     // muda e na carga, como a tela. Só as tags com `{@` entram; as demais ficam como estão.
@@ -417,7 +454,7 @@
             if (!in_array($_dfTc->totalFunc, ['sum', 'count'], true) || !$_dfTc->checkDisplay()) continue;
             $_dfTe = ['k' => \Mad\Grid\GridRenderHelpers::rowDataKey($_dfTc->field), 'f' => $_dfTc->field, 'fn' => $_dfTc->totalFunc];
             if ($_dfTc->totalFunc === 'sum') {
-                $_dfTe['d'] = $_dfInheritDec($_dfTc) ?? ($_dfTc->isMoney ? $_dfTc->moneyDecimals
+                $_dfTe['d'] = ($_dfInheritMoney($_dfTc)[1] ?? null) ?? $_dfInheritDec($_dfTc) ?? ($_dfTc->isMoney ? $_dfTc->moneyDecimals
                     : ($_dfTc->isNumber ? $_dfTc->numberDecimals
                     : ['integer' => 0, 'decimal-4' => 4][$_dfTc->builtinFormat] ?? 2));
             }
@@ -872,6 +909,8 @@
                                 $_cSrvFmt = $col->hasTransform || $col->mediaFormat !== '' || $col->iconFormat !== '';
                                 // Casas do campo do sub-form (fórum #330) — null = as da coluna.
                                 $_cDec    = $_dfInheritDec($col);
+                                // Dinheiro do <mad-money-field> de mesmo nome (fórum #570) — null = como antes.
+                                $_cMoney  = $_dfInheritMoney($col);
                                 // Formato em que o campo de data do sub-form escreve a linha
                                 // criada/editada no navegador ("10/11/2026"): a célula lê por
                                 // ele, e não como mês/dia (troca de dia e mês na grade).
@@ -967,6 +1006,9 @@
                                     } else if (typeof entry === 'string') { variant = entry; }
                                     return '<span class=&quot;mad-badge mad-badge-' + variant + '&quot;>' + lbl + '</span>';
                                 })()"></span>
+                                @elseif($_cMoney !== null)
+                                {{-- Coluna sem formato, campo <mad-money-field>: o prefixo dele (fórum #570). --}}
+                                <span x-text="{!! $_dfMoneyJs($_cMoney, $_cv . ' || 0') !!}"></span>
                                 @elseif($col->isMoney)
                                 <span x-text="'{{ $col->moneyPrefix }} ' + madNumFmt({!! $_cv !!} || 0, {{ (int) ($_cDec ?? $col->moneyDecimals) }})"></span>
                                 @elseif($col->isNumber)
@@ -1047,6 +1089,8 @@
                                 $_tot = 'rows.length';               // contagem: sem máscara de dinheiro
                             } elseif (! $_hasFormula && ! in_array($col->totalFunc, ['sum', 'avg', 'min', 'max'], true)) {
                                 $_tot = '';
+                            } elseif (($_tMoney = $_dfInheritMoney($col)) !== null) {
+                                $_tot = $_dfMoneyJs($_tMoney, $_agg);   // dinheiro do campo (fórum #570)
                             } elseif ($col->isMoney) {
                                 $_tot = "'{$col->moneyPrefix} ' + madNumFmt({$_agg}, " . (int) ($_dfInheritDec($col) ?? $col->moneyDecimals) . ')';
                             } elseif ($col->isNumber) {
