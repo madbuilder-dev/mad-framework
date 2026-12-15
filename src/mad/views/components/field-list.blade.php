@@ -37,6 +37,11 @@
     $onAdd      = $onAdd      ?? '';
     $onRemove   = $onRemove   ?? '';
     $onTotalize = $onTotalize ?? '';
+    // Altura da lista: a caixa (.mad-fl-h) para nessa altura e as linhas rolam
+    // por dentro; cabeçalho em cima e totais/"Adicionar linha" embaixo ficam
+    // parados (CSS). Medida validada como a do Detail Form e do Checklist;
+    // vazia ou inválida = sem limite, e a lista sai como antes, byte a byte.
+    $_flH       = \Mad\Support\CssUnits::length((string) ($height ?? ''));
 
     // F5: filtro extra removido (builder-native); detail sempre por FK.
     $_flCritToken = '';
@@ -487,11 +492,11 @@
     @if($__flHbCss !== '')
         <style>{!! $__flHbCss !!}</style>
     @endif
-    <div class="mad-fl {{ $hasError ? 'mad-fl-has-error' : '' }}"
+    <div class="mad-fl {{ $hasError ? 'mad-fl-has-error' : '' }}{{ $_flH !== '' ? ' mad-fl-h' : '' }}"
          data-mad-fl-name="{{ $name }}"
          @if($__flUid !== '') data-mad-fl-uid="{{ $__flUid }}" @endif
          @if($_flNested !== '') data-mad-fl-nested="{{ $_flNested }}" @endif
-         x-data="madFieldList({{ $cfgJson }})"
+         x-data="madFieldList({{ $cfgJson }})"@if($_flH !== '') style="max-height:{{ $_flH }};"@endif
          @if($sortable) data-sortable="1" @endif>
 
         {{-- Token de escopo: sobrevive ao POST para o auto-save aplicar o mesmo filtro --}}

@@ -13989,9 +13989,9 @@ document.addEventListener('alpine:init', () => {
 
                 // Colunas que não cabem: a própria lista rola para o lado
                 // (_flFit), não a cortina/página inteira com o form junto.
-                this.$nextTick(() => this._flFit());
+                this.$nextTick(() => { this._flFit(); this._flPin(); });
                 if (typeof ResizeObserver !== 'undefined') {
-                    this._flRo = new ResizeObserver(() => this._flFit());
+                    this._flRo = new ResizeObserver(() => { this._flFit(); this._flPin(); });
                     this._flRo.observe(this.$el);
                 }
 
@@ -14044,6 +14044,28 @@ document.addEventListener('alpine:init', () => {
                     el.style.setProperty('--mad-fl-box', el.clientWidth + 'px');
                     el.classList.add('mad-fl-scroll');
                 }
+            },
+
+            // ── Altura da lista (`height`) ──────────────────────────────────
+            // Com altura (.mad-fl-h) a caixa rola por dentro, com a faixa de
+            // grupos e o cabeçalho parados em cima e os totais e o "Adicionar
+            // linha" parados embaixo. O CSS precisa das alturas dessas faixas
+            // para empilhar umas sobre as outras e para o foco não deixar um
+            // campo atrás delas. Faixa escondida (celular, modo leitura) = 0.
+            // Sem altura não faz nada.
+            _flPin() {
+                const el = this.$el;
+                if (!el || !el.classList || !el.classList.contains('mad-fl-h')) return;
+                const h = (sel) => {
+                    const n = el.querySelector(':scope > ' + sel);
+                    return n && n.offsetParent !== null ? n.offsetHeight : 0;
+                };
+                const band = h('.mad-fl-group-band');
+                const add  = h('.mad-fl-add-row');
+                el.style.setProperty('--mad-fl-band-h', band + 'px');
+                el.style.setProperty('--mad-fl-head-h', (band + h('.mad-fl-header')) + 'px');
+                el.style.setProperty('--mad-fl-add-h', add + 'px');
+                el.style.setProperty('--mad-fl-foot-h', (h('.mad-fl-totals') + add) + 'px');
             },
 
             // ── Calcula totais das colunas com doSum/doCount ────────────────
@@ -14114,6 +14136,11 @@ document.addEventListener('alpine:init', () => {
 
                 // MAD Select e Lucide são inicializados via x-init em cada row
                 this.$nextTick(() => {
+                    // Lista com altura: a linha nova entra no fim, fora da vista.
+                    // Rola só a caixa da lista até o fim (nunca a página). Pelo
+                    // botão, o `$el` é o próprio botão: a caixa é a raiz dele.
+                    const box = this.$el.closest ? this.$el.closest('[data-mad-fl-name]') : null;
+                    if (box && box.classList && box.classList.contains('mad-fl-h')) box.scrollTop = box.scrollHeight;
                     const allRows = this.$el.querySelectorAll('.mad-fl-row');
                     const last    = allRows[allRows.length - 1];
                     if (last) {

@@ -4179,6 +4179,16 @@ class MadGridCompiler
             $tag .= ' maxRows="' . ($v['type'] === 'php' ? $v['value'] : (int)$v['value']) . '"';
         }
 
+        // Altura da lista: as linhas rolam por dentro, com o cabeçalho parado em
+        // cima e os totais e o "Adicionar linha" parados embaixo. Mesmas medidas
+        // da Altura do Detail Form e do Checklist (número = px); o que não for
+        // medida é descartado aqui. Só vai à tag quando válida: sem ela a tela
+        // compila como antes.
+        $listHeight = \Mad\Support\CssUnits::length(static::str($attrs, 'height', ''));
+        if ($listHeight !== '') {
+            $tag .= static::xAttr('height', $listHeight);
+        }
+
         $tag .= ' />';
 
         $diag = '';

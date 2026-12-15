@@ -10566,6 +10566,50 @@ textarea.mad-dg-inline-input {
 .mad-fl.mad-fl-scroll > .mad-fl-add-row,
 .mad-fl.mad-fl-scroll .mad-fl-empty { position: sticky; left: 0; max-width: var(--mad-fl-box, 100%); }
 
+/* Altura da lista (`height`): a caixa para nessa altura (max-height inline) e
+   rola por dentro. É a MESMA caixa da rolagem lateral, então as colunas do
+   cabeçalho, das linhas e dos totais continuam alinhadas e a barra de rolagem
+   fica na borda visível da lista. Em cima, a faixa de grupos e o cabeçalho
+   ficam parados; embaixo, os totais e o "Adicionar linha" ficam parados, fora
+   do que rola: o total e o botão estão sempre à vista, sem rolar até o fim.
+   As alturas da faixa de grupos e do botão vêm do madFieldList (--mad-fl-*).
+   z-index acima da linha que está sendo arrastada (.mad-fl-chosen, 10).
+   Sem `height` a classe não existe e nada muda. */
+.mad-fl.mad-fl-h {
+  overflow: auto;
+  /* Tab e foco não deixam um campo escondido atrás do que está parado. */
+  scroll-padding: var(--mad-fl-head-h, 0px) 0 var(--mad-fl-foot-h, 0px);
+}
+/* Coluna flex com altura máxima encolheria as faixas para caber: quem sobra é
+   a rolagem. */
+.mad-fl.mad-fl-h > * { flex-shrink: 0; }
+.mad-fl.mad-fl-h > .mad-fl-group-band {
+  position: sticky;
+  top: 0;
+  z-index: 11;
+}
+.mad-fl.mad-fl-h > .mad-fl-header {
+  position: sticky;
+  top: var(--mad-fl-band-h, 0px);
+  z-index: 11;
+}
+/* A sombra de 1px (cortada pela própria caixa) fecha a fresta de meio pixel
+   na borda de baixo: sem ela, com a caixa em posição fracionária, as bordas
+   dos campos das linhas que passam por baixo vazavam numa linha fina. */
+.mad-fl.mad-fl-h > .mad-fl-totals {
+  position: sticky;
+  bottom: var(--mad-fl-add-h, 0px);
+  z-index: 11;
+  box-shadow: 0 1px 0 var(--mad-border);
+}
+.mad-fl.mad-fl-h > .mad-fl-add-row {
+  position: sticky;
+  bottom: 0;
+  z-index: 11;
+  background: var(--mad-surface, var(--mad-bg));
+  box-shadow: 0 1px 0 var(--mad-surface, var(--mad-bg));
+}
+
 .mad-fl-has-error .mad-fl-group-band,
 .mad-fl-has-error .mad-fl-header,
 .mad-fl-has-error .mad-fl-body .mad-fl-row:last-child,

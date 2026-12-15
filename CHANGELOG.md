@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.407.0] — 2026-12-15
+
+### Novidades
+
+- **Campos:** `<mad-field-list>` ganha `height` (ex.: `height="320"`, mesmas medidas da Altura do Detail Form): a lista para nessa altura e as linhas rolam por dentro, com o cabeçalho em cima e os totais e o "Adicionar linha" sempre à vista embaixo.
+
 ## [5.406.0] — 2026-12-15
 
 ### Novidades
