@@ -15696,6 +15696,9 @@ document.addEventListener('alpine:init', () => {
                 // o `$el` e o BOTAO — fora do wrapper — e todo closest() volta
                 // null. Mesmo idioma ja usado no madCalendar (`_wrapper` no init).
                 this._wrapper = this._ownerOf(this.$el);
+                // Raiz guardada pelo mesmo motivo: no clique do drawer o `$el` é o
+                // botão teleportado, e a lista (altura, fórum #565) fica na raiz.
+                this._root = this.$el;
                 this._resetForm();
                 // Bind pode precisar aguardar modal/drawer renderizar
                 this.$nextTick(() => this._bindFormInputs());
@@ -16477,6 +16480,7 @@ document.addEventListener('alpine:init', () => {
                     slot = this.rows[this.rows.length - 1];
                     // Linha INCLUÍDA: o item seguinte repete os campos `keep-value` dela.
                     this._rememberKept(row);
+                    this._revealAddedRow();
                 }
                 // Coluna de outra tabela: so o servidor resolve. A linha ja esta
                 // na listagem; o patch chega depois pelo op `df_display`. Usa o
@@ -16486,6 +16490,22 @@ document.addEventListener('alpine:init', () => {
                 this._resetForm();
                 this._closeFormOverlay();
                 this.$nextTick(() => { if (typeof _madLucide === 'function') _madLucide(); });
+            },
+
+            // Altura da lista (`height`, fórum #565): a lista rola por dentro, e
+            // a linha INCLUÍDA entra no fim, fora da vista. Depois de desenhar,
+            // rola só a caixa da lista até o fim (nunca a página). Com Por
+            // Página, só quando a linha nova cai na página à vista. Editar e
+            // remover não passam aqui: a lista fica onde o usuário deixou. Sem
+            // altura não há a classe e nada muda.
+            _revealAddedRow() {
+                const root = this._root || this.$el;
+                if (!root || !root.querySelectorAll) return;
+                const wrap = Array.from(root.querySelectorAll('.mad-dg-wrap.mad-df-scroll'))
+                    .find(w => w.closest('[data-mad-df-name]') === root);
+                if (!wrap) return;
+                if (this.perPage > 0 && this.page !== this.totalPages) return;
+                this.$nextTick(() => { wrap.scrollTop = wrap.scrollHeight; });
             },
 
             // Harvest dos <input type="file"> do sub-form para window.__madFlFiles,

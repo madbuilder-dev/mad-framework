@@ -1213,6 +1213,8 @@ const MadWire = (() => {
                             // "Repetir no próximo item" (fórum #564): só a linha
                             // INCLUÍDA e aceita pelo servidor vira a memória.
                             if (typeof ad._rememberKept === 'function') ad._rememberKept(row);
+                            // Lista com altura (fórum #565): mostra a linha nova.
+                            if (typeof ad._revealAddedRow === 'function') ad._revealAddedRow();
                         }
                         // Coluna de outra tabela (`{produto_id->nome}`) e template
                         // composto: o "Adicionar" sem before-add pede ao servidor

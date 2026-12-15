@@ -28,6 +28,11 @@
     $width      = trim((string)($width ?? ''));   // largura do overlay (modal/drawer)
     $perPage    = (int)($perPage ?? 0);
     $sticky     = !empty($sticky);
+    // Altura da lista de itens (fórum #565): a caixa da tabela ganha altura
+    // máxima e rola por dentro, com o cabeçalho parado (CSS .mad-df-scroll).
+    // Medida validada como a do Checklist; vazia ou inválida = sem limite, e a
+    // lista sai como antes, byte a byte.
+    $_dfListH   = \Mad\Support\CssUnits::length((string) ($height ?? ''));
     // Lado da coluna de ações (fórum #357): mesmo `action-side` da <mad-grid>. Padrão: direita.
     // Na listagem, as diretivas desse lado ficam na coluna 0 de propósito: não deixam
     // espaço no HTML, e à direita a saída é a de antes, byte a byte. A célula das ações
@@ -762,7 +767,7 @@
 @if($_dfHbCss !== '')
         <style>{!! $_dfHbCss !!}</style>
 @endif
-        <div class="mad-dg-wrap" data-mobile="table"@if($_dfHbUid !== '') data-mad-df-uid="{{ $_dfHbUid }}"@endif style="overflow-x:auto;">
+        <div class="mad-dg-wrap{{ $_dfListH !== '' ? ' mad-df-scroll' : '' }}" data-mobile="table"@if($_dfHbUid !== '') data-mad-df-uid="{{ $_dfHbUid }}"@endif style="overflow-x:auto;{{ $_dfListH !== '' ? 'max-height:' . $_dfListH . ';' : '' }}">
             <table class="mad-dg-table">
                 <thead class="mad-dg-head{{ $sticky ? ' mad-dg-sticky' : '' }}">
                     <tr>

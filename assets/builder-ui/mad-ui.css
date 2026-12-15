@@ -11282,6 +11282,22 @@ textarea.mad-dg-inline-input {
 
 .mad-df-list { margin-top: 0; }
 
+/* Altura da lista de itens (`height`, fórum #565): a caixa da tabela tem altura
+   máxima (inline) e rola por dentro; o cabeçalho (th sticky) fica no topo. O
+   thead também gruda e ganha o fundo do cartão por baixo dos th: nos layouts em
+   que o cabeçalho é transparente (stripe, dock, border, float) as linhas não
+   aparecem por trás dele ao rolar. A cor do cabeçalho do tema continua por cima.
+   Sem `height` a classe não existe e nada muda. */
+.mad-df-list > .mad-dg-wrap.mad-df-scroll {
+  overflow-y: auto;
+}
+.mad-df-list > .mad-dg-wrap.mad-df-scroll > .mad-dg-table > thead {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--mad-surface, var(--mad-bg));
+}
+
 .mad-df-row-editing {
   background: color-mix(in srgb, var(--mad-primary) 6%, transparent) !important;
 }

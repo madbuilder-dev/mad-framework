@@ -1457,6 +1457,11 @@ class MadGridCompiler
         // Cor validada já aqui (hex, rgb/hsl, var(--…) ou nome): o que não for cor
         // não chega ao PHP compilado nem ao HTML.
         $toolbarBg = \Mad\Support\CssUnits::color(static::str($attrs, 'toolbar-bg', ''));
+        // Altura da lista de itens (fórum #565): a lista para nessa altura e rola
+        // por dentro. Mesmas medidas da Altura do Checklist (número = px); o que
+        // não for medida é descartado aqui. Só vai ao array quando válida: sem
+        // ela a tela compila como antes. (`width` já é a largura do modal.)
+        $listHeight = \Mad\Support\CssUnits::length(static::str($attrs, 'height', ''));
         $beforeAdd     = static::str($attrs, 'before-add', '');
         $beforeDelete  = static::str($attrs, 'before-delete', '');
         // Ao totalizar (fórum #554): método da tela chamado com os totais depois
@@ -1624,6 +1629,7 @@ class MadGridCompiler
              . "'database' => " . static::qs($detailDb) . ", "
              . "'width' => " . static::qs($overlayWidth) . ", "
              . "'perPage' => " . (int)$perPage . ", "
+             . ($listHeight !== '' ? "'height' => " . static::qs($listHeight) . ", " : '')
              . "'sticky' => {$sticky}, "
              // Só o lado esquerdo vai no array: sem a opção, a tela compila como antes.
              . ($actionSide === 'left' ? "'actionSide' => 'left', " : '')

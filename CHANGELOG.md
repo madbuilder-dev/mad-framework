@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.403.0] — 2026-12-15
+
+### Novidades
+
+- **Detalhe:** `<mad-detail-form>` ganha `height` (ex.: `height="320"`, mesmas medidas da Altura do Checklist): a lista de itens para nessa altura e rola por dentro, com o cabeçalho parado. Ao incluir, ela mostra o item novo.
+
 ## [5.402.2] — 2026-12-14
 
 ### Correções
