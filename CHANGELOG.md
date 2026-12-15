@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.410.0] — 2026-12-15
+
+### Novidades
+
+- **Menu:** os atalhos da barra do topo (Atalho no topo e módulos com posição Dropdown) podem mostrar o nome ao lado do ícone, com a opção **Nome nos atalhos do topo** em Propriedades do projeto › Layout. Desligada, continua só o ícone.
+
 ## [5.409.0] — 2026-12-15
 
 ### Novidades
