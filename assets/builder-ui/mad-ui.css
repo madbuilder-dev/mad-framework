@@ -16349,6 +16349,56 @@ html[data-theme="dark"] .mad-dt > tbody > tr:not(.mad-dt-group) > td { color: #d
 
 @keyframes mad-dg-icon-name-in { to { opacity: 1; } }
 
+/* Transformador Cor da coluna (`transform="color"` / `color-label`, fórum #582):
+   a célula desenha a amostra do código gravado pelo <mad-color-field>. A cor
+   chega em `--mad-dg-color`, já conferida no servidor. A borda é a tinta suave
+   do tema: separa do fundo a amostra branca no claro e a preta no escuro, o que
+   `--mad-border` não faz. O xadrez por baixo só aparece em cor com
+   transparência (8 ou 4 dígitos), como no campo. */
+.mad-dg-color {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    vertical-align: middle;
+    line-height: 1.2;
+}
+
+.mad-dg-color-swatch {
+    box-sizing: border-box;
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--mad-text-subtle, #a1a1aa);
+    border-radius: 4px;
+    background:
+        linear-gradient(var(--mad-dg-color), var(--mad-dg-color)),
+        repeating-conic-gradient(#d4d4d8 0% 25%, #fff 0% 50%) 0 0 / 8px 8px;
+    background-clip: padding-box;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    forced-color-adjust: none;
+}
+
+.mad-dg-color-code {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Só a amostra: o código fica para o leitor de tela (e na dica). */
+.mad-dg-color:not(.mad-dg-color--label) > .mad-dg-color-code {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
 .mad-cell-media-file {
     cursor: pointer;
     color: var(--mad-text-muted);

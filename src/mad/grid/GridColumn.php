@@ -56,6 +56,8 @@ class GridColumn
     public string  $mediaFormat = '';
     /** Token de ícone (icon/icon-label) — desenha o ícone gravado, ver MadIconFormatter. */
     public string  $iconFormat = '';
+    /** Token de cor (color/color-label) — desenha a amostra da cor gravada, ver MadColorFormatter. */
+    public string  $colorFormat = '';
     /**
      * Texto da miniatura de mídia (dica, `alt`, legenda do lightbox, texto do
      * link): fixo ou com `{campo}`/`{relacao->campo}` da linha. '' = nome do
@@ -503,6 +505,13 @@ class GridColumn
         // do ícone e a célula o desenha — HTML raw, como a mídia.
         if (is_string($fn) && \Mad\Support\MadIconFormatter::isIconToken($fn)) {
             $this->iconFormat = strtolower(trim($fn));
+            return $this;
+        }
+        // Token de cor (color/color-label, fórum #582): a coluna guarda o código
+        // da cor e a célula desenha a amostra. Função global `color()` do
+        // projeto já valia como transformador e continua valendo.
+        if (is_string($fn) && \Mad\Support\MadColorFormatter::isColorToken($fn) && !function_exists(trim($fn))) {
+            $this->colorFormat = strtolower(trim($fn));
             return $this;
         }
         // Token built-in do formatter-select ('datetime', 'cpf', 'percent'...):
@@ -1226,7 +1235,7 @@ class GridColumn
      */
     public function nowrapClass(): string
     {
-        if ($this->iconFormat !== '') {
+        if ($this->iconFormat !== '' || $this->colorFormat !== '') {
             return ' mad-dg-cell-nowrap';
         }
         if ($this->hasTransform || $this->mediaFormat !== '' || $this->isBadge || $this->isHtml) {
@@ -1248,7 +1257,7 @@ class GridColumn
     /** Coluna de valor ou número, sem transformador/HTML próprio. */
     public function isNumeric(): bool
     {
-        if ($this->hasTransform || $this->mediaFormat !== '' || $this->iconFormat !== '' || $this->isBadge || $this->isHtml) {
+        if ($this->hasTransform || $this->mediaFormat !== '' || $this->iconFormat !== '' || $this->colorFormat !== '' || $this->isBadge || $this->isHtml) {
             return false;
         }
 
@@ -1257,7 +1266,7 @@ class GridColumn
 
     /**
      * Conteúdo curto por natureza (fórum #310, reaberto em 15/11/2026): código
-     * ou tipo de uma palavra (forma `token`), número, valor, data, ícone e selo.
+     * ou tipo de uma palavra (forma `token`), número, valor, data, ícone, cor e selo.
      * Coluna automática assim não precisa da sobra da tabela: sem nenhuma
      * coluna automática de texto na tela, o CSS dá a sobra ao título e encolhe
      * estas ao conteúdo (`th.mad-dg-col-fit`). Sem isto, numa listagem
@@ -1370,7 +1379,7 @@ class GridColumn
             if (!$col instanceof self) continue;
             $col->shape = '';
             $col->wrapWords = false;
-            if ($col->grow || $col->hasTransform || $col->transform !== null || $col->mediaFormat !== '' || $col->iconFormat !== '' || $col->isBadge || $col->isHtml
+            if ($col->grow || $col->hasTransform || $col->transform !== null || $col->mediaFormat !== '' || $col->iconFormat !== '' || $col->colorFormat !== '' || $col->isBadge || $col->isHtml
                 || $col->editable || $col->lines !== null || $col->nowrapClass() !== '' || $col->isNumeric()) {
                 continue;
             }
@@ -1484,7 +1493,7 @@ class GridColumn
      * empilha a própria <tr>; no ERP é o padrão, no default `mobile="cards"`).
      * Cada coluna ganha um lugar, que a célula leva em `data-card`:
      *  - title: a marcada com card-role="title" ou a 1ª coluna de texto que
-     *    não é código (nem número, data, valor, documento, selo ou mídia),
+     *    não é código (nem número, data, valor, documento, selo, cor ou mídia),
      *    de preferência sem transform/HTML;
      *  - code: a marcada com card-role="subtitle" ou, antes do título, a 1ª
      *    com cara de código/número (nome de campo, inteiro ou valores de uma
@@ -1527,7 +1536,8 @@ class GridColumn
         $isCode   = fn ($c) => preg_match(self::CARD_CODE_FIELD, $c->field) === 1
             || in_array($c->builtinFormat, ['integer'], true)
             || ($c->shape === 'token' && count($rows) > 1);
-        $isText   = fn ($c) => !$isBadge($c) && !$c->isNumeric() && !$c->isDate
+        // A amostra de cor não dá nome ao cartão, mesmo vindo antes do texto.
+        $isText   = fn ($c) => !$isBadge($c) && !$c->isNumeric() && !$c->isDate && $c->colorFormat === ''
             && !in_array($c->builtinFormat, self::NOWRAP_FORMATS, true);
         $isPlain  = fn ($c) => !$c->hasTransform && $c->transform === null && !$c->isHtml;
 
@@ -1671,6 +1681,12 @@ class GridColumn
         // vazio e o que não é nome de ícone sai como texto.
         if ($this->iconFormat !== '') {
             return \Mad\Support\MadIconFormatter::render($value, $this->iconFormat);
+        }
+
+        // Cor (color/color-label): o código gravado vira a amostra; vazio sai
+        // vazio e o que não é cor sai como texto.
+        if ($this->colorFormat !== '') {
+            return \Mad\Support\MadColorFormatter::render($value, $this->colorFormat);
         }
 
         // Badge — formatos suportados:
@@ -1825,6 +1841,11 @@ class GridColumn
         // Ícone: o PDF não roda o Lucide — exporta o nome gravado.
         if ($this->iconFormat !== '') {
             return htmlspecialchars(\Mad\Support\MadIconFormatter::plain($value), ENT_QUOTES);
+        }
+
+        // Cor: o PDF leva o código gravado, como a planilha.
+        if ($this->colorFormat !== '') {
+            return htmlspecialchars(\Mad\Support\MadColorFormatter::plain($value), ENT_QUOTES);
         }
 
         // Badges — estilos inline equivalentes ao mad-ui.css

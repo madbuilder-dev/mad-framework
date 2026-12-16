@@ -1,6 +1,7 @@
 <?php
 namespace Mad\Grid;
 
+use Mad\Support\MadColorFormatter;
 use Mad\Support\MadIconFormatter;
 use Mad\Support\MadMediaFormatter;
 use Mad\Support\ValueFormatter;
@@ -123,6 +124,12 @@ final class GridExportCell
             return $name === '' ? self::blank() : self::text($name);
         }
 
+        // 2c. Cor: o código gravado, como texto (`000000` não vira o número 0).
+        if ($col->colorFormat !== '') {
+            $code = MadColorFormatter::plain($value);
+            return $code === '' ? self::blank() : self::text($code);
+        }
+
         // 3. Badge: o RÓTULO do mapa ("Ativo"), não a chave gravada ("A").
         if ($col->isBadge) {
             return self::text(self::plainText($col->renderValue($value, $row)));
@@ -238,6 +245,9 @@ final class GridExportCell
         }
         if ($col->iconFormat !== '') {
             return MadIconFormatter::plain($value);
+        }
+        if ($col->colorFormat !== '') {
+            return MadColorFormatter::plain($value);
         }
         if (!$col->hasTransform && MadMediaFormatter::looksLikeInlineFile($value)) {
             return MadMediaFormatter::renderPlain($value);

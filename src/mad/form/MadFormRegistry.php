@@ -1560,7 +1560,7 @@ class MadFormRegistry
             } catch (\Throwable $e) {
                 continue;
             }
-            if (!$col->hasTransform && $col->mediaFormat === '' && $col->iconFormat === '') {
+            if (!$col->hasTransform && $col->mediaFormat === '' && $col->iconFormat === '' && $col->colorFormat === '') {
                 continue;
             }
             $out[$col->field] = self::formatDetailCell($col, $row);

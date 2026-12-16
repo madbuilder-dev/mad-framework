@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.416.0] — 2026-12-16
+
+### Novidades
+
+- **Listagem (grid):** novo transformador Cor para a coluna que guarda o código de uma cor, como `#2196F3`. `<mad-col transform="color">` desenha a amostra, com o código na dica, e `transform="color-label"` mostra o código ao lado.
+- **Listagem (grid):** a coluna de cor vale também nos cartões do celular e no Detail Form. Vazio fica vazio, o que não é cor aparece como texto, e Excel, CSV e PDF levam o código.
+
 ## [5.415.0] — 2026-12-16
 
 ### Melhorias

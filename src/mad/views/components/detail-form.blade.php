@@ -199,7 +199,7 @@
     // MadFormRegistry::resolveDetailFormat) — até a resposta, o valor cru.
     $_dfFmtCols = array_filter(
         $columns,
-        fn($c) => $c->audienceAllows() && ($c->hasTransform || $c->mediaFormat !== '' || $c->iconFormat !== '')
+        fn($c) => $c->audienceAllows() && ($c->hasTransform || $c->mediaFormat !== '' || $c->iconFormat !== '' || $c->colorFormat !== '')
     );
     // Config das colunas acima, só o que pinta a célula: vai no estado cifrado
     // para o pedido da linha nova refazer a MESMA formatação.
@@ -284,7 +284,7 @@
             // Fórmula do rodapé (`total-formula`) vai pela config, não inline no
             // x-text: o texto do dev pode ter aspas. O rodapé chama pelo índice.
             'totalFormula' => $c->totalFormula !== '' ? $c->totalFormula : null,
-            // Formatada no servidor (transformador de classe, mídia, ícone): a
+            // Formatada no servidor (transformador de classe, mídia, ícone, cor): a
             // linha criada/editada no navegador pede o `__fmt` dela (fórum #457).
             'srvFmt'   => isset($_dfFmtCfgs[$c->field]) ? true : null,
         ], fn($v) => $v !== null), $columns),
@@ -372,7 +372,7 @@
     }
     unset($_dfFdTags, $_dfFdTag, $_dfFdN, $_dfFdD);
     $_dfInheritDec = static function ($col) use ($_dfFieldDec): ?int {
-        if ($col->hasTransform || $col->mediaFormat !== '' || $col->iconFormat !== '') return null;
+        if ($col->hasTransform || $col->mediaFormat !== '' || $col->iconFormat !== '' || $col->colorFormat !== '') return null;
         $key = \Mad\Grid\GridRenderHelpers::rowDataKey($col->field);
         if (!array_key_exists($key, $_dfFieldDec)) return null;
         if ($col->isMoney || ($col->isNumber && $col->numberDecimalsAuto)) return $_dfFieldDec[$key];
@@ -405,7 +405,7 @@
     unset($_dfMpTags, $_dfMpTag, $_dfMpN, $_dfMpP);
     // [prefixo, casas] quando a coluna herda o dinheiro do campo; null = como antes.
     $_dfInheritMoney = static function ($col) use ($_dfMoneyPrefix, $_dfFieldDec): ?array {
-        if ($col->hasTransform || $col->mediaFormat !== '' || $col->iconFormat !== '') return null;
+        if ($col->hasTransform || $col->mediaFormat !== '' || $col->iconFormat !== '' || $col->colorFormat !== '') return null;
         if ($col->isMoney || $col->isNumber || $col->isDate || $col->isBadge || $col->isHtml) return null;
         if (!in_array($col->builtinFormat, ['', 'money'], true)) return null;
         $key = \Mad\Grid\GridRenderHelpers::rowDataKey($col->field);
@@ -918,7 +918,7 @@
                                 // O valor da linha NUNCA é tocado: `row[chave]`
                                 // segue cru, que é o que vai no POST.
                                 $_cFmtKey = \Mad\Grid\GridRenderHelpers::fieldKeyJs($col->field);
-                                $_cSrvFmt = $col->hasTransform || $col->mediaFormat !== '' || $col->iconFormat !== '';
+                                $_cSrvFmt = $col->hasTransform || $col->mediaFormat !== '' || $col->iconFormat !== '' || $col->colorFormat !== '';
                                 // Casas do campo do sub-form (fórum #330) — null = as da coluna.
                                 $_cDec    = $_dfInheritDec($col);
                                 // Dinheiro do <mad-money-field> de mesmo nome (fórum #570) — null = como antes.
@@ -938,7 +938,7 @@
                                 // casa do campo (fórum #291 r5). Coluna com formato próprio não muda.
                                 $_cNumDec = null;
                                 if ($col->builtinFormat === '' && !$col->hasTransform && $col->mediaFormat === ''
-                                    && $col->iconFormat === '' && !$col->isNumber && !$col->isMoney && !$col->isDate
+                                    && $col->iconFormat === '' && $col->colorFormat === '' && !$col->isNumber && !$col->isMoney && !$col->isDate
                                     && !$col->isBadge && !$col->isHtml) {
                                     $_cNumKey = \Mad\Grid\GridRenderHelpers::rowDataKey($col->field);
                                     if (array_key_exists($_cNumKey, $_dfNumDecimals)) {
@@ -949,7 +949,7 @@
                                 // volta do banco ("2026-11-16 13:40:00") aparece como a tela digita.
                                 $_cDateFmt = null;
                                 if ($_cNumDec === null && $col->builtinFormat === '' && !$col->hasTransform && $col->mediaFormat === ''
-                                    && $col->iconFormat === '' && !$col->isNumber && !$col->isMoney && !$col->isDate
+                                    && $col->iconFormat === '' && $col->colorFormat === '' && !$col->isNumber && !$col->isMoney && !$col->isDate
                                     && !$col->isBadge && !$col->isHtml) {
                                     $_cDateFmt = $_dfDateFmt[\Mad\Grid\GridRenderHelpers::rowDataKey($col->field)] ?? null;
                                 }

@@ -285,6 +285,8 @@ class GridRenderHelpers
                 $text = \Mad\Support\MadMediaFormatter::renderPlain($value);
             } elseif ($col->iconFormat !== '') {
                 $text = \Mad\Support\MadIconFormatter::plain($value);
+            } elseif ($col->colorFormat !== '') {
+                $text = \Mad\Support\MadColorFormatter::plain($value);
             } elseif ($col->builtinFormat !== '') {
                 $text = \Mad\Support\ValueFormatter::apply($value, $col->builtinFormat);
             } elseif (! $col->hasTransform || ! is_callable($col->transform)) {
