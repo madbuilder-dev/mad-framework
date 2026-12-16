@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.413.1] — 2026-12-16
+
+### Correções
+
+- **Chat:** a tela Consumo de IA mostrava custo 0,000000 em app com MySQL ou MariaDB, porque o banco arredondava o custo. Agora grava as casas decimais; registros antigos ficam como estavam.
+- **Chat:** com o chat pela nuvem do MadBuilder (o padrão dos apps publicados), o custo informado pelo OpenRouter agora aparece no Consumo de IA. Antes aparecia 0,000000 em qualquer banco.
+
 ## [5.413.0] — 2026-12-16
 
 ### Novidades

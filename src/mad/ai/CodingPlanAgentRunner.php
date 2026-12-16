@@ -210,6 +210,9 @@ final class CodingPlanAgentRunner
      */
     public function run(string $system, array $history, array $tools, string $userMessage, string $context = ''): AgentResult
     {
+        if ($this->proxy) {
+            AiCallCost::reset(); // custo do turno = soma das rodadas a partir daqui
+        }
         $refusal     = null;
         $refusalBody = [];
         $sess        = $this->proxy ? self::proxySession($refusal) : self::mintSession($refusal, $refusalBody);
@@ -571,6 +574,11 @@ final class CodingPlanAgentRunner
                 $usage['out']         += (int) ($d['completion_tokens'] ?? 0);
                 $usage['cache_read']  += (int) ($d['cache_read_input_tokens'] ?? $d['prompt_tokens_details']['cached_tokens'] ?? 0);
                 $usage['cache_write'] += (int) ($d['cache_creation_input_tokens'] ?? 0);
+                // Proxy: o usage do OpenRouter traz o custo cobrado (US$). Sem
+                // isto o Consumo de IA gravava o turno sem custo (fw#577).
+                if ($this->proxy && is_numeric($d['cost'] ?? null)) {
+                    AiCallCost::add((float) $d['cost']);
+                }
             } elseif ($type === 'error') {
                 $failed     = (string) ($d['message'] ?? 'Erro no modelo de IA.');
                 $failedData = $d;

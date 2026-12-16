@@ -46,6 +46,13 @@ final class EmbedSchema
     /** Tabela que falhou só é tentada de novo depois disto (sem repetir o log a cada store). */
     private const RETRY_SECONDS = 60;
 
+    /**
+     * Custo em US$ do turno (fw#577). Era `NUMERIC` sem precisão: no MySQL e
+     * no MariaDB isso vira DECIMAL(10,0) e US$ 0,0026 era gravado como 0. As
+     * 10 casas inteiras de antes continuam, então alargar não corta valor antigo.
+     */
+    private const COST_TYPE = 'DECIMAL(18,8)';
+
     /** @var array<string, bool> "<banco físico>|<tabela>" já garantidas neste processo */
     private static array $ready = [];
 
@@ -76,6 +83,9 @@ final class EmbedSchema
                 $pdo->exec(self::create($table, $driver));
                 foreach (self::lateColumns($table) as $column => $type) {
                     self::addColumnIfMissing($pdo, $table, $column, $type);
+                }
+                foreach (self::decimalColumns($table) as $column => $type) {
+                    self::widenIfNoDecimals($pdo, $driver, $table, $column, $type);
                 }
                 self::$ready[$key . '|' . $table] = true;
                 unset(self::$failedAt[$key . '|' . $table]);
@@ -144,7 +154,7 @@ final class EmbedSchema
                 . ' status VARCHAR(20),'
                 . ' metadata_json TEXT,'
                 . ' created_at ' . ($driver === 'pgsql' ? 'TIMESTAMP' : 'DATETIME') . ','
-                . ' cost_usd NUMERIC'
+                . ' cost_usd ' . self::COST_TYPE
                 . ')',
 
             // Micro-BI (widgets + dashboards do usuário final). spec_json guarda a
@@ -231,6 +241,52 @@ final class EmbedSchema
             'mad_ai_dashboard'                       => ['filters_json' => 'TEXT'],
             default                                  => [],
         };
+    }
+
+    /**
+     * Colunas de fração que bancos antigos podem ter sem casas decimais (o
+     * CREATE IF NOT EXISTS não muda tabela que já existe).
+     *
+     * @return array<string, string> coluna => tipo certo
+     */
+    private static function decimalColumns(string $table): array
+    {
+        return match ($table) {
+            'mad_ai_token_usage' => ['cost_usd' => self::COST_TYPE],
+            default              => [],
+        };
+    }
+
+    /**
+     * Alarga, uma vez, a coluna que o MySQL/MariaDB criou sem casas decimais
+     * (o `NUMERIC` antigo virou DECIMAL(10,0) e arredondava tudo para inteiro).
+     * Só o tipo muda: os valores já gravados ficam como estão. SQLite e
+     * PostgreSQL guardam a fração com o `NUMERIC` antigo e não são tocados.
+     *
+     * Falha (ex.: sem permissão de ALTER) não derruba o registro de consumo:
+     * vai para o log e o INSERT segue, como antes.
+     */
+    private static function widenIfNoDecimals(\PDO $pdo, string $driver, string $table, string $column, string $type): void
+    {
+        if (! in_array($driver, ['mysql', 'mariadb'], true)) {
+            return;
+        }
+
+        try {
+            $st = $pdo->prepare('SELECT NUMERIC_SCALE FROM information_schema.COLUMNS'
+                . ' WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+            $st->execute([$table, $column]);
+            $scale = $st->fetchColumn();
+            $st->closeCursor();
+            if ($scale === false || $scale === null || (int) $scale > 0) {
+                return; // coluna ausente, não numérica ou já com casas decimais
+            }
+
+            $pdo->exec("ALTER TABLE {$table} MODIFY {$column} {$type}");
+        } catch (\Throwable $e) {
+            error_log('[EmbedSchema] coluna ' . $table . '.' . $column . ' segue sem casas decimais'
+                . ' (o valor é gravado arredondado): ' . $e->getMessage());
+        }
     }
 
     /**
