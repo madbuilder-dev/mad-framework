@@ -12,6 +12,17 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.414.0] — 2026-12-16
+
+### Melhorias
+
+- **Chat:** com o chat pela nuvem do MadBuilder, o Chat IA pede o modelo do OpenRouter escolhido em Preferências › IA. O MadBuilder usa esse modelo quando ele está liberado para o chat.
+
+### Correções
+
+- **Chat:** com chave própria do OpenRouter ou da Anthropic em Preferências › IA, o Chat IA ia pela nuvem do MadBuilder, no modelo padrão dela. Agora roda no próprio app, com a sua chave e o modelo escolhido.
+- **Chat:** o Consumo de IA gravava o modelo configurado no app, mesmo quando a resposta vinha de outro modelo. Agora grava o modelo que respondeu, informado pelo provedor ou pelo MadBuilder.
+
 ## [5.413.1] — 2026-12-16
 
 ### Correções

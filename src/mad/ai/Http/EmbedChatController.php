@@ -186,7 +186,7 @@ final class EmbedChatController
                             'systemSlug'  => $usageSystemSlug,
                             'context'     => 'embed_chat',
                             'provider'    => MadAi::provider(),
-                            'model'       => MadAi::model(),
+                            'model'       => $result->model ?: MadAi::model(), // o que respondeu; sem ele, o configurado (#577)
                             'requestId'   => $sessionKey,
                             'status'      => $result->aborted ? 'aborted' : ($result->usage ? 'ok' : 'no_usage'),
                             'metadata'    => ['aborted' => $result->aborted, 'confirm_summary' => true],
@@ -312,7 +312,7 @@ final class EmbedChatController
                     'systemSlug'  => $usageSystemSlug,
                     'context'     => 'embed_chat',
                     'provider'    => MadAi::provider(),
-                    'model'       => MadAi::model(),
+                    'model'       => $result->model ?: MadAi::model(), // o que respondeu; sem ele, o configurado (#577)
                     'requestId'   => $sessionKey,
                     'status'      => $result->aborted ? 'aborted' : ($result->usage ? 'ok' : 'no_usage'),
                     'metadata'    => ['aborted' => $result->aborted],
@@ -814,10 +814,16 @@ final class EmbedChatController
      * Proxy de IA ligado: app gerado SEM chave de IA (MAD_AI_PROXY) com o
      * vínculo do builder (MAD_BUILDER_URL + MAD_PROJECT_TOKEN). A chave de IA
      * fica SÓ no builder. O Coding Plan tem precedência (testado antes).
+     *
+     * App COM chave própria (qualquer provedor) roda no próprio app, com a
+     * chave e o modelo dele, mesmo com MAD_AI_PROXY=true (fórum #577): antes a
+     * chave do OpenRouter/Anthropic era ignorada e o chat ia pelo modelo padrão
+     * da plataforma, pago pela chave do desenvolvedor.
      */
     private static function proxyEnabled(): bool
     {
         return (bool) config('mad.ai.proxy')
+            && MadAi::modo() !== MadAi::MODO_CHAVE_PROPRIA
             && (string) config('mad.builder.url') !== ''
             && (string) config('mad.builder.token') !== '';
     }

@@ -161,7 +161,7 @@ final class AgentConsoleController
                     'systemSlug'  => $usageSystemSlug,
                     'context'     => 'agent_console',
                     'provider'    => MadAi::provider(),
-                    'model'       => MadAi::model(),
+                    'model'       => $result->model ?: MadAi::model(), // o que respondeu; sem ele, o configurado (#577)
                     'requestId'   => $sessionKey,
                     'status'      => $result->aborted ? 'aborted' : ($result->usage ? 'ok' : 'no_usage'),
                     'metadata'    => ['aborted' => $result->aborted],

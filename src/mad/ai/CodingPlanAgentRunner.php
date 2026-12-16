@@ -36,6 +36,10 @@ use Laravel\Ai\Tools\ToolNameResolver;
  * Plan): o MESMO loop, com o modelo servido pela chave da plataforma. Sem
  * mint: cada rodada vai para POST {MAD_BUILDER_URL}/api/app/ai/chat com o
  * MAD_PROJECT_TOKEN, mesmo corpo {messages, tools} e mesmos quadros SSE.
+ * O corpo leva também `model` quando há um escolhido em Preferências › IA
+ * (MadAi::proxyModel; a plataforma confere contra a lista dela), e o quadro
+ * `usage` da plataforma nova traz o `model` que respondeu (fórum #577).
+ * Plataforma antiga ignora o `model` do corpo e não manda o do usage.
  */
 final class CodingPlanAgentRunner
 {
@@ -176,6 +180,12 @@ final class CodingPlanAgentRunner
     /** Modelo pela plataforma (POST /api/app/ai/chat) em vez do Coding Plan. */
     private bool $proxy = false;
 
+    /** Proxy: modelo pedido à plataforma (null = o padrão dela). */
+    private ?string $requestModel = null;
+
+    /** Proxy: modelo que respondeu, do quadro usage da plataforma (null = não informado). */
+    private ?string $answeredModel = null;
+
     /** Filtro de troca de alfabeto do turno (null = o usuário trouxe chinês/japonês/coreano). */
     private ?ScriptDrift $drift = null;
 
@@ -212,6 +222,8 @@ final class CodingPlanAgentRunner
     {
         if ($this->proxy) {
             AiCallCost::reset(); // custo do turno = soma das rodadas a partir daqui
+            $this->requestModel  = MadAi::proxyModel();
+            $this->answeredModel = null;
         }
         $refusal     = null;
         $refusalBody = [];
@@ -271,7 +283,7 @@ final class CodingPlanAgentRunner
             $turn = $this->streamRound($sess, $messages, $defs, $usage, $aborted, $leaked);
             if ($turn === null) {
                 // erro já emitido no sink
-                return new AgentResult($finalText, null, $aborted);
+                return new AgentResult($finalText, null, $aborted, $this->answeredModel);
             }
             [$text, $uses, $dropped] = $turn;
             $finalText .= $text;
@@ -408,7 +420,7 @@ final class CodingPlanAgentRunner
             cacheWriteInputTokens: $usage['cache_write'],
         );
 
-        return new AgentResult($finalText, $hasUsage && ! $aborted ? $total : null, $aborted);
+        return new AgentResult($finalText, $hasUsage && ! $aborted ? $total : null, $aborted, $this->answeredModel);
     }
 
     /**
@@ -504,7 +516,9 @@ final class CodingPlanAgentRunner
     private function streamRound(array $sess, array $messages, array $defs, array &$usage, bool &$aborted, bool &$leaked): ?array
     {
         $body = json_encode(
-            ['messages' => $messages] + ($defs !== [] ? ['tools' => $defs] : []),
+            ['messages' => $messages]
+                + ($defs !== [] ? ['tools' => $defs] : [])
+                + ($this->requestModel !== null ? ['model' => $this->requestModel] : []),
             JSON_UNESCAPED_UNICODE
         );
 
@@ -578,6 +592,11 @@ final class CodingPlanAgentRunner
                 // isto o Consumo de IA gravava o turno sem custo (fw#577).
                 if ($this->proxy && is_numeric($d['cost'] ?? null)) {
                     AiCallCost::add((float) $d['cost']);
+                }
+                // Proxy: a plataforma diz qual modelo respondeu (o Consumo de IA
+                // grava este, não o configurado). O Coding Plan segue como era.
+                if ($this->proxy && is_string($d['model'] ?? null) && trim($d['model']) !== '') {
+                    $this->answeredModel = trim($d['model']);
                 }
             } elseif ($type === 'error') {
                 $failed     = (string) ($d['message'] ?? 'Erro no modelo de IA.');

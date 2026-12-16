@@ -80,6 +80,9 @@ final class MadAi
     /** Por que não há IA quando o modo é `nenhum`. */
     private static string $motivoNenhum = '';
 
+    /** Modelo do OpenRouter escolhido em Preferências › IA (null = sem escolha). */
+    private static ?string $openrouterChoice = null;
+
     /** @var array{token: string, base_url: string, model: string, exp: int, quota: array|null}|null */
     private static ?array $session = null;
 
@@ -139,6 +142,7 @@ final class MadAi
         self::$modo         = self::MODO_NENHUM;
         self::$motivoNenhum = '';
         self::$session      = null;
+        self::$openrouterChoice = null;
         if (! $esquecerSessao) {
             return;
         }
@@ -198,6 +202,21 @@ final class MadAi
         }
 
         return $provider === 'openrouter' ? self::DEFAULT_OPENROUTER_MODEL : self::DEFAULT_ANTHROPIC_MODEL;
+    }
+
+    /**
+     * Modelo que o app pede ao proxy de IA da plataforma (MAD_AI_PROXY, app sem
+     * chave própria): o do OpenRouter escolhido em Preferências › IA, porque o
+     * proxy fala com o OpenRouter. Null = sem escolha (ou outro provedor
+     * escolhido): a plataforma usa o modelo padrão dela. O padrão do
+     * config/mad.php não conta como escolha. A plataforma confere o modelo
+     * contra a lista que ela libera; plataforma antiga ignora o campo.
+     */
+    public static function proxyModel(): ?string
+    {
+        self::boot();
+
+        return self::$modo === self::MODO_CHAVE_PROPRIA ? null : self::$openrouterChoice;
     }
 
     /**
@@ -595,6 +614,7 @@ final class MadAi
         $anthropicUrl   = (string) ($ai['anthropic_base_url'] ?? $ai['base_url'] ?? (\Mad\Support\MadEnv::get('ANTHROPIC_URL') ?? 'https://api.anthropic.com/v1'));
 
         $openrouterModel = $pref('ai_openrouter_model') ?? (string) ($ai['openrouter_model'] ?? self::DEFAULT_OPENROUTER_MODEL);
+        self::$openrouterChoice = $provider === 'openrouter' ? $pref('ai_openrouter_model') : null;
         $openrouterKey   = $secret('ai_openrouter_api_key', 'Preferências › IA › API key (OpenRouter)') ?? (string) ($ai['openrouter_api_key'] ?? (\Mad\Support\MadEnv::get('OPENROUTER_API_KEY') ?? ''));
         $openrouterUrl   = (string) ($ai['openrouter_base_url'] ?? (\Mad\Support\MadEnv::get('OPENROUTER_URL') ?? ''));
 

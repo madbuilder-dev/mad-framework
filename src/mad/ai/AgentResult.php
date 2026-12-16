@@ -14,6 +14,9 @@ use Laravel\Ai\Responses\Data\TextUsage;
  *   text     texto final agregado (p/ persistir no historico)
  *   usage    consumo combinado (null em abort ou quando o provider nao reporta)
  *   aborted  true se o cliente desconectou no meio do stream
+ *   model    modelo que RESPONDEU, como o provedor (ou a plataforma, no
+ *            proxy) informou no stream; null = não informado (o Consumo de IA
+ *            grava o configurado)
  */
 final class AgentResult
 {
@@ -21,6 +24,7 @@ final class AgentResult
         public string $text,
         public ?TextUsage $usage,
         public bool $aborted,
+        public ?string $model = null,
     ) {
     }
 }

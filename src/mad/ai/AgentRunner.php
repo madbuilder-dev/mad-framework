@@ -4,6 +4,7 @@ namespace Mad\Ai;
 
 use Laravel\Ai\Exceptions\StreamErrorException;
 use Laravel\Ai\Streaming\Events\Error as AiError;
+use Laravel\Ai\Streaming\Events\StreamStart;
 use Laravel\Ai\Streaming\Events\TextDelta;
 
 /**
@@ -15,6 +16,8 @@ use Laravel\Ai\Streaming\Events\TextDelta;
  * efeito colateral. Aqui so iteramos os eventos e proxyamos:
  *   - TextDelta → sink->textDelta  (fonte do text_delta, 1:1)
  *   - Error     → sink->error
+ *   - StreamStart → modelo que respondeu (o provedor informa no stream; no
+ *     tool-loop vale o da última rodada) → AgentResult->model
  *   - aborto do cliente → para a iteracao (corta custo de token)
  *
  * Retorna um AgentResult {text, usage, aborted}: o texto agregado (para o
@@ -41,6 +44,7 @@ final class AgentRunner
         $text    = '';
         $sink    = $this->sink;
         $aborted = false;
+        $model   = null;
 
         AiCallCost::reset(); // custo do turno = soma das chamadas a partir daqui
 
@@ -49,7 +53,7 @@ final class AgentRunner
 
         $errored = false;
         try {
-            $response->each(function ($event) use (&$text, &$aborted, &$errored, $sink): bool {
+            $response->each(function ($event) use (&$text, &$aborted, &$errored, &$model, $sink): bool {
                 if ($sink->aborted()) {
                     $aborted = true;
 
@@ -59,6 +63,8 @@ final class AgentRunner
                 if ($event instanceof TextDelta) {
                     $text .= $event->delta;
                     $sink->textDelta($event->delta);
+                } elseif ($event instanceof StreamStart) {
+                    $model = trim($event->model) !== '' ? $event->model : $model;
                 } elseif ($event instanceof AiError) {
                     $errored = true;
                     $sink->error((string) ($event->message ?? 'Erro no modelo de IA.'));
@@ -74,7 +80,7 @@ final class AgentRunner
                 $sink->error($e->getMessage() !== '' ? $e->getMessage() : 'Erro no modelo de IA.');
             }
 
-            return new AgentResult($text, null, $aborted);
+            return new AgentResult($text, null, $aborted, $model);
         }
 
         // ->usage so e populado quando a iteracao completa (getIterator combina o
@@ -82,6 +88,6 @@ final class AgentRunner
         // tipada fica nao-inicializada — o ?? null e seguro (semantica isset).
         $usage = $aborted ? null : ($response->usage ?? null);
 
-        return new AgentResult($text, $usage, $aborted);
+        return new AgentResult($text, $usage, $aborted, $model);
     }
 }
