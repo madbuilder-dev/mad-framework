@@ -376,6 +376,40 @@ abstract class MadComponent
     public function _needsFullRender(): bool { return $this->_forceFullRender; }
 
     /**
+     * `MadResponse::resetScreen()` (fórum #575): esta tela aberta de novo, como
+     * no Novo. Instância nova da mesma classe, no mesmo lugar do navegador
+     * (mesmo id), com o que a ABERTURA deixou no estado — parâmetros repassados,
+     * tela anexada à linha, modo Visualizar, origem do combo —, `boot()` e
+     * `mount()` com os parâmetros repassados. O que a ação deixou (registro
+     * carregado, campos preenchidos, chave) fica para trás; o redesenho é
+     * completo, então o que a tela lê do banco (a grade embaixo do formulário)
+     * vem relido.
+     *
+     * Sem os outros parâmetros da abertura (a chave do `?id=`, o método): eles
+     * não estão no estado, e voltar com a chave reabriria o registro salvo.
+     *
+     * @internal Usado por MadComponentHandler::process()
+     */
+    public function _reopened(): static
+    {
+        $kept = array_intersect_key(
+            $this->_getState(),
+            array_flip(['_forwardParams', '_rowAttach', '_viewOnly', '_comboOrigin']),
+        );
+
+        $fresh = new static();
+        $fresh->boot();
+        $fresh->_setState($kept);
+        $fresh->_id = $this->_id;
+        \Mad\Form\MadFormRegistry::actingComponent($fresh);
+        $fresh->_resolveAndCall('mount', $fresh->_forwardParams);
+        $fresh->_mounted = true;
+        $fresh->_forceFullRender = true;
+
+        return $fresh;
+    }
+
+    /**
      * Chamado antes de serializar o estado para o mad_state (dehydrate).
      * Use para limpar props pesadas que não precisam ser persistidas.
      */

@@ -1738,12 +1738,23 @@ const Mad = {
                 // Overlay: injeta no body (mesmo fluxo do overlay())
                 const container = document.createElement('div');
                 container.innerHTML = html;
-                document.body.appendChild(container);
+                // A mesma tela reaberta de dentro dela (o lápis da listagem da
+                // própria tabela, fórum #575): troca a camada em vez de empilhar
+                // outra igual por cima. A camada que é a tela (rota) passa o
+                // lugar onde nasceu para a nova, que herda o papel.
+                const same = this._sameScreenLayer(fromLayer, wrapper);
+                // A camada sobe para o <body> (x-teleport); o wrapper da tela
+                // tem o id derivado do nome dela (_wrapper-drawer/-modal).
+                const wrapOf = same && document.getElementById('madwrap-'
+                    + (same.getAttribute('data-mad-overlay-name') || '').toLowerCase().replace(/[^a-z0-9]/g, '-'));
+                const routeHost = wrapOf && wrapOf._madRouteHost && wrapOf._madRouteHost.isConnected ? wrapOf._madRouteHost : null;
+                (routeHost || document.body).appendChild(container);
                 this._rerunScripts(container);
                 if (window.Alpine) try { Alpine.initTree(container); } catch {}
                 if (typeof _madLucide === 'function') _madLucide();
                 if (typeof _madEnergizeFields === 'function') _madEnergizeFields(container);
                 this.initScreenJs(document);
+                if (same) MadOverlayEsc.close(same);
             } else {
                 // Pagina INTERNA aberta de DENTRO de uma tela (botao Novo/Editar,
                 // voltar): com as abas ligadas troca o conteudo da aba ATIVA
@@ -1946,6 +1957,34 @@ const Mad = {
         let t = ev.target;
         if (t && t.nodeType !== 1) t = t.parentElement;
         return t && t.closest ? t.closest('[data-mad-overlay]') : null;
+    },
+
+    /**
+     * A camada de onde partiu o clique mostra a MESMA tela que a resposta
+     * (`wrapper`) abre? Devolve a camada, ou null. Com alteração não salva
+     * (confirm-close), null: a de trás continua aberta e nada se perde.
+     */
+    _sameScreenLayer(layer, wrapper) {
+        if (!layer || !layer.isConnected || !wrapper) return null;
+        const kind = wrapper.dataset.madWrapper;
+        if (layer.getAttribute('data-mad-overlay') !== kind) return null;
+        // Na resposta a cortina ainda está no <template x-teleport>: o
+        // querySelector não entra no conteúdo do template.
+        const inTemplate = (root) => {
+            const hit = root.querySelector('[mad-component]');
+            if (hit) return hit;
+            for (const t of root.querySelectorAll('template')) {
+                const found = t.content && inTemplate(t.content);
+                if (found) return found;
+            }
+            return null;
+        };
+        const was = layer.querySelector('[mad-component]');
+        const next = inTemplate(wrapper);
+        if (!was || !next) return null;
+        if (was.getAttribute('mad-component') !== next.getAttribute('mad-component')) return null;
+        if (typeof MadOverlayEsc !== 'undefined' && MadOverlayEsc.isDirty(layer)) return null;
+        return layer;
     },
 
     // ── Dump Modal (debug overlay mad_dump_modal / mdm) ───────────────────────

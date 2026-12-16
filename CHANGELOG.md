@@ -12,6 +12,16 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.412.0] — 2026-12-15
+
+### Novidades
+
+- **Formulário:** `->resetScreen()` no `MadResponse` deixa a cortina, o modal ou a página aberta depois de salvar e volta a tela como no Novo: campos limpos, sem o registro, e a grade da própria tela relida com a linha gravada.
+
+### Melhorias
+
+- **Formulário:** o lápis da grade que abre a mesma tela de dentro da cortina ou do modal troca a janela no lugar, em vez de empilhar outra igual por cima.
+
 ## [5.411.1] — 2026-12-15
 
 ### Correções

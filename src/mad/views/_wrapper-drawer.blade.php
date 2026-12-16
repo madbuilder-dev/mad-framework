@@ -36,6 +36,9 @@
     // e ela ficava por cima da tela seguinte (fw#393). Fecha quando a rota muda.
     var host = wrap.parentNode;
     var routeLayer = !!(host && host.closest && host.closest('#mad_main, .mad-tab-pane, .mad-tab-panes'));
+    // Onde ela nasceu: o lápis da listagem que reabre esta mesma tela (fórum
+    // #575) põe a nova ali, para ela herdar o papel de tela (Mad.go).
+    if (routeLayer) wrap._madRouteHost = host;
     var back = null;
     try { back = JSON.parse(wrap.getAttribute('data-mad-back') || 'null'); } catch (e) { back = null; }
 

@@ -941,6 +941,32 @@ class MadResponse
     }
 
     /**
+     * A PRÓPRIA tela volta como no Novo, no mesmo pedido: campos e chave
+     * limpos, o `mount()` roda de novo (os padrões dele voltam) e tudo o que a
+     * tela desenha é relido do banco — a grade da tabela embaixo do formulário
+     * já traz o registro que acabou de ser gravado. A cortina, o modal ou a
+     * página continuam abertos.
+     *
+     *   // salvar e já deixar o formulário pronto para o próximo lançamento
+     *   return (new MadResponse())
+     *       ->toast('Registro salvo com sucesso!', 'success')
+     *       ->resetScreen();
+     *
+     * O que a abertura repassou à tela (parâmetros `_forward_param_*`) segue
+     * valendo; a chave aberta pelo `onEdit` não. Só vale na resposta de uma
+     * ação da tela (MadWire); quem trata é o servidor, o navegador não recebe
+     * este pedido.
+     */
+    public function resetScreen(): static
+    {
+        $this->ops[] = ['op' => self::RESET_SCREEN_OP];
+        return $this;
+    }
+
+    /** Op do `resetScreen()` — tratada pelo MadComponentHandler, nunca vai ao navegador. */
+    public const RESET_SCREEN_OP = 'reset_screen';
+
+    /**
      * Recarrega um MadTransporter por nome, opcionalmente com parâmetros extras.
      * Inspirado no Star Trek: "Energize!" — comando do Scotty ao ativar o transporter.
      */

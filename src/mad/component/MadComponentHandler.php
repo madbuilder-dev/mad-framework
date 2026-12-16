@@ -776,6 +776,18 @@ class MadComponentHandler
 
         // ── 6a/6b. Gerar ops (MadResponse explícito + auto-bind) ─────────────
         $explicitOps = ($result instanceof MadResponse) ? $result->getOps() : [];
+
+        // `->resetScreen()` (fórum #575): a tela volta como no Novo, no mesmo
+        // pedido. Daqui em diante o render, o estado e o diff são os da tela
+        // nova; o pedido em si não vai ao navegador. Só a própria tela: a ação
+        // atendida por um componente embutido (PDV, agenda) não a reabre.
+        $resetOps = array_filter($explicitOps, static fn ($op): bool => is_array($op) && ($op['op'] ?? '') === MadResponse::RESET_SCREEN_OP);
+        if ($resetOps !== []) {
+            $explicitOps = array_values(array_diff_key($explicitOps, $resetOps));
+            if (($target ?? $component) === $component) {
+                $component = $component->_reopened();
+            }
+        }
         // Opções que a resposta troca no navegador (reloadCombo e afins): o
         // formulário confere a escolha também nelas (fw#531).
         if ($explicitOps !== []) {
