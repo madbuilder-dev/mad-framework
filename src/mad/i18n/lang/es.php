@@ -798,6 +798,7 @@ return [
             'screen_empty_desc'  => 'El manual completo sigue disponible en la Ayuda.',
             'open_help'          => 'Abrir la Ayuda',
             'open_page'          => 'Abrir la página completa',
+            'new_tab'            => 'Se abre en una pestaña nueva',
             'close'              => 'Cerrar',
             'loading'            => 'Cargando…',
             'load_error'         => 'No se pudo cargar la ayuda.',

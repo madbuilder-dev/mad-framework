@@ -810,6 +810,7 @@ return [
             'screen_empty_desc'  => 'The full manual is still available in Help.',
             'open_help'          => 'Open Help',
             'open_page'          => 'Open full page',
+            'new_tab'            => 'Opens in a new tab',
             'close'              => 'Close',
             'loading'            => 'Loading…',
             'load_error'         => 'Could not load help.',

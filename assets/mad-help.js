@@ -4,7 +4,9 @@
  *   - Botão ? (cabeçalho da tela: [data-mad-help-screen]; pílula do topo:
  *     [data-mad-help-open]) abre a cortina lateral com as páginas do manual
  *     ligadas à tela ativa (atributo mad-component). Sem página → estado vazio
- *     com link para a Ajuda completa.
+ *     com link para a Ajuda completa. Com um formulário aberto por baixo
+ *     (gaveta ou modal), os links da cortina abrem em nova guia: na página, a
+ *     Ajuda carregava atrás dele e a tela que estava lá sumia (fórum #584).
  *   - madHelpSearch(url): componente Alpine da busca da /app/ajuda.
  *
  * Config vem do casco em window.__MAD_HELP__ (null = app sem manual publicado:
@@ -116,12 +118,50 @@
             // Link que leva para outra tela (Ajuda, página inteira): fecha a cortina;
             // a navegação segue pelo casco (generator="mad").
             var a = e.target.closest('a[href]');
-            if (a && (a.hasAttribute('data-mad-help-close-on-click') || a.getAttribute('generator') === 'mad')) {
+            if (!a) return;
+            // Formulário aberto por baixo: quem abre a guia é o navegador, e o
+            // casco não troca a tela de trás. Link do texto deixa a leitura aberta.
+            if (newTab(a)) {
+                e.stopPropagation();
+                if (a.hasAttribute('data-mad-help-close-on-click')) close();
+                return;
+            }
+            if (a.hasAttribute('data-mad-help-close-on-click') || a.getAttribute('generator') === 'mad') {
                 close();
             }
         });
         document.body.appendChild(overlay);
         return overlay;
+    }
+
+    /**
+     * Com gaveta/modal aberta por baixo, põe o link para abrir em nova guia.
+     * Falso (o link segue como sempre) sem nada por baixo, na âncora do texto
+     * e no endereço que só funciona dentro da página (Mad.standaloneHref).
+     */
+    function newTab(a) {
+        var href = a.getAttribute('href') || '';
+        if (href.charAt(0) === '#' || !/^https?:$/.test(a.protocol) || !openOverlays().length) return false;
+        if (a.getAttribute('generator') === 'mad' && window.Mad && Mad.standaloneHref) {
+            href = Mad.standaloneHref(href);
+            if (!href) return false;
+            a.setAttribute('href', href);
+        }
+        a.target = '_blank';
+        a.rel = 'noopener';
+        return true;
+    }
+
+    /** Conteúdo novo na cortina: ícones e, no link que abre fora, o aviso. */
+    function fill(body, html) {
+        body.innerHTML = html;
+        var hint = label('newTab', '');
+        Array.prototype.forEach.call(body.querySelectorAll('a[href]'), function (a) {
+            if (!newTab(a) || !hint) return;
+            var title = a.getAttribute('title');
+            a.setAttribute('title', title ? title + '. ' + hint : hint);
+        });
+        icons();
     }
 
     function icons() { if (window.lucide && lucide.createIcons) { try { lucide.createIcons(); } catch (e) { /* ignore */ } } }
@@ -154,15 +194,16 @@
             })
             .then(function (html) {
                 if (my !== seq) return;
-                body.innerHTML = html;
-                icons();
+                fill(body, html);
             })
             .catch(function (err) {
                 if (my !== seq || String(err && err.message) === 'auth') return;
-                body.innerHTML = '<div class="mad-help-empty mad-empty"><div class="mad-empty-title">' +
+                fill(body, '<div class="mad-help-empty mad-empty"><div class="mad-empty-title">' +
                     escapeHtml(label('error', 'Não foi possível carregar a ajuda.')) + '</div>' +
-                    '<a class="mad-btn mad-btn-primary mad-btn-sm" generator="mad" href="' + escapeHtml(c.base) + '">' +
-                    escapeHtml(label('open', 'Abrir a Ajuda')) + '</a></div>';
+                    // Escondido no Manual do sistema (`options.hide_open_help` do manual.json).
+                    (c.hideOpenHelp ? '' :
+                        '<a class="mad-btn mad-btn-primary mad-btn-sm" generator="mad" data-mad-help-close-on-click href="' + escapeHtml(c.base) + '">' +
+                        escapeHtml(label('open', 'Abrir a Ajuda')) + '</a>') + '</div>');
             });
         return true;
     }

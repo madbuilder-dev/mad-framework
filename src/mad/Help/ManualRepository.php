@@ -68,7 +68,7 @@ final class ManualRepository
      * Índice normalizado do `manual.json` (formato do contrato §4), ou null
      * quando falta, está corrompido ou passa do teto.
      *
-     * @return array{v:int, manual_version:string, generated_at:string, sections:array, pages:array}|null
+     * @return array{v:int, manual_version:string, generated_at:string, hide_open_help:bool, sections:array, pages:array}|null
      */
     public function index(): ?array
     {
@@ -94,6 +94,15 @@ final class ManualRepository
         self::$cache[$this->root] = ['mtime' => $mtime, 'size' => $size, 'index' => $index];
 
         return $index;
+    }
+
+    /**
+     * "Esconder 'Abrir a Ajuda' na cortina da tela" (Manual do sistema, no
+     * MadBuilder; fórum #584). Desligada quando o índice não diz nada.
+     */
+    public function hidesOpenHelp(): bool
+    {
+        return $this->index()['hide_open_help'] ?? false;
     }
 
     /** @return list<array> páginas do índice, na ordem de seção e posição */
@@ -451,6 +460,7 @@ final class ManualRepository
             'v'              => (int) ($raw['v'] ?? 1),
             'manual_version' => (string) ($raw['manual_version'] ?? ''),
             'generated_at'   => (string) ($raw['generated_at'] ?? ''),
+            'hide_open_help' => is_array($raw['options'] ?? null) && ($raw['options']['hide_open_help'] ?? false) === true,
             'sections'       => array_values($sections),
             'pages'          => array_values($pages),
         ];

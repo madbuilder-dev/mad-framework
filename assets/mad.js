@@ -6330,6 +6330,43 @@ window.addEventListener('popstate', (e) => {
             || /\/app\/login(\/|\?|$)/i.test(url)
             || /\/onLogout(\/|\?|$)/i.test(url);
     };
+    // Formato de query (?class=): só o casco aberto sabe virar rota amigável.
+    var _isDispatcher = function (url) {
+        return /[?&]class=/.test(url) || url.indexOf('index.php') >= 0;
+    };
+
+    /**
+     * Endereço da tela quando ela abre sozinha em outra guia (já com a pasta
+     * da instalação), ou '' quando ele só funciona dentro da página: âncora,
+     * entrar/sair, `?class=` e `static=1` (devolve um pedaço de tela, sem o
+     * casco). Usado também pela cortina da Ajuda (mad-help.js).
+     */
+    var _standaloneHref = function (href) {
+        href = String(href || '').trim();
+        if (!href || href.charAt(0) === '#' || /^javascript:/i.test(href)) return '';
+        if (_isAuthUrl(href) || _isDispatcher(href) || /[?&]static=1(&|#|$)/.test(href)) return '';
+        return Mad._withAppBase(href);
+    };
+    Mad.standaloneHref = _standaloneHref;
+
+    // Ctrl/Cmd/Shift+clique num link do app (menu, Ajuda, atalhos) vale como
+    // num link comum: o navegador abre a tela em outra guia ou janela, e a tela
+    // aberta, o grupo do menu e o item marcado ficam como estavam (fórum #584).
+    // Na fase de captura, antes de quem trocaria a tela. Onde o endereço só
+    // funciona dentro da página, e em link com clique próprio (uma pergunta
+    // antes de ir, por exemplo), nada muda.
+    var _PLAIN_NAVIGATE = /^\s*(if\s*\(window\.Mad\s*&&\s*Mad\.navigate\)\s*\{\s*)?Mad\.navigate\(this\.getAttribute\('href'\)\);\s*return false;?\s*\}?\s*$/;
+    document.addEventListener('click', function (e) {
+        if (e.button || !(e.ctrlKey || e.metaKey || e.shiftKey)) return;
+        var a = e.target.closest && e.target.closest('a[href]');
+        if (!a) return;
+        var own = a.getAttribute('onclick');
+        if (own ? !_PLAIN_NAVIGATE.test(own) : a.getAttribute('generator') !== 'mad') return;
+        var href = _standaloneHref(a.getAttribute('href'));
+        if (!href) return;
+        a.setAttribute('href', href);
+        e.stopImmediatePropagation();
+    }, true);
 
     document.addEventListener('click', function (e) {
         var a = e.target.closest && e.target.closest('a');
@@ -6349,8 +6386,7 @@ window.addEventListener('popstate', (e) => {
             // Rotas amigaveis (/app/grupos) vao via Mad.navigate (fetch
             // X-Mad-Partial + inject). URLs em formato de query (?class=)
             // continuam via Mad.load (MadTabs + reescrita pelo mad-web-routing).
-            var isDispatcher = /[?&]class=/.test(href)
-                || href.indexOf('index.php') >= 0;
+            var isDispatcher = _isDispatcher(href);
 
             // Link de MENU (rail, submenu, menu superior, mega-menu) → aba nova
             // quando as abas estao ligadas. Fora do menu, generator="mad" segue

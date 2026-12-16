@@ -12,6 +12,20 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.417.0] — 2026-12-16
+
+### Novidades
+
+- **Ajuda:** o Manual do sistema tem a opção Esconder “Abrir a Ajuda”, em Opções do manual, no Studio. Ligada, o link sai da ajuda da tela (botão ?); “Abrir a página inteira” continua. Vem desligada.
+
+### Melhorias
+
+- **Navegação:** Ctrl, Cmd ou Shift + clique num link do menu ou de uma tela abre outra guia ou janela, como num link comum. Antes trocava a tela atual.
+
+### Correções
+
+- **Ajuda:** com um formulário aberto em cortina lateral ou modal, os links da ajuda da tela abriam a Ajuda atrás do formulário e a listagem sumia. Agora abrem em nova guia, e o que foi digitado fica como estava.
+
 ## [5.416.0] — 2026-12-16
 
 ### Novidades
