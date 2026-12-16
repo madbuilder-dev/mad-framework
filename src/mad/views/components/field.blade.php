@@ -13,5 +13,5 @@
 
     {!! $slot !!}
 
-    <p class="mad-field-hint{{ $hasError ? ' mad-error' : '' }}" data-field-error="{{ $name }}">{!! $hasError ? $error : $hint !!}</p>
+    {!! \Mad\Support\FieldHint::line($name, $hint, $hasError ? $error : null) !!}
 </div>

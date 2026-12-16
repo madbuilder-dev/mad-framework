@@ -56,6 +56,6 @@
             <span class="mad-input-addon mad-input-addon-r">{{ $suffix }}</span>
         @endif
     </div>
-    <p class="mad-field-hint{{ $hasError ? ' mad-error' : '' }}" data-field-error="{{ $name }}">{!! $hasError ? $error : $hint !!}</p>
+    {!! \Mad\Support\FieldHint::line($name, $hint, $hasError ? $error : null) !!}
 </div>
 @endif

@@ -658,6 +658,6 @@
     @include('components.partials.options-error', ['optionsError' => $__optError])
     {{-- Slot de erro SEMPRE presente: MadResponse::fieldError() escreve em
          [data-field-error="campo"]. Sem o elemento no DOM a mensagem some. --}}
-    <p class="mad-field-hint{{ $hasError ? ' mad-error' : '' }}" data-field-error="{{ $name }}">{!! $hasError ? $error : $hint !!}</p>
+    {!! \Mad\Support\FieldHint::line($name, $hint, $hasError ? $error : null) !!}
 </div>
 @endif

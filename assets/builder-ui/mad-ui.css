@@ -4117,6 +4117,41 @@ html.mad-modal-dragging, html.mad-modal-dragging * { user-select: none !importan
 .mad-tooltip-floating.mad-tooltip-hint--wide {
   max-width: min(720px, calc(100vw - 16px));
 }
+/* Dica com HTML (fórum #576): as quebras do texto já vêm em <br> e a quebra
+   entre as tags de uma lista ou tabela não pode virar linha em branco. */
+.mad-tooltip-floating.mad-tooltip-hint--html { white-space: normal; }
+/* Imagem, lista e tabela na dica — no balão do ⓘ e na linha embaixo do campo.
+   A imagem nunca passa da largura do balão/da coluna. */
+.mad-tooltip-hint img,
+.mad-field-hint img,
+.mad-display-field-hint img { max-width: 100%; height: auto; vertical-align: middle; }
+.mad-tooltip-hint p,
+.mad-field-hint p,
+.mad-display-field-hint p { margin: 0 0 .4em; }
+.mad-tooltip-hint ul, .mad-tooltip-hint ol,
+.mad-field-hint ul, .mad-field-hint ol,
+.mad-display-field-hint ul, .mad-display-field-hint ol { margin: .2em 0 .4em; padding-left: 1.3em; }
+.mad-tooltip-hint ul, .mad-field-hint ul, .mad-display-field-hint ul { list-style: disc; }
+.mad-tooltip-hint ol, .mad-field-hint ol, .mad-display-field-hint ol { list-style: decimal; }
+.mad-tooltip-hint li, .mad-field-hint li, .mad-display-field-hint li { display: list-item; }
+.mad-tooltip-hint table,
+.mad-field-hint table,
+.mad-display-field-hint table { border-collapse: collapse; max-width: 100%; margin: .2em 0 .4em; }
+.mad-tooltip-hint td, .mad-tooltip-hint th,
+.mad-field-hint td, .mad-field-hint th,
+.mad-display-field-hint td, .mad-display-field-hint th { padding: 2px 6px; text-align: left; vertical-align: top; }
+.mad-field-hint td, .mad-field-hint th,
+.mad-display-field-hint td, .mad-display-field-hint th { border: 1px solid var(--mad-border); }
+/* No balão (fundo escuro no tema claro, claro no escuro): a borda segue a cor do texto. */
+.mad-tooltip-hint td, .mad-tooltip-hint th {
+  border: 1px solid rgba(127, 127, 127, .5);
+  border-color: color-mix(in srgb, currentColor 35%, transparent);
+}
+.mad-tooltip-hint th, .mad-field-hint th, .mad-display-field-hint th { font-weight: 600; }
+.mad-tooltip-hint a { color: inherit; text-decoration: underline; }
+.mad-tooltip-hint > :last-child,
+.mad-field-hint > :last-child,
+.mad-display-field-hint > :last-child { margin-bottom: 0; }
 /* Seta da dica flutuante: aponta para o elemento mesmo com a caixa empurrada
    para dentro da tela (a posição vem do mad-ui.js). */
 .mad-tooltip-floating.mad-tooltip-top::after,

@@ -134,6 +134,6 @@
         @endforeach
     </div>
     @include('components.partials.options-error', ['optionsError' => $__pivotNotice])
-    <p class="mad-field-hint{{ $hasError ? ' mad-error' : '' }}" data-field-error="{{ $name }}">{!! $hasError ? $error : $hint !!}</p>
+    {!! \Mad\Support\FieldHint::line($name, $hint, $hasError ? $error : null) !!}
 </div>
 @endif

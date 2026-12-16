@@ -95,6 +95,6 @@
     </div>
     {{-- Hidden input com o valor numérico cru para submit/mad:model --}}
     <input type="hidden" name="{{ $name }}" :value="rawValue" mad:model="{{ $name }}">
-    <p class="mad-field-hint{{ $hasError ? ' mad-error' : '' }}" data-field-error="{{ $name }}">{!! $hasError ? $error : $hint !!}</p>
+    {!! \Mad\Support\FieldHint::line($name, $hint, $hasError ? $error : null) !!}
 </div>
 @endif

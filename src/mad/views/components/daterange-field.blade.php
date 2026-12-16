@@ -255,6 +255,6 @@
         </div>
     </div>
 
-    <p class="mad-field-hint{{ $hasError ? ' mad-error' : '' }}" data-field-error="{{ $name_start }}">{!! $hasError ? $error : $hint !!}</p>
+    {!! \Mad\Support\FieldHint::line($name_start, $hint, $hasError ? $error : null) !!}
 </div>
 @endif

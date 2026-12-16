@@ -99,7 +99,7 @@
         </button>
         @endif
     </div>
-    <p class="mad-field-hint" data-field-error="{{ $name }}">{!! $hint !!}</p>
+    {!! \Mad\Support\FieldHint::line($name, $hint) !!}
 
     <!-- Modal com grid de busca -->
     <div class="mad-modal-overlay"

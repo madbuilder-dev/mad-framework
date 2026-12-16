@@ -70,6 +70,6 @@
             @endif
         </span>
     </label>
-    <p class="mad-field-hint{{ $hasError ? ' mad-error' : '' }}" data-field-error="{{ $name }}" style="margin-left:24px;">{!! $hasError ? $error : $hint !!}</p>
+    {!! \Mad\Support\FieldHint::line($name, $hint, $hasError ? $error : null, 'margin-left:24px;') !!}
 </div>
 @endif

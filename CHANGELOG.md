@@ -12,6 +12,17 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.413.0] — 2026-12-16
+
+### Novidades
+
+- **Campos:** a dica do campo (`hint`), no ⓘ e embaixo, aceita HTML: imagem, lista, tabela, negrito e parágrafo. A imagem se ajusta à largura e o que não é formatação (script, `on*`, `javascript:`) é tirado antes de aparecer.
+- **Campos:** imagem do projeto na dica, escrita como `images/logo.png` (a forma que o Studio insere), aparece em qualquer tela, como no `<mad-image>`.
+
+### Melhorias
+
+- **Campos:** dica de texto com quebra de linha mostra as linhas também embaixo do campo, como já acontecia no ⓘ.
+
 ## [5.412.1] — 2026-12-15
 
 ### Correções

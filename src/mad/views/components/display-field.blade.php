@@ -260,7 +260,7 @@
         </div>
     @endif
     @if($hint)
-        <p class="mad-display-field-hint">{!! $hint !!}</p>
+        {!! \Mad\Support\FieldHint::display($hint) !!}
     @endif
 </div>
 @endif

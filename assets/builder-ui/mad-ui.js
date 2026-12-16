@@ -20954,13 +20954,136 @@ document.addEventListener("alpine:init", function () {
         return String(text).replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     }
 
+    // ── Dica com HTML (fórum #576) ─────────────────────────────────────────
+    // O ⓘ aceita HTML limpo: imagem, lista, tabela, negrito, parágrafo. O
+    // servidor já limpa (FieldHint → MadHtmlSanitizer); aqui limpa DE NOVO antes
+    // do innerHTML, com a mesma lista, porque o data-mad-title pode ter sido
+    // trocado depois do render. Texto sem tag segue o caminho de antes.
+    var HINT_TAGS = {
+        p: 1, br: 1, span: 1, div: 1, hr: 1, strong: 1, b: 1, em: 1, i: 1, u: 1, s: 1, strike: 1, sub: 1, sup: 1,
+        small: 1, mark: 1, del: 1, ins: 1, abbr: 1, cite: 1, q: 1, kbd: 1, samp: 1, 'var': 1,
+        h1: 1, h2: 1, h3: 1, h4: 1, h5: 1, h6: 1, ul: 1, ol: 1, li: 1, dl: 1, dt: 1, dd: 1,
+        blockquote: 1, pre: 1, code: 1, table: 1, thead: 1, tbody: 1, tfoot: 1, tr: 1, td: 1, th: 1,
+        caption: 1, colgroup: 1, col: 1, a: 1, img: 1, figure: 1, figcaption: 1
+    };
+    // Some com o conteúdo (o texto de dentro não é para ser lido).
+    var HINT_DROP = { script: 1, style: 1, iframe: 1, object: 1, embed: 1, frame: 1, frameset: 1, link: 1, meta: 1,
+        base: 1, form: 1, input: 1, button: 1, textarea: 1, select: 1, svg: 1, math: 1, template: 1, noscript: 1 };
+    var HINT_ATTRS = {
+        '*': ['class', 'title', 'lang', 'dir', 'align', 'style'],
+        a: ['href', 'target', 'rel'], img: ['src', 'alt', 'width', 'height', 'border'],
+        table: ['border', 'cellpadding', 'cellspacing', 'width'], td: ['colspan', 'rowspan', 'valign', 'width'],
+        th: ['colspan', 'rowspan', 'valign', 'width', 'scope'], ol: ['start', 'type'], ul: ['type'], col: ['span', 'width'],
+        colgroup: ['span', 'width']
+    };
+    var HINT_SIMPLE = { align: 1, valign: 1, border: 1, cellpadding: 1, cellspacing: 1, width: 1, height: 1 };
+    // `style`: só formatação de texto e de caixa, como no MadHtmlSanitizer::cleanStyle.
+    var HINT_STYLES = {};
+    ('color background background-color font font-family font-size font-style font-variant font-weight line-height ' +
+     'letter-spacing word-spacing text-align text-decoration text-decoration-line text-decoration-color ' +
+     'text-decoration-style text-indent text-transform vertical-align white-space word-break word-wrap overflow-wrap ' +
+     'width height min-width max-width min-height max-height margin margin-top margin-right margin-bottom margin-left ' +
+     'padding padding-top padding-right padding-bottom padding-left border border-top border-right border-bottom ' +
+     'border-left border-color border-style border-width border-radius border-collapse border-spacing ' +
+     'border-top-color border-top-style border-top-width border-right-color border-right-style border-right-width ' +
+     'border-bottom-color border-bottom-style border-bottom-width border-left-color border-left-style border-left-width ' +
+     'float clear display list-style list-style-type table-layout caption-side box-sizing direction')
+        .split(' ').forEach(function (p) { HINT_STYLES[p] = 1; });
+    var HINT_DISPLAY = ['block', 'inline', 'inline-block', 'none', 'table', 'table-row', 'table-cell', 'list-item'];
+
+    function cleanHintStyle(style) {
+        var kept = {}, order = [];
+        String(style || '').split(';').forEach(function (d, i) {
+            if (!d.trim() || i >= 40) return;
+            var c = d.indexOf(':');
+            if (c < 0) return;
+            var prop = d.slice(0, c).trim().toLowerCase();
+            var val = d.slice(c + 1).trim();
+            if (!val || !HINT_STYLES[prop]) return;
+            if (val.length > 200 || !/^[A-Za-z0-9\s#%.,()\-+'"!\/]+$/.test(val)) return;
+            var compact = val.replace(/\s+/g, '').toLowerCase();
+            if (/url\(|expression\(|javascript|vbscript|import|behavior|binding|\/\*|\*\/|var\(|attr\(|env\(/.test(compact)) return;
+            if (/(^|[\s,(])-\s*[\d.]/.test(val)) return;               // número negativo tira do lugar
+            if (prop === 'display' && HINT_DISPLAY.indexOf(compact) === -1) return;
+            if (!kept[prop]) order.push(prop);
+            kept[prop] = prop + ': ' + val + ';';
+        });
+        return order.map(function (p) { return kept[p]; }).join(' ');
+    }
+    var HINT_BLOCK = 'p|div|ul|ol|li|dl|dt|dd|table|thead|tbody|tfoot|tr|td|th|caption|colgroup|col|h[1-6]|blockquote|pre|figure|figcaption|hr|br';
+
+    function hasHintTags(text) { return /<[a-zA-Z!\/?]/.test(String(text)); }
+
+    function safeHintUrl(url, isImg) {
+        var u = String(url || '').replace(/[\x00-\x1F\x7F]+/g, '').trim();
+        if (!u) return null;
+        if (u.charAt(0) === '/' || u.charAt(0) === '#' || u.charAt(0) === '?') return u;
+        var m = /^([a-z][a-z0-9+\-.]*)\s*:/i.exec(u);
+        if (!m) return u;
+        var scheme = m[1].toLowerCase();
+        if (scheme === 'data') return isImg && /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(u) ? u : null;
+        return (isImg ? ['http', 'https'] : ['http', 'https', 'mailto', 'tel', 'ftp']).indexOf(scheme) !== -1 ? u : null;
+    }
+
+    function cleanHintNode(node) {
+        var kids = Array.prototype.slice.call(node.childNodes);
+        for (var i = 0; i < kids.length; i++) {
+            var k = kids[i];
+            if (k.nodeType === 8) { node.removeChild(k); continue; }       // comentário
+            if (k.nodeType !== 1) continue;                                  // texto fica
+            var tag = k.nodeName.toLowerCase();
+            if (!HINT_TAGS[tag]) {
+                if (HINT_DROP[tag]) { node.removeChild(k); continue; }
+                cleanHintNode(k);                                            // tag desconhecida: fica o texto
+                while (k.firstChild) node.insertBefore(k.firstChild, k);
+                node.removeChild(k);
+                continue;
+            }
+            var ok = HINT_ATTRS['*'].concat(HINT_ATTRS[tag] || []);
+            var names = [];
+            for (var j = 0; j < k.attributes.length; j++) names.push(k.attributes[j].name);
+            for (var n = 0; n < names.length; n++) {
+                var name = names[n].toLowerCase();
+                var val = k.getAttribute(names[n]);
+                if (ok.indexOf(name) === -1) { k.removeAttribute(names[n]); continue; }
+                if (name === 'style') {
+                    var css = cleanHintStyle(val);
+                    if (css) k.setAttribute(names[n], css); else k.removeAttribute(names[n]);
+                    continue;
+                }
+                if (HINT_SIMPLE[name] && !/^[#A-Za-z0-9%.]{1,40}$/.test(String(val).trim())) { k.removeAttribute(names[n]); continue; }
+                if (name === 'href' || name === 'src') {
+                    var safe = safeHintUrl(val, tag === 'img');
+                    if (safe === null) k.removeAttribute(names[n]); else if (safe !== val) k.setAttribute(names[n], safe);
+                }
+            }
+            if (tag === 'a' && String(k.getAttribute('target') || '').toLowerCase() === '_blank') k.setAttribute('rel', 'noopener noreferrer');
+            cleanHintNode(k);
+        }
+    }
+
+    // HTML da dica pronto para o balão: limpo e com as quebras do texto em
+    // <br> (a quebra encostada numa tag de bloco é só o jeito de escrever).
+    function fieldHintHtml(text) {
+        var t = fieldHintText(text)
+            .replace(new RegExp('\\s*\\n\\s*(?=</?(?:' + HINT_BLOCK + ')\\b)', 'gi'), '')
+            .replace(new RegExp('(</?(?:' + HINT_BLOCK + ')\\b[^>]*>)\\s*\\n\\s*', 'gi'), '$1')
+            .replace(/\n/g, '<br>');
+        // <template>: o conteúdo é inerte (imagem não carrega, script não roda)
+        // enquanto é limpo.
+        var tpl = document.createElement('template');
+        tpl.innerHTML = t;
+        cleanHintNode(tpl.content);
+        return tpl.innerHTML;
+    }
+
     function positionTip(el, side) {
         var rect = el.getBoundingClientRect();
         var tip = tipEl;
         var m = 4;
         var vw = window.innerWidth;
         var vh = window.innerHeight;
-        var extra = isFieldHint(el) ? ' mad-tooltip-hint' : '';
+        var extra = isFieldHint(el) ? ' mad-tooltip-hint' + (hasHintTags(getTooltipText(el)) ? ' mad-tooltip-hint--html' : '') : '';
         // Aplica classes antes de medir (os estilos definem padding etc).
         // Mede visivel-mas-oculto para pegar largura/altura corretas.
         function measure() {
@@ -21041,9 +21164,21 @@ document.addEventListener("alpine:init", function () {
         if (!text) return;
         ensureTipEl();
         // html:true compat (o front-end legado permitia tags no title).
-        tipEl.innerHTML = isFieldHint(el) ? fieldHintText(text) : text;
+        var hint = isFieldHint(el);
+        tipEl.innerHTML = hint ? (hasHintTags(text) ? fieldHintHtml(text) : fieldHintText(text)) : text;
         positionTip(el, placementFor(el));
         currentTarget = el;
+        // Imagem na dica: o tamanho só se sabe quando ela carrega — reposiciona
+        // para o balão não ficar por cima do ⓘ nem sair da tela.
+        if (hint && tipEl.querySelectorAll) {
+            var imgs = tipEl.querySelectorAll('img');
+            for (var i = 0; i < imgs.length; i++) {
+                if (imgs[i].complete) continue;
+                imgs[i].addEventListener('load', function () {
+                    if (currentTarget === el && tipEl.style.display !== 'none') positionTip(el, placementFor(el));
+                });
+            }
+        }
     }
 
     function hide() {

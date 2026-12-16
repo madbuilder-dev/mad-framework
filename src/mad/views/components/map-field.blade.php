@@ -112,7 +112,7 @@
     <input type="hidden" name="{{ $lngName }}" id="{{ $lngName }}" value="{{ $lngValue }}" data-map-lng mad:model="{{ $lngName }}">
 
     @if($__rm === '')
-    <p class="mad-field-hint{{ $hasError ? ' mad-error' : '' }}" data-field-error="{{ $name }}">{!! $hasError ? $error : ($hint !== '' ? e($hint) : (!$disabled ? e(mad_t('mad.map.hint')) : '')) !!}</p>
+    {!! \Mad\Support\FieldHint::line($name, $hint !== '' ? $hint : (!$disabled ? e(mad_t('mad.map.hint')) : ''), $hasError ? $error : null) !!}
     @endif
 
     <script type="application/json" data-map-config>{!! json_encode($__cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR) !!}</script>
