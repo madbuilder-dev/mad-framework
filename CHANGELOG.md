@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.417.1] — 2026-12-16
+
+### Correções
+
+- **Permissões:** ao cadastrar um programa em **Administração › Programas**, a lista **Controller** ainda oferecia, no Teste Online, a tela que acabava de ser excluída no MadBuilder. Agora ela some da lista logo após a exclusão.
+
 ## [5.417.0] — 2026-12-16
 
 ### Novidades
