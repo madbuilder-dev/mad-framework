@@ -1299,6 +1299,11 @@ const Mad = {
         // (cabeçalho/breadcrumb repetidos) — MadTransporter::embedHeader().
         const embed = target ? this._embedMode(target) : '';
         if (embed) fetchInit.headers['X-Mad-Embed'] = embed;
+        // O lápis da grade dentro de uma gaveta/modal que reabre a mesma tela
+        // (fórum #575) chega aqui, não no go(): no app gerado a classe da tela
+        // é global e o `navigate` dela vira Mad.get. Lido antes do primeiro
+        // await — window.event só vale durante o despacho do clique.
+        const fromLayer = (target || (params && (params._mad_origin || params._field_name))) ? null : this._triggerLayer();
 
         MadLoader.show();
         try {
@@ -1337,7 +1342,9 @@ const Mad = {
                     this.restoreUiState(el, ui);
                 }
             } else {
-                this._parsePartial(text, res, { url: url, method: 'GET', source: 'Mad.get' });
+                const same = this._sameScreenLayerFor(fromLayer, text);
+                if (same) this._mountLayer(text, same);
+                else this._parsePartial(text, res, { url: url, method: 'GET', source: 'Mad.get' });
             }
         } catch (e) {
             this._onError(e);
@@ -1736,25 +1743,7 @@ const Mad = {
 
             if (wrapper && (wrapper.dataset.madWrapper === 'drawer' || wrapper.dataset.madWrapper === 'modal')) {
                 // Overlay: injeta no body (mesmo fluxo do overlay())
-                const container = document.createElement('div');
-                container.innerHTML = html;
-                // A mesma tela reaberta de dentro dela (o lápis da listagem da
-                // própria tabela, fórum #575): troca a camada em vez de empilhar
-                // outra igual por cima. A camada que é a tela (rota) passa o
-                // lugar onde nasceu para a nova, que herda o papel.
-                const same = this._sameScreenLayer(fromLayer, wrapper);
-                // A camada sobe para o <body> (x-teleport); o wrapper da tela
-                // tem o id derivado do nome dela (_wrapper-drawer/-modal).
-                const wrapOf = same && document.getElementById('madwrap-'
-                    + (same.getAttribute('data-mad-overlay-name') || '').toLowerCase().replace(/[^a-z0-9]/g, '-'));
-                const routeHost = wrapOf && wrapOf._madRouteHost && wrapOf._madRouteHost.isConnected ? wrapOf._madRouteHost : null;
-                (routeHost || document.body).appendChild(container);
-                this._rerunScripts(container);
-                if (window.Alpine) try { Alpine.initTree(container); } catch {}
-                if (typeof _madLucide === 'function') _madLucide();
-                if (typeof _madEnergizeFields === 'function') _madEnergizeFields(container);
-                this.initScreenJs(document);
-                if (same) MadOverlayEsc.close(same);
+                this._mountLayer(html, this._sameScreenLayer(fromLayer, wrapper));
             } else {
                 // Pagina INTERNA aberta de DENTRO de uma tela (botao Novo/Editar,
                 // voltar): com as abas ligadas troca o conteudo da aba ATIVA
@@ -1985,6 +1974,43 @@ const Mad = {
         if (was.getAttribute('mad-component') !== next.getAttribute('mad-component')) return null;
         if (typeof MadOverlayEsc !== 'undefined' && MadOverlayEsc.isDirty(layer)) return null;
         return layer;
+    },
+
+    /**
+     * {@see _sameScreenLayer()} a partir do HTML da resposta: a camada de onde
+     * partiu o clique, se a resposta abre a MESMA tela numa camada; senão null.
+     */
+    _sameScreenLayerFor(layer, html) {
+        if (!layer || !layer.isConnected) return null;
+        const tmp = document.createElement('div');
+        tmp.innerHTML = html;
+        const wrapper = tmp.querySelector('[data-mad-wrapper]');
+        if (!wrapper || (wrapper.dataset.madWrapper !== 'drawer' && wrapper.dataset.madWrapper !== 'modal')) return null;
+        return this._sameScreenLayer(layer, wrapper);
+    },
+
+    /**
+     * Abre a resposta (gaveta/modal) por cima da página. Com `same` (a mesma
+     * tela reaberta de dentro dela — o lápis da listagem da própria tabela,
+     * fórum #575), troca essa camada em vez de empilhar outra igual por cima;
+     * a camada que é a tela (rota) passa o lugar onde nasceu para a nova, que
+     * herda o papel.
+     */
+    _mountLayer(html, same = null) {
+        const container = document.createElement('div');
+        container.innerHTML = html;
+        // A camada sobe para o <body> (x-teleport); o wrapper da tela
+        // tem o id derivado do nome dela (_wrapper-drawer/-modal).
+        const wrapOf = same && document.getElementById('madwrap-'
+            + (same.getAttribute('data-mad-overlay-name') || '').toLowerCase().replace(/[^a-z0-9]/g, '-'));
+        const routeHost = wrapOf && wrapOf._madRouteHost && wrapOf._madRouteHost.isConnected ? wrapOf._madRouteHost : null;
+        (routeHost || document.body).appendChild(container);
+        this._rerunScripts(container);
+        if (window.Alpine) try { Alpine.initTree(container); } catch {}
+        if (typeof _madLucide === 'function') _madLucide();
+        if (typeof _madEnergizeFields === 'function') _madEnergizeFields(container);
+        this.initScreenJs(document);
+        if (same) MadOverlayEsc.close(same);
     },
 
     // ── Dump Modal (debug overlay mad_dump_modal / mdm) ───────────────────────

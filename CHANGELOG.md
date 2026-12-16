@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.412.1] — 2026-12-15
+
+### Correções
+
+- **Formulário:** no app publicado, o lápis da grade da própria tela ainda abria o registro numa segunda cortina ou modal por cima, e a grade de baixo ficava com o valor antigo. Agora troca a janela no lugar.
+
 ## [5.412.0] — 2026-12-15
 
 ### Novidades
