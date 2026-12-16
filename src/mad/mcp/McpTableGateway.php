@@ -33,7 +33,7 @@ use PDO;
 // row-scope no unico chokepoint (buildWhere). Ver McpScopedGateway.
 class McpTableGateway
 {
-    private const OPS = ['=', '!=', '<>', '>', '>=', '<', '<=', 'like', 'in', 'not in', 'is null', 'is not null'];
+    private const OPS = ['=', '!=', '<>', '>', '>=', '<', '<=', 'like', 'ilike', 'in', 'not in', 'is null', 'is not null'];
 
     /** Conexao alvo (nome em config/database.php), injetada pelo chokepoint. */
     protected ?string $connection = null;
@@ -432,12 +432,24 @@ class McpTableGateway
             }
 
             $p = ':p' . $i++;
-            $opSql     = $op === 'like' ? 'LIKE' : strtoupper($op);
-            $clauses[] = "{$col} {$opSql} {$p}";
+            $clauses[] = $op === 'ilike' ? $this->ilike($col, $p) : "{$col} " . strtoupper($op) . " {$p}";
             $binds[$p] = $this->normalize($val);
         }
 
         return [' WHERE ' . implode(' AND ', $clauses), $binds];
+    }
+
+    /**
+     * LIKE sem diferenciar maiusculas (forum #579), a mesma regra da busca do
+     * grid (whereLike, 5.92.1): no PostgreSQL o LIKE diferencia, entao ILIKE
+     * (com a coluna em texto, para numero e data tambem servirem); nos outros,
+     * os dois lados em minusculas, que vale em qualquer collation.
+     */
+    private function ilike(string $col, string $placeholder): string
+    {
+        return DB::connection($this->connection)->getDriverName() === 'pgsql'
+            ? "{$col}::text ILIKE {$placeholder}"
+            : "LOWER({$col}) LIKE LOWER({$placeholder})";
     }
 
     /** @param array<int,string> $allowed */

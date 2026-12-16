@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.415.0] — 2026-12-16
+
+### Melhorias
+
+- **MCP:** o filtro da consulta salva aceita o operador ILIKE, que busca o texto sem diferenciar maiúsculas de minúsculas, como `nome ILIKE :nome`. Funciona em todos os bancos; no PostgreSQL o LIKE diferencia.
+
 ## [5.414.0] — 2026-12-16
 
 ### Melhorias
