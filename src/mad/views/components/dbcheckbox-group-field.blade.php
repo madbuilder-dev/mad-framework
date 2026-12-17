@@ -216,6 +216,8 @@
 <div class="mad-field"@if($_dimStyle) style="{{ $_dimStyle }}"@endif>
     @if($label)
         <span class="mad-label">{!! $label !!}{!! $reqStar !!}{!! \Mad\Support\FieldHint::icon($__hintTip) !!}</span>
+    @else
+        {!! \Mad\Support\FieldHint::iconLine($__hintTip, $reqStar) !!}
     @endif
     <div class="{{ $wrapClass }}" data-mad-model="{{ $name }}"@if($breakOn) data-mad-break="{{ $breakOn }}"@endif>
         @foreach($options as $optKey => $optLabel)

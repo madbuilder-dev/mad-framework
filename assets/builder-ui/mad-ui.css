@@ -1972,6 +1972,9 @@ html[data-theme="dark"] .mad-sel-option[data-mad-hl="row"].is-active {
 .mad-label-hint svg { width: 13px; height: 13px; display: block; pointer-events: none; }
 .mad-label-hint:hover, .mad-label-hint[aria-expanded="true"] { color: var(--mad-text); }
 .mad-label-hint:focus-visible { outline: 2px solid var(--mad-primary); outline-offset: 1px; color: var(--mad-text); }
+/* Campo sem rótulo com `hint-icon` (fórum #592): a linha do rótulo só com o ⓘ,
+   na mesma altura de um rótulo. O ⓘ encosta na borda esquerda (sem texto antes). */
+.mad-label--hint-only > .mad-label-hint:first-child { margin-left: 0; }
 /* Dica é texto que se lê: texto secundário, não o cinza de placeholder (2,6:1, fw#292). */
 .mad-hint    { font-size: var(--mad-text-xs); color: var(--mad-hint-color, var(--mad-text-muted)); line-height: 1.5; }
 .mad-error   { font-size: var(--mad-text-xs); color: var(--mad-danger-text, var(--mad-danger)); }

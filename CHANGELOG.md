@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.422.0] — 2026-12-17
+
+### Melhorias
+
+- **Campos:** campo sem rótulo com `hint-icon` mostra a Dica num ⓘ na linha do rótulo, alinhado com os vizinhos, em vez de embaixo do campo. Quem escrevia um ponto no rótulo para ter o ⓘ pode tirar o ponto.
+
 ## [5.421.1] — 2026-12-17
 
 ### Correções

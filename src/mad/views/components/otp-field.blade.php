@@ -55,6 +55,8 @@
 <div class="mad-field" x-data="madOtpField({{ $_jsonConfig }})" {!! $attrs !!} @if($_dimStyle) style="{{ $_dimStyle }}"@endif>
     @if($label)
         <label class="mad-label" for="{{ $id }}_0">{!! $label !!}{!! $reqStar !!}{!! \Mad\Support\FieldHint::icon($__hintTip) !!}</label>
+    @else
+        {!! \Mad\Support\FieldHint::iconLine($__hintTip, $reqStar) !!}
     @endif
 
     <div class="mad-otp-group{{ $hasError ? ' mad-otp-group--error' : '' }}">

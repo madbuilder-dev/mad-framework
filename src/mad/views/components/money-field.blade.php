@@ -69,6 +69,8 @@
 <div class="mad-field" x-data="madMoneyField({{ $alpineCfg }})"@if($_dimStyle) style="{{ $_dimStyle }}"@endif>
     @if($label)
         <label class="mad-label" for="{{ $id }}">{!! $label !!}{!! $reqStar !!}{!! \Mad\Support\FieldHint::icon($__hintTip) !!}</label>
+    @else
+        {!! \Mad\Support\FieldHint::iconLine($__hintTip, $reqStar) !!}
     @endif
     <div class="mad-input-group">
         @if($hasPrefix)

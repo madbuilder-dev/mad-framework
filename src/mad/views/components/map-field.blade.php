@@ -83,6 +83,8 @@
         <div class="mad-display-field-header"><span class="mad-display-field-label">{!! $label !!}</span></div>
     @elseif($label !== '')
         <div class="mad-label">{!! $label !!}{!! $reqStar !!}{!! \Mad\Support\FieldHint::icon($__hintTip) !!}</div>
+    @elseif($__rm === '')
+        {!! \Mad\Support\FieldHint::iconLine($__hintTip, $reqStar) !!}
     @endif
 
     @if($search && !$disabled)

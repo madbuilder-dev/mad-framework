@@ -172,6 +172,8 @@
 <div class="mad-field"@if($_camMode !== '') data-camera="{{ $_camMode }}"@endif @if($_dimStyle) style="{{ $_dimStyle }}"@endif>
     @if($label)
         <span class="mad-label">{!! $label !!}{!! $reqStar !!}{!! \Mad\Support\FieldHint::icon($__hintTip) !!}</span>
+    @else
+        {!! \Mad\Support\FieldHint::iconLine($__hintTip, $reqStar) !!}
     @endif
     <div
         class="mad-multi-file-wrap"

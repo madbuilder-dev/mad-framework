@@ -70,6 +70,8 @@
         <div class="mad-switch-text">
             @if($label)
                 <div class="mad-label" style="margin-bottom:0;">{!! $label !!}{!! $reqStar !!}{!! \Mad\Support\FieldHint::icon($__hintTip) !!}</div>
+            @else
+                {!! \Mad\Support\FieldHint::iconLine($__hintTip, $reqStar) !!}
             @endif
             @if($description)
                 <div class="mad-switch-desc">{!! $description !!}</div>

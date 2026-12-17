@@ -231,6 +231,8 @@
 <div class="mad-field"@if($_dimStyle) style="{{ $_dimStyle }}"@endif>
     @if($label)
         <span class="mad-label">{!! $label !!}{!! $reqStar !!}{!! \Mad\Support\FieldHint::icon($__hintTip) !!}</span>
+    @else
+        {!! \Mad\Support\FieldHint::iconLine($__hintTip, $reqStar) !!}
     @endif
     <div class="mad-checklist"
          x-data="madChecklist({ items: {{ $itemsJson }}, ids: {{ $selectedJson }}, idCol: '{{ $idCol }}', cols: {{ $colsJson }}@if($__filterByJson !== ''), filterBy: {{ $__filterByJson }}@endif })"

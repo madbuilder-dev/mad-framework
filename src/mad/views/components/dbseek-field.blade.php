@@ -46,6 +46,8 @@
      x-data="madDbSeek({ name: '{{ $name }}', value: '{{ $safeValue }}', text: '{{ $safeText }}', auxiliaries: {!! $auxJson !!}, create: {!! $createJson !!} })" @if($_dimStyle) style="{{ $_dimStyle }}" @endif>
     @if($label)
         <label class="mad-label" for="{{ $id }}_display">{!! $label !!}{!! $reqStar !!}{!! \Mad\Support\FieldHint::icon($__hintTip) !!}</label>
+    @else
+        {!! \Mad\Support\FieldHint::iconLine($__hintTip, $reqStar) !!}
     @endif
     <div class="mad-input-group">
         <input

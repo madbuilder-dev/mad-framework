@@ -35,6 +35,8 @@
             <span style="font-size:13px;font-weight:700;color:var(--mad-text);"
                   x-text="{{ $alpineId }} + '{{ $suffix }}'"></span>
         </div>
+    @else
+        {!! \Mad\Support\FieldHint::iconLine($__hintTip) !!}
     @endif
     <input
         id="{{ $id }}"

@@ -11,6 +11,12 @@ namespace Mad\Support;
  *
  *   <mad-input-field label="CPF" hint="Só números" hint-icon />        → ⓘ "Só números", nada embaixo
  *   <mad-input-field label="CPF" hint="Só números" hint-icon="Do titular" /> → ⓘ "Do titular", hint embaixo
+ *   <mad-input-field hint="Só números" hint-icon />                    → ⓘ sozinho na linha do rótulo
+ *
+ * Campo sem rótulo (fórum #592): o ⓘ vai para uma linha de rótulo só com ele
+ * (`iconLine`), na altura de um rótulo — o controle fica alinhado com os
+ * vizinhos que têm rótulo, igual ao contorno antigo de escrever "." no rótulo.
+ * Sem `hint-icon`, a ajuda continua embaixo.
  *
  * O ⓘ é um `<button type="button">` dentro do `<label>`: conteúdo interativo não
  * repassa o clique ao controle (o toque no celular abre a dica, não o teclado).
@@ -45,10 +51,9 @@ final class FieldHint
     {
         $hint = is_scalar($hint) ? (string) $hint : '';
 
-        // Campo sem rótulo não tem onde pôr o ⓘ: a ajuda fica embaixo.
-        if ($label !== null && trim(strip_tags(is_scalar($label) ? (string) $label : '')) === '') {
-            return ['', $hint];
-        }
+        // `$label` fica na assinatura por compatibilidade: até a 5.421.x o campo
+        // sem rótulo devolvia a ajuda para baixo. Desde a 5.422.0 (fórum #592) o
+        // ⓘ vai para a linha só com ele (`iconLine`), com ou sem rótulo.
         if ($hintIcon === null || $hintIcon === false || $hintIcon === '' || $hintIcon === 'false' || $hintIcon === '0' || $hintIcon === 0) {
             return ['', $hint];
         }
@@ -77,6 +82,24 @@ final class FieldHint
         return '<button type="button" class="mad-label-hint" data-mad-title="' . $attr . '" aria-label="' . $aria . '">'
             . '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
             . '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button>';
+    }
+
+    /**
+     * Linha do rótulo só com o ⓘ, para o campo sem rótulo (fórum #592). Mesma
+     * classe do rótulo (`.mad-label`): a mesma altura, e o asterisco do
+     * `required-when` (mad-ui.js) entra no mesmo lugar do fixo. É um `<div>`,
+     * não um `<label>`: a dica não vira o nome do campo. Vazio sem dica.
+     *
+     * @param string $star o asterisco de obrigatório do campo (`$reqStar`), ou ''
+     */
+    public static function iconLine(string $tip, string $star = ''): string
+    {
+        $icon = self::icon($tip);
+        if ($icon === '') {
+            return '';
+        }
+
+        return '<div class="mad-label mad-label--hint-only">' . $star . $icon . '</div>';
     }
 
     /**

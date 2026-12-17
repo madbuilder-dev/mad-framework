@@ -113,6 +113,8 @@
     @if($style || $_dimStyle) style="{{ $style }}{{ $_dimStyle }}" @endif>
     @if($label)
         <div class="mad-label">{!! $label !!}{!! $reqStar !!}{!! \Mad\Support\FieldHint::icon($__hintTip) !!}</div>
+    @else
+        {!! \Mad\Support\FieldHint::iconLine($__hintTip, $reqStar) !!}
     @endif
     <div class="{{ $wrapClass }}"
         @if($wrapStyle) style="{{ $wrapStyle }}" @endif

@@ -173,6 +173,8 @@
 <div class="mad-field mad-cnpj-field" x-data="madCnpjField({{ $xDataCfg }})" @if($_dimStyle) style="{{ $_dimStyle }}"@endif>
     @if($label)
         <label class="mad-label" for="{{ $id }}">{!! $label !!}{!! $reqStar !!}{!! \Mad\Support\FieldHint::icon($__hintTip) !!}</label>
+    @else
+        {!! \Mad\Support\FieldHint::iconLine($__hintTip, $reqStar) !!}
     @endif
     <div class="mad-input-group" style="display:flex;gap:0;align-items:stretch;">
         <input
