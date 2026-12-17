@@ -284,7 +284,7 @@ class UnitContext
             return '';
         }
         try {
-            return trim((string) (\App\Models\Iam\Unit::query()->find($id)?->name ?? ''));
+            return trim((string) (\App\Models\Iam\Unit::query()->withoutGlobalScope('mad_user_visibility')->find($id)?->name ?? ''));
         } catch (\Throwable) {
             return '';
         }

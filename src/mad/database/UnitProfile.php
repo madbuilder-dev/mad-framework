@@ -290,7 +290,7 @@ final class UnitProfile
             return null;
         }
         try {
-            return \App\Models\Iam\Unit::query()->find($id);
+            return \App\Models\Iam\Unit::query()->withoutGlobalScope('mad_user_visibility')->find($id);
         } catch (\Throwable) {
             return null;
         }

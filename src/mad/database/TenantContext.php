@@ -118,13 +118,13 @@ class TenantContext
             // tenant é o da unidade ativa — mesma derivação do ChangeTenantForm.
             if ($id === null && !self::$hasOverride && class_exists(\App\Models\Iam\Unit::class)) {
                 $unitId = UnitContext::id();
-                $id = $unitId === null ? null : \App\Models\Iam\Unit::query()->find($unitId)?->tenant_id;
+                $id = $unitId === null ? null : \App\Models\Iam\Unit::query()->withoutGlobalScope('mad_user_visibility')->find($unitId)?->tenant_id;
                 $id = ($id === null || $id === '') ? null : (int) $id;
             }
             if ($id === null) {
                 return '';
             }
-            return trim((string) (\App\Models\Iam\Tenant::query()->find($id)?->name ?? ''));
+            return trim((string) (\App\Models\Iam\Tenant::query()->withoutGlobalScope('mad_user_visibility')->find($id)?->name ?? ''));
         } catch (\Throwable) {
             return '';
         }

@@ -51,7 +51,7 @@ final class WebhookScope
      */
     public static function unitAvailable(int $unitId): bool
     {
-        $unit = $unitId > 0 ? Unit::find($unitId) : null;
+        $unit = $unitId > 0 ? Unit::query()->withoutGlobalScope('mad_user_visibility')->find($unitId) : null;
 
         return $unit !== null && IamFlag::on($unit->active ?? 'Y');
     }
@@ -59,12 +59,12 @@ final class WebhookScope
     /** @throws WebhookScopeException */
     public static function activate(int $unitId): void
     {
-        $unit = Unit::find($unitId);
+        $unit = Unit::query()->withoutGlobalScope('mad_user_visibility')->find($unitId);
         if (! $unit || IamFlag::off($unit->active ?? 'Y')) {
             throw new WebhookScopeException('Unidade do endpoint inexistente ou inativa.');
         }
 
-        $tenant = $unit->tenant_id ? Tenant::find($unit->tenant_id) : null;
+        $tenant = $unit->tenant_id ? Tenant::query()->withoutGlobalScope('mad_user_visibility')->find($unit->tenant_id) : null;
         if ($unit->tenant_id && (! $tenant || IamFlag::off($tenant->active))) {
             throw new WebhookScopeException('Empresa do endpoint inexistente ou inativa.');
         }

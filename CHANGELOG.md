@@ -12,6 +12,17 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.418.1] — 2026-12-17
+
+### Correções
+
+- **Combo:** em app com empresas ou Multi-unidade, combo, busca, filtro, gráfico e kanban sobre unidades, empresas e vínculos de usuário mostram só os da empresa da sessão e os da própria pessoa. Antes apareciam os de outros clientes.
+
+### Atenção
+
+- **App gerado:** código seu que lê unidades, empresas ou vínculos pelo Model segue a mesma regra. Para ler todos, use `Unit::unfiltered()`, `Tenant::unfiltered()` ou `UserUnit::unfiltered()`. Quem abre as telas Usuários, Unidades ou Empresas continua vendo todos.
+- **App gerado:** cópia editada no Studio do `Unit.php`, `Tenant.php` ou `UserUnit.php` não recebe a correção. Baixe a cópia, exclua-a em **Arquivos** (botão direito › **Excluir**) e publique o projeto completo; se ainda precisar da sua mudança, refaça-a depois.
+
 ## [5.418.0] — 2026-12-17
 
 ### Novidades
