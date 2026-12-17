@@ -128,8 +128,13 @@ final class McpPermissionResolver
         if ($pid === 'builtin:admin') {
             return true;
         }
+        $profile = $manifest->profiles()[$pid] ?? null;
+        // módulo com código "admin" é módulo, não o perfil Admin (fórum #594)
+        if ($profile === null || McpProfiles::isModuleProfile($pid, $profile)) {
+            return false;
+        }
 
-        return strcasecmp($manifest->profiles()[$pid]['code'] ?? '', 'admin') === 0;
+        return strcasecmp($profile['code'], 'admin') === 0;
     }
 
     /**

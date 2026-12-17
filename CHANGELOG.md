@@ -12,6 +12,18 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.421.1] — 2026-12-17
+
+### Correções
+
+- **Permissões:** o que MCP Server › Permissões libera para um módulo com código próprio agora vale no Copilot e no MCP para quem está no grupo do módulo. Antes essa pessoa ficava sem nenhuma ação.
+
+### Atenção
+
+- **Permissões:** um grupo avulso com o mesmo código de um módulo deixa de receber o que MCP Server › Permissões libera para o perfil desse módulo. Para manter o acesso, libere as ferramentas para o próprio grupo na matriz.
+- **Permissões:** um módulo com código `admin` deixa de contar como o perfil Admin no Copilot e no MCP: o que ele libera não passa mais por cima do que outro perfil nega.
+- **Permissões:** em app com empresas, o perfil de um módulo fora do contrato da empresa da sessão não libera nada no Copilot nem no MCP.
+
 ## [5.421.0] — 2026-12-17
 
 ### Novidades

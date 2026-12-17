@@ -249,7 +249,11 @@ final class McpManifest
      * antigo) as chaves de `permissions` são comparadas com os ids crus dos
      * grupos do app, como sempre foram. Ver {@see McpProfiles}.
      *
-     * @return array<string, array{name: string, code: string}>
+     * `kind` (builtin | module | custom) chega do Studio desde a 5.421.1;
+     * manifest anterior vem sem ele (string vazia) e o perfil de módulo é
+     * reconhecido pelo id `module:<id>`.
+     *
+     * @return array<string, array{name: string, code: string, kind: string}>
      */
     public function profiles(): array
     {
@@ -261,6 +265,7 @@ final class McpManifest
             $out[(string) $id] = [
                 'name' => trim((string) ($p['name'] ?? '')),
                 'code' => trim((string) ($p['code'] ?? '')),
+                'kind' => strtolower(trim((string) ($p['kind'] ?? ''))),
             ];
         }
 
