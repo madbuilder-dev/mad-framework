@@ -1325,6 +1325,13 @@ const MadWire = (() => {
         // Vai o `marked` da resposta inteira; levar ao 1º campo, uma vez, no fim.
         const marked = (ops || []).some(o => o && o.op === 'addClass' && o.content === 'mad-error');
         const applied = [];
+        // Gravou e fechou a camada (toast de sucesso + close_overlay) sem dizer à
+        // tela de trás o que mudou: as listagens por trás relêem, como no
+        // Mad.applyOps (fw#519). O lote inteiro só é visto aqui — o Salvar comum
+        // responde parcial e nunca relia (fórum #591). Lido antes de fechar: o
+        // fechamento tira este componente do DOM.
+        const gridsBehind = (typeof Mad !== 'undefined' && Mad && typeof Mad._gridsBehindToRefresh === 'function')
+            ? Mad._gridsBehindToRefresh(ops || [], wrapper) : [];
         (ops || []).forEach(op => {
             if (op.op === 'bind') {
                 // Atualiza só o span gerado por @madBind('prop')
@@ -1398,6 +1405,12 @@ const MadWire = (() => {
             Promise.all(applied).then(() => {
                 try { Mad._madRevealFirstError(wrapper); } catch (e) { console.warn('[MadWire] reveal error', e); }
             });
+        }
+        if (gridsBehind.length) {
+            Promise.all(applied).then(() => gridsBehind.forEach((el) => {
+                if (el.isConnected === false) return;
+                try { _request(el); } catch (e) { console.error('[MadWire] grade atrás da camada:', e); }
+            }));
         }
     }
 

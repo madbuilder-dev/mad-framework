@@ -1303,7 +1303,7 @@ const Mad = {
         // (fórum #575) chega aqui, não no go(): no app gerado a classe da tela
         // é global e o `navigate` dela vira Mad.get. Lido antes do primeiro
         // await — window.event só vale durante o despacho do clique.
-        const fromLayer = (target || (params && (params._mad_origin || params._field_name))) ? null : this._triggerLayer();
+        const fromLayer = (target || (params && (params._mad_origin || params._field_name))) ? null : this._replaceableLayer();
 
         MadLoader.show();
         try {
@@ -1719,6 +1719,9 @@ const Mad = {
         // aberto a partir de um combo (_mad_origin/_field_name) devolve a option
         // ao combo de origem: ele precisa continuar vivo, então não fecha nada.
         const fromLayer = (params._mad_origin || params._field_name) ? null : this._triggerLayer();
+        // A mesma tela troca a camada no lugar só com o clique da própria tela
+        // da camada, não de uma embutida nela (fórum #591).
+        const sameFrom = fromLayer ? this._replaceableLayer() : null;
         // O PHP (MadAction) ja entrega a URL amigavel pronta (/app/slug)
         // — usamos ela direto pro fetch (com X-Mad-Partial pra receber fragmento,
         // nao o casco). A identidade da aba (cls) continua vindo separada, so pro
@@ -1743,7 +1746,7 @@ const Mad = {
 
             if (wrapper && (wrapper.dataset.madWrapper === 'drawer' || wrapper.dataset.madWrapper === 'modal')) {
                 // Overlay: injeta no body (mesmo fluxo do overlay())
-                this._mountLayer(html, this._sameScreenLayer(fromLayer, wrapper));
+                this._mountLayer(html, this._sameScreenLayer(sameFrom, wrapper));
             } else {
                 // Pagina INTERNA aberta de DENTRO de uma tela (botao Novo/Editar,
                 // voltar): com as abas ligadas troca o conteudo da aba ATIVA
@@ -1941,11 +1944,35 @@ const Mad = {
      * ações da grid, Alpine) não passam o elemento; window.event, sim.
      */
     _triggerLayer() {
+        const t = this._triggerEl();
+        return t && t.closest ? t.closest('[data-mad-overlay]') : null;
+    },
+
+    /** Elemento do CLIQUE sendo despachado agora (nó de texto → o pai), ou null. */
+    _triggerEl() {
         const ev = window.event;
         if (!ev || ev.type !== 'click') return null;
         let t = ev.target;
         if (t && t.nodeType !== 1) t = t.parentElement;
-        return t && t.closest ? t.closest('[data-mad-overlay]') : null;
+        return t || null;
+    },
+
+    /**
+     * Camada que a mesma tela pode trocar no lugar ({@see _sameScreenLayer()}):
+     * a do clique, só se ele veio da PRÓPRIA tela da camada. Clique numa tela
+     * embutida nela (<mad-transporter>, aba de banco, detalhe da linha) abre
+     * por cima: o Novo da lista embutida no formulário que abre esse mesmo
+     * formulário trocava a janela de fora e, ao salvar, não sobrava lista
+     * para mostrar o registro (fórum #591).
+     */
+    _replaceableLayer() {
+        const t = this._triggerEl();
+        const layer = t && t.closest ? t.closest('[data-mad-overlay]') : null;
+        if (!layer) return null;
+        const embedSel = (typeof MadOverlayEsc !== 'undefined' && MadOverlayEsc.EMBED)
+            || '.mad-transporter, .mad-dbtabs-pane, .mad-dg-attach-body';
+        const embed = t.closest(embedSel);
+        return embed && embed.closest('[data-mad-overlay]') === layer ? null : layer;
     },
 
     /**
@@ -2395,7 +2422,8 @@ const Mad = {
      * Cortina/modal que gravou e fechou (`toast` de sucesso + `closeDrawer()`)
      * sem dizer à tela de trás o que mudou (`manageRow`, `removeRow`,
      * `refreshScreen`, redirect): as telas com listagem POR TRÁS da camada
-     * relêem, como o `<mad-calendar>` já fazia (fw#519). Fechar sem gravar
+     * relêem, como o `<mad-calendar>` já fazia (fw#519) — também a listagem
+     * de outra camada aberta por baixo (fórum #591). Fechar sem gravar
      * (Cancelar, sem aviso de sucesso) não relê nada.
      */
     _gridsBehindToRefresh(ops, scope) {
@@ -2410,6 +2438,16 @@ const Mad = {
         let found = [...document.querySelectorAll('[mad-component]')].filter((el) =>
             el !== own && !layer.contains(el) && !el.closest('[data-mad-overlay]') && el.querySelector('.mad-dg-wrap'));
         found = found.filter((el) => !found.some((other) => other !== el && other.contains(el)));
+        // Listagem numa OUTRA camada aberta por trás (a lista embutida no
+        // modal de baixo, fórum #591): relê só a tela que desenha a grade, não
+        // a de fora — ela pode ser um formulário com alteração não salva.
+        const behind = found.slice();
+        [...document.querySelectorAll('.mad-dg-wrap')].forEach((grid) => {
+            if (layer.contains(grid) || !grid.closest('[data-mad-overlay]')) return;
+            if (behind.some((el) => el.contains(grid))) return;
+            const comp = grid.closest('[mad-component]');
+            if (comp && comp !== own && !layer.contains(comp) && !found.includes(comp)) found.push(comp);
+        });
         return found;
     },
 

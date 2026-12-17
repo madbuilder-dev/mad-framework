@@ -2511,11 +2511,17 @@ function _madSelectFactory() {
             this._posV;
             if (!this.open) return {};
             if (this._isTouch) {
-                var a = this.touchAnchor;
+                var a = this.touchAnchor, rt = this._ctrlRect, livre = 0;
+                // Folha no pé da tela: com espaço embaixo do campo ela para ali e
+                // não cobre o campo nem a busca. Opção comprida quebra em linhas e
+                // a folha ficava alta o bastante para tapar o campo (fórum #591).
+                // Sem espaço (campo perto do pé), segue a folha padrão.
+                if (!a && rt) livre = Math.round(window.innerHeight - rt.bottom - 8);
                 return {
                     '--mad-sel-anchor-top': a ? a.top + 'px' : '',
                     '--mad-sel-anchor-max-h': a ? a.maxH + 'px' : '',
                     '--mad-sel-anchor-shift': a && a.up ? '-100%' : '',
+                    '--mad-sel-sheet-max-h': livre >= 200 ? livre + 'px' : '',
                 };
             }
             var r = this._ctrlRect;
@@ -2524,7 +2530,11 @@ function _madSelectFactory() {
             // var(--mad-z-float) }` no CSS. Inline vence regra sem !important,
             // então o 9999 cravado aqui bloqueava qualquer rebase de camada —
             // era por isso que a lista abria ATRÁS do quick-form popover.
-            var o = { position: 'fixed', left: r.left + 'px', 'min-width': r.width + 'px' };
+            // Largura: a do campo; campo estreito abre até 320 px. Opção comprida
+            // quebra em linhas (CSS) — sem teto a lista crescia até o tamanho do
+            // texto, passava da janela/modal e era empurrada para a esquerda do
+            // campo (fórum #591).
+            var o = { position: 'fixed', left: r.left + 'px', 'min-width': r.width + 'px', 'max-width': Math.max(r.width, 320) + 'px' };
             // flip pra cima se não couber abaixo
             if (r.bottom + 280 > window.innerHeight && r.top > 300) o.bottom = (window.innerHeight - r.top + 4) + 'px';
             else o.top = (r.bottom + 4) + 'px';

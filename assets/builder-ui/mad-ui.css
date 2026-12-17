@@ -1809,7 +1809,9 @@ textarea.mad-textarea:read-only:focus {
   border-radius: 2px;
   padding: 0 1px;
 }
-.mad-sel-option-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Opção comprida quebra em linhas: a lista fica na largura do campo em vez de
+   passar da janela ou do modal (fórum #591). */
+.mad-sel-option-text { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 /* <mad-option-highlights>: destaque da opção por condição — o par do
    <mad-row-highlights> da grade, com o mesmo fundo (cor do tom misturada ao
    transparente; os *-subtle somem sobre branco). O JS marca a linha da lista com
@@ -1913,7 +1915,8 @@ html[data-theme="dark"] .mad-sel-option[data-mad-hl="row"].is-active {
   left: 0 !important; right: 0 !important; bottom: 0 !important;
   top: auto !important;
   width: 100%; min-width: 0 !important;
-  max-height: 55vh;
+  /* O JS passa a altura livre embaixo do campo: a folha não cobre o campo. */
+  max-height: min(var(--mad-sel-sheet-max-h, 55vh), 55vh);
   border-radius: var(--mad-radius) var(--mad-radius) 0 0;
   border-bottom: 0;
 }

@@ -12,6 +12,14 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.422.2] — 2026-12-17
+
+### Correções
+
+- **Listagem (grid):** o Novo de uma listagem embutida com `<mad-transporter>` num formulário em cortina ou janela trocava o formulário de fora pelo cadastro novo. Agora o cadastro abre por cima e o formulário de fora continua aberto.
+- **Listagem (grid):** ao salvar e fechar uma cortina ou janela, a listagem de trás não mostrava o registro salvo, inclusive a embutida na janela de baixo. Agora ela é relida sozinha.
+- **Combo:** com opções de texto comprido, a lista ficava mais larga que o campo, passava da borda da janela e começava fora do campo. Agora ela abre alinhada ao campo, na largura dele, e o texto quebra em linhas; no celular, não cobre mais o campo.
+
 ## [5.422.1] — 2026-12-17
 
 ### Melhorias
