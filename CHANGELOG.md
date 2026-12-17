@@ -12,6 +12,16 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.417.2] — 2026-12-16
+
+### Correções
+
+- **Autenticação:** ninguém entrava no app quando a tabela que liga usuário e unidade também tinha a coluna `tenant_id`. O login, o login pela API e a troca de empresa e de unidade voltam a funcionar.
+
+### Atenção
+
+- **Autenticação:** cópia editada no Studio do `User.php`, `SessionProfile.php`, `ChangeTenantForm.php` ou `SwitchUnitForm.php` não recebe a correção. Em **Arquivos customizados**, restaure para o template e refaça a sua mudança.
+
 ## [5.417.1] — 2026-12-16
 
 ### Correções
