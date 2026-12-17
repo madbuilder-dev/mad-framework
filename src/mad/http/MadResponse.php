@@ -1071,6 +1071,25 @@ class MadResponse
     }
 
     /**
+     * Vários itens de uma vez no MadDetailForm (`multi-add` com before-add,
+     * fórum #593): as linhas que o before-add aceitou entram juntas. Com
+     * `$refused` (posição da linha recusada no pedido), nenhuma entra e o
+     * navegador diz qual item foi recusado.
+     *
+     * @param list<array<string,mixed>> $rows
+     */
+    public function dfAddMany(string $detailName, array $rows, ?int $refused = null): static
+    {
+        $this->ops[] = [
+            'op'      => 'df_add_many',
+            'target'  => $detailName,
+            'rows'    => array_values($rows),
+            'refused' => $refused,
+        ];
+        return $this;
+    }
+
+    /**
      * Instrui o MadDetailForm a remover uma row da listagem.
      *
      * @param string $detailName  Nome do detail-form

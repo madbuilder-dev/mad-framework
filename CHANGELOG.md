@@ -12,6 +12,17 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.421.0] — 2026-12-17
+
+### Novidades
+
+- **Detalhe:** `multi-add` no combo do editor da linha transforma o campo numa lista com caixas de marcar, busca e "Marcar todos". Cada item marcado entra como uma linha, com os outros campos iguais em todas.
+- **Detalhe:** com `multi-add`, item que já está na lista é ignorado com um aviso de quantos foram; se o `before-add` recusar um item, nenhum entra e o aviso diz qual. Editar uma linha continua com o combo de um valor.
+
+### Correções
+
+- **Campos:** no tema escuro, a caixa de marcar marcada mostra o visto. Antes ficava só um quadrado claro.
+
 ## [5.420.0] — 2026-12-17
 
 ### Novidades

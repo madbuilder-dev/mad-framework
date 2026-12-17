@@ -556,6 +556,30 @@
     // lidos pelo compilador. Sem nenhum, a config sai como antes.
     $_dfKeep = array_values(array_filter(array_map('strval', (array) ($keepFields ?? [])), fn ($f) => $f !== ''));
     if ($_dfKeep) $alpineCfg['keepFields'] = $_dfKeep;
+    // "Permitir marcar vários" (fórum #593): na linha nova, o combo `multi-add`
+    // do editor vira a lista com caixas de marcar ($_dfMultiPanel, que o
+    // madDetailForm põe no lugar do combo). Sem o atributo, nada muda.
+    $_dfMulti = is_string($multiAdd ?? null) ? trim($multiAdd) : '';
+    $_dfMultiPanel = '';
+    if ($_dfMulti !== '') {
+        $alpineCfg['multiAdd'] = $_dfMulti;
+        $_dfMultiSearch = e(mad_t('mad.ui.search_dots'));
+        $_dfMultiAll    = e(mad_t('mad.ui.multi_add_all'));
+        $_dfMultiEmpty  = e(mad_t('mad.ui.multi_add_empty'));
+        $_dfMultiCount  = e(json_encode(mad_t('mad.checklist.counter'), JSON_UNESCAPED_UNICODE));
+        $_dfMultiPanel  = '<div class="mad-df-multi" data-mad-df-multi="' . e($_dfMulti) . '" x-show="multiOn()" x-cloak>'
+            . '<div class="mad-df-multi-bar">'
+            . '<div class="mad-df-multi-search-wrap"><i data-lucide="search" class="mad-df-multi-search-icon" style="width:13px;height:13px;"></i>'
+            . '<input type="search" class="mad-df-multi-search" placeholder="' . $_dfMultiSearch . '" aria-label="' . $_dfMultiSearch . '" x-model="multiQuery" @keydown.enter.prevent.stop></div>'
+            . '<label class="mad-checkbox-wrap mad-df-multi-all"><input type="checkbox" class="mad-checkbox" :checked="multiAllChecked()" x-effect="$el.indeterminate = multiSomeChecked()" :disabled="!multiShown().length" @change="multiToggleAll($event.target.checked)"><span class="mad-checkbox-box"></span><span class="mad-checkbox-label">' . $_dfMultiAll . '</span></label>'
+            . '<span class="mad-df-multi-count" aria-live="polite" x-text="' . $_dfMultiCount . '.replace(\':n\', multiPicks.length).replace(\':total\', multiOpts.length)"></span>'
+            . '</div>'
+            . '<div class="mad-df-multi-list" role="group">'
+            . '<template x-for="o in multiShown()" :key="o.value"><label class="mad-checkbox-wrap mad-df-multi-item"><input type="checkbox" class="mad-checkbox" :checked="multiPicks.includes(o.value)" @change="multiToggle(o.value, $event.target.checked)"><span class="mad-checkbox-box"></span><span class="mad-checkbox-label" x-text="o.text"></span></label></template>'
+            . '<div class="mad-df-multi-empty" x-show="!multiShown().length">' . $_dfMultiEmpty . '</div>'
+            . '</div>'
+            . '</div>';
+    }
     $alpineCfg = json_encode($alpineCfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
     $_dfFileCols = [];
@@ -746,7 +770,7 @@
          fecha no X, no Esc, em Cancelar e ao adicionar/atualizar. --}}
     <x-modal :name="$dfOverlayName" :title="$formTitle ?: 'Detalhe'" :size="$dfModalSize" :close-on-backdrop="false">
         <div data-df-fields data-df-name="{{ $name }}" @keydown.enter.prevent="addOrUpdate()">
-            {!! $formHtml !!}
+            {!! $formHtml !!}{!! $_dfMultiPanel !!}
         </div>
         <div class="mad-df-form-actions">
             <button type="button" class="mad-btn mad-btn-primary" @click="addOrUpdate()">
@@ -772,7 +796,7 @@
     {{-- Idem modal: clique fora não fecha a cortina do item. --}}
     <x-drawer :name="$dfOverlayName" :title="$formTitle ?: 'Detalhe'" :size="$dfDrawerSize" :close-on-backdrop="false">
         <div data-df-fields data-df-name="{{ $name }}" @keydown.enter.prevent="addOrUpdate()">
-            {!! $formHtml !!}
+            {!! $formHtml !!}{!! $_dfMultiPanel !!}
         </div>
         <div class="mad-df-form-actions">
             <button type="button" class="mad-btn mad-btn-primary" @click="addOrUpdate()">
@@ -786,7 +810,7 @@
 
     <div class="mad-df-form-inline mad-card{{ $_dfAddInline ? ' mad-df-form-inline--add-inline' : '' }}">
         <div data-df-fields data-df-name="{{ $name }}">
-            {!! $formHtml !!}
+            {!! $formHtml !!}{!! $_dfMultiPanel !!}
         </div>
         <div class="mad-df-form-actions">
             <button type="button" class="mad-btn mad-btn-primary" @click="addOrUpdate()"

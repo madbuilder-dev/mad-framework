@@ -15884,6 +15884,13 @@ document.addEventListener('alpine:init', () => {
             ? crypto.randomUUID()
             : (Date.now().toString(36) + Math.random().toString(36).slice(2));
 
+        // "Permitir marcar vários" (fórum #593): busca sem diferença de
+        // maiúscula, acento e pontuação; e o teto de itens por Adicionar (o
+        // mesmo do servidor, MadComponentHandler::DF_BATCH_MAX).
+        const _dfFold = (t) => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const DF_MULTI_MAX = 1000;
+
         // Condição `when-*`/`disabled-*` de uma ação da linha ({field, op,
         // value}) — gêmeo do HighlightRules::evalCond do servidor (fw#363).
         const _dfActCond = (row, c) => {
@@ -15975,6 +15982,15 @@ document.addEventListener('alpine:init', () => {
             // a troca das linhas pelo servidor (outro registro) zeram.
             _keepFields: (cfg.keepFields || []).map(f => String(f).replace(/\[\]$/, '')).filter(f => f !== ''),
             _kept:     null,
+            // "Permitir marcar vários" (`multi-add`, fórum #593): o combo do
+            // editor que, na linha nova, vira a lista com caixas. `multiOpts` são
+            // as opções do <select> dele (a cascata e as regras de carregamento
+            // já valem); `multiPicks`, os valores marcados.
+            multiAdd:   String(cfg.multiAdd || ''),
+            multiOpts:  [],
+            multiPicks: [],
+            multiQuery: '',
+            _multiPending: null,
             beforeAdd:    cfg.beforeAdd || '',    // método PHP para validação server-side
             beforeDelete: cfg.beforeDelete || '', // método PHP para validação server-side ao deletar
             // Ao totalizar (fórum #554): método PHP chamado com os totais das
@@ -16002,7 +16018,7 @@ document.addEventListener('alpine:init', () => {
                 this._root = this.$el;
                 this._resetForm();
                 // Bind pode precisar aguardar modal/drawer renderizar
-                this.$nextTick(() => this._bindFormInputs());
+                this.$nextTick(() => { this._bindFormInputs(); this._multiMount(); });
                 // Fórum #291: as linhas carregadas (e as novas) seguem o formulário principal.
                 this._bindMaster();
                 this.$nextTick(() => this._recalcAll());
@@ -16407,6 +16423,11 @@ document.addEventListener('alpine:init', () => {
                     this.formData[k] = c.default ?? '';
                 });
                 this.editIndex = -1;
+                if (this.multiAdd) {
+                    this.multiPicks = [];
+                    this.multiQuery = '';
+                    this._multiApplyMode();
+                }
                 const fresh = this.formData;
                 this.$nextTick(() => {
                     // Só na linha nova: se um editRow() entrou antes deste
@@ -16754,6 +16775,9 @@ document.addEventListener('alpine:init', () => {
                     c.querySelectorAll('.mad-error[data-field-error]').forEach(el => { el.textContent = ''; el.classList.remove('mad-error'); });
                 });
 
+                // Itens marcados na lista do `multi-add`: uma linha por item.
+                if (this.multiOn() && this.multiPicks.length) return this._multiAdd();
+
                 // Obrigatório vazio no sub-formulário segura a linha aqui, com o
                 // aviso no campo — antes ela entrava em branco e o Salvar a
                 // descartava em silêncio (fw#305). Vale também com before-add.
@@ -16805,6 +16829,250 @@ document.addEventListener('alpine:init', () => {
                 this._resetForm();
                 this._closeFormOverlay();
                 this.$nextTick(() => { if (typeof _madLucide === 'function') _madLucide(); });
+            },
+
+            // ── Vários itens de uma vez (`multi-add`, fórum #593) ─────────
+            // Na linha nova o combo marcado vira a lista com caixas (o painel
+            // [data-mad-df-multi] que o Blade põe no editor e o _multiMount leva
+            // para o lugar do combo). Editar usa o combo simples, de um valor.
+            multiOn() {
+                return !!this.multiAdd && this.editIndex < 0;
+            },
+
+            /** O <select> do combo `multi-add` no editor. */
+            _multiSelect() {
+                if (!this.multiAdd) return null;
+                const c = this._getFieldsContainer();
+                if (!c || !c.querySelectorAll) return null;
+                return Array.from(c.querySelectorAll('[name]')).find(el => el.tagName === 'SELECT'
+                    && el.getAttribute('name') === this.multiAdd
+                    && !(el.closest && el.closest('[data-mad-fl-nested]'))) || null;
+            },
+
+            _multiMount() {
+                if (!this.multiAdd || this._multiSel) return;
+                const sel = this._multiSelect();
+                if (!sel) return;
+                this._multiSel = sel;
+                const c = this._getFieldsContainer();
+                const panel = c && c.querySelector ? c.querySelector('[data-mad-df-multi]') : null;
+                if (panel && sel.closest) {
+                    // Logo depois do combo (ou da linha dele com o "+" de cadastrar).
+                    const anchor = sel.closest('.mad-combo-create-row') || sel.closest('.mad-sel') || sel;
+                    if (anchor.parentNode && typeof anchor.after === 'function') anchor.after(panel);
+                    const field = sel.closest('.mad-field');
+                    const label = field ? field.querySelector('.mad-label') : null;
+                    const list  = panel.querySelector('.mad-df-multi-list');
+                    if (list && label) list.setAttribute('aria-label', String(label.textContent || '').replace(/\s*\*\s*$/, '').trim());
+                }
+                // As opções mudam com a cascata do pai e com o "+" de cadastrar.
+                if (typeof MutationObserver === 'function') {
+                    new MutationObserver(() => this._multiSync()).observe(sel, { childList: true, subtree: true });
+                }
+                this._multiSync();
+                this._multiApplyMode();
+            },
+
+            /** Opções do combo → lista; marca que sumiu da lista sai. */
+            _multiSync() {
+                const sel = this._multiSel;
+                if (!sel) return;
+                const opts = [];
+                const seen = new Set();
+                Array.from(sel.options || []).forEach(o => {
+                    const v = String(o.value == null ? '' : o.value);
+                    if (v === '' || o.disabled || seen.has(v)) return;
+                    if (o.hasAttribute && (o.hasAttribute('data-mad-options-error') || o.hasAttribute('data-mad-synthetic'))) return;
+                    seen.add(v);
+                    opts.push({ value: v, text: String(o.textContent || '').trim() || v });
+                });
+                this.multiOpts = opts;
+                if (this.multiPicks.some(v => !seen.has(v))) this.multiPicks = this.multiPicks.filter(v => seen.has(v));
+                this._multiApplyMode();
+            },
+
+            /** Linha nova: a lista no lugar do combo. Edição: o combo. */
+            _multiApplyMode() {
+                const sel = this._multiSel;
+                if (!sel) return;
+                const on = this.multiOn();
+                const field = sel.closest ? sel.closest('.mad-field') : null;
+                if (field && field.classList) field.classList.toggle('mad-df-multi-on', on);
+                const w = sel._madSelect && sel._madSelect.wrapper;
+                if (w && w.style) w.style.display = on ? 'none' : '';
+            },
+
+            multiShown() {
+                const q = _dfFold(this.multiQuery);
+                if (!q) return this.multiOpts;
+                return this.multiOpts.filter(o => _dfFold(o.text).includes(q));
+            },
+
+            multiToggle(value, on) {
+                const v = String(value);
+                const has = this.multiPicks.includes(v);
+                if (on && !has) this.multiPicks = [...this.multiPicks, v];
+                else if (!on && has) this.multiPicks = this.multiPicks.filter(x => x !== v);
+            },
+
+            /** "Marcar todos": só os que a busca mostra. */
+            multiToggleAll(on) {
+                const shown = this.multiShown().map(o => o.value);
+                this.multiPicks = on
+                    ? Array.from(new Set([...this.multiPicks, ...shown]))
+                    : this.multiPicks.filter(v => !shown.includes(v));
+            },
+
+            multiAllChecked() {
+                const shown = this.multiShown();
+                return shown.length > 0 && shown.every(o => this.multiPicks.includes(o.value));
+            },
+
+            multiSomeChecked() {
+                const shown = this.multiShown();
+                const n = shown.filter(o => this.multiPicks.includes(o.value)).length;
+                return n > 0 && n < shown.length;
+            },
+
+            _multiNotice(msg, type = 'info') {
+                if (typeof window.madToast === 'function') window.madToast(msg, type);
+            },
+
+            /**
+             * Adicionar com itens marcados: uma linha por item, na ordem da
+             * lista. Os outros campos do editor vão iguais em todas; a fórmula
+             * de cada coluna é calculada linha a linha. Item que já está na
+             * lista (mesmo valor no campo) fica de fora, com aviso. Com
+             * before-add, vai tudo num pedido só e a resposta (op
+             * `df_add_many`) inclui todas ou nenhuma.
+             */
+            _multiAdd() {
+                const field = this.multiAdd;
+                const sel = this._multiSel || this._multiSelect();
+                const picked = new Set(this.multiPicks);
+                const order = this.multiOpts.filter(o => picked.has(o.value));
+                if (!order.length) return;
+                if (order.length > DF_MULTI_MAX) {
+                    this._multiNotice(madT('df_multi_too_many', 'Marque no máximo :max itens de uma vez.', { max: DF_MULTI_MAX }), 'warning');
+                    return;
+                }
+
+                // O obrigatório do combo vê o 1º marcado; o resto do editor
+                // passa pela trava de sempre. Depois o combo volta vazio.
+                const setSel = (v) => {
+                    if (!sel) return;
+                    if (sel._madSelect) sel._madSelect.setValue(v, true); else sel.value = v;
+                };
+                setSel(order[0].value);
+                const fields = this._getFieldsContainer();
+                const blocked = !!(fields && window._madWhen && typeof window._madWhen.blockEditor === 'function'
+                    && window._madWhen.blockEditor(fields));
+                if (!blocked) this._collectFormData();
+                setSel('');
+                if (blocked) return;
+
+                const have = new Set(this.rows.map(r => String(r && r[field] != null ? r[field] : '')));
+                const fresh = order.filter(o => !have.has(o.value));
+                const ignored = order.length - fresh.length;
+                if (!fresh.length) {
+                    this._multiNotice(madT('df_multi_all_present', 'Os itens marcados já estão na lista.'));
+                    return;
+                }
+
+                if (!this.labels) this.labels = {};
+                const labels = (this.labels[field] = this.labels[field] || {});
+                const rows = fresh.map(o => {
+                    labels[o.value] = o.text;
+                    const row = { ...this.formData, [field]: o.value };
+                    this._applyEvaluates(row);
+                    return row;
+                });
+
+                if (this.beforeAdd) {
+                    const w = this._getComponentWrapper();
+                    if (w) {
+                        this._multiPending = { ignored, texts: fresh.map(o => o.text) };
+                        MadWire.call(w, '_madDfAddMany', [{ detail: this.name, method: this.beforeAdd, rows }]);
+                        return; // A resposta vem via op df_add_many
+                    }
+                    console.error('[madDetailForm] before-add="' + this.beforeAdd
+                        + '": wrapper [mad-component] nao encontrado no detail "'
+                        + this.name + '" — inserindo client-side (fail-open).');
+                }
+
+                rows.forEach(row => { row.__id = _uuid(); });
+                this._captureRowFilesMany(rows);
+                this._multiCommit(rows, ignored);
+            },
+
+            /** Resposta do before-add em lote (op `df_add_many`). */
+            _multiApply(rows, refused) {
+                const pend = this._multiPending || { ignored: 0, texts: [] };
+                this._multiPending = null;
+                if (refused !== null && refused !== undefined) {
+                    const item = (pend.texts && pend.texts[refused]) || '';
+                    this._multiNotice(madT('df_multi_refused', 'Nenhum item foi incluído: “:item” foi recusado.', { item }), 'warning');
+                    return;
+                }
+                this._multiCommit((rows || []).map(r => ({ ...r, __id: (r && r.__id) || _uuid() })), pend.ignored || 0);
+            },
+
+            _multiCommit(rows, ignored) {
+                const start = this.rows.length;
+                rows.forEach(r => this.rows.push(r));
+                // Elementos do array (o proxy reativo), como no Adicionar de um item.
+                const added = this.rows.slice(start);
+                if (added.length) {
+                    this._rememberKept(added[added.length - 1]);
+                    this._revealAddedRow();
+                    this._resolveDisplayMany(added);
+                }
+                this._resetForm();
+                this._closeFormOverlay();
+                if (ignored > 0) {
+                    this._multiNotice(ignored === 1
+                        ? madT('df_multi_ignored_one', '1 item já estava na lista e foi ignorado.')
+                        : madT('df_multi_ignored_many', ':n itens já estavam na lista e foram ignorados.', { n: ignored }));
+                }
+                this.$nextTick(() => { if (typeof _madLucide === 'function') _madLucide(); });
+            },
+
+            /** Arquivo do editor: o mesmo em cada linha incluída junto. */
+            _captureRowFilesMany(rows) {
+                if (!rows.length) return;
+                const first = rows[0];
+                this._captureRowFiles(first, first.__id);
+                const files = window.__madFlFiles;
+                if (!files || rows.length < 2) return;
+                const prefix = this.name + '__' + first.__id + '__';
+                Object.keys(files).forEach(k => {
+                    if (k.indexOf(prefix) !== 0) return;
+                    const col = k.slice(prefix.length);
+                    rows.slice(1).forEach(r => {
+                        files[this.name + '__' + r.__id + '__' + col] = files[k].slice();
+                        r[col] = first[col];
+                    });
+                });
+            },
+
+            /** Apresentação (coluna de outra tabela, formatador) de várias linhas, num pedido só. */
+            _resolveDisplayMany(rows) {
+                if (rows.length === 1) { this._resolveDisplay(rows[0]); return; }
+                const cols = this._displayCols();
+                const fmt  = this._fmtCols();
+                if ((!cols.length && !fmt.length) || !rows.length) return;
+                const w = this._getComponentWrapper();
+                if (!w || typeof MadWire === 'undefined') return;
+                const items = rows.map(row => {
+                    cols.forEach(f => { delete row[f]; });
+                    if (fmt.length) delete row.__fmt;
+                    return { row_id: row.__id, row: { ...row } };
+                });
+                try {
+                    MadWire.call(w, '_madDfResolveDisplay', [{ detail: this.name, rows: items }]);
+                } catch (e) {
+                    console.error('[madDetailForm] _resolveDisplayMany:', e);
+                }
             },
 
             // Altura da lista (`height`, fórum #565): a lista rola por dentro, e
@@ -16863,6 +17131,7 @@ document.addEventListener('alpine:init', () => {
 
             editRow(index) {
                 this.editIndex = index;
+                if (this.multiAdd) this._multiApplyMode(); // editar: o combo simples, de um valor
                 this.formData = { ...this.rows[index] };
                 const editing = this.formData;
                 this.$nextTick(() => {

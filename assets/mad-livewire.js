@@ -1231,6 +1231,22 @@ const MadWire = (() => {
                     }
                 } catch(e) { console.error('[MadWire] df_add error:', e); }
             }
+        } else if (op.op === 'df_add_many') {
+            // Vários itens de uma vez (`multi-add` com before-add, fórum #593):
+            // as linhas aceitas entram juntas; com `refused`, nenhuma entra e o
+            // aviso diz qual item foi recusado.
+            const df = _ownedNode(wrapper, `[data-mad-df-name="${op.target}"]`);
+            if (!df) {
+                console.warn('[MadWire] df_add_many: detail-form "' + op.target + '" não encontrado no componente — as linhas não foram inseridas.');
+            } else if (window.Alpine) {
+                try {
+                    const ad = Alpine.$data(df);
+                    if (ad && typeof ad._multiApply === 'function') {
+                        ad._multiApply(Array.isArray(op.rows) ? op.rows : [], op.refused);
+                        if (typeof _madLucide === 'function') _madLucide();
+                    }
+                } catch(e) { console.error('[MadWire] df_add_many error:', e); }
+            }
         } else if (op.op === 'df_delete') {
             // Remove uma row do detail-form (resposta do before-delete)
             const df = _ownedNode(wrapper, `[data-mad-df-name="${op.target}"]`);

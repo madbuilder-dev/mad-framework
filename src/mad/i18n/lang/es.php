@@ -1096,6 +1096,9 @@ return [
             'no_files_in_row'           => 'Ningún archivo en esta fila',
             'no_items'                  => 'Ningún elemento',
             'no_items_added'            => 'Ningún elemento agregado',
+            // "Permitir marcar vários" no editor do Detail Form (fórum #593).
+            'multi_add_all'             => 'Seleccionar todos',
+            'multi_add_empty'           => 'No hay opciones para marcar',
             'now'                       => 'Ahora',
             'open_color_picker'         => 'Abrir selector de color',
             'or_click_to_select'        => 'o haga clic para seleccionar',
@@ -1170,6 +1173,12 @@ return [
 
         // Textos de interface do JavaScript (mad-ui.js, mad.js, mad-livewire.js, casco). Viram window.MAD_I18N fora do pt-BR; o pt-BR é o texto do próprio código.
         'js' => [
+            // Detail Form, vários itens de uma vez (fórum #593).
+            'df_multi_ignored_one' => '1 elemento ya estaba en la lista y se omitió.',
+            'df_multi_ignored_many' => ':n elementos ya estaban en la lista y se omitieron.',
+            'df_multi_all_present' => 'Los elementos marcados ya están en la lista.',
+            'df_multi_refused' => 'No se agregó ningún elemento: “:item” fue rechazado.',
+            'df_multi_too_many' => 'Marque como máximo :max elementos a la vez.',
             'confirm' => 'Confirmar',
             'doc_bad_cnpj'              => 'CNPJ no válido: revise el número ingresado.',
             'doc_bad_cpf'               => 'CPF no válido: revise el número ingresado.',

@@ -1509,6 +1509,11 @@ class MadGridCompiler
         // Só a lista de nomes vai ao componente (e dele à config do Alpine); a
         // tag do campo sai sem o atributo. Sem nenhum, a tela compila como antes.
         $keepFields = static::detailKeepFields($fieldSlot);
+        // "Permitir marcar vários" (fórum #593): o combo do editor com
+        // `multi-add` vira, na linha nova, uma lista com caixas de marcar, e o
+        // Adicionar inclui uma linha por item marcado. Só o nome do campo vai ao
+        // componente; sem o atributo, a tela compila como antes.
+        $multiAdd = static::detailMultiAddField($fieldSlot);
 
         // Auto-wrap em <mad-form-grid> — opt-out via form-layout="custom" (ou "none")
         // e skip automatico quando o usuario ja declarou um container de layout conhecido
@@ -1624,6 +1629,7 @@ class MadGridCompiler
              . "'beforeDelete' => " . static::qs($beforeDelete) . ", "
              . ($onTotalize !== '' ? "'onTotalize' => " . static::qs($onTotalize) . ", " : '')
              . ($keepFields ? "'keepFields' => [" . implode(', ', array_map(static fn (string $f): string => static::qs($f), $keepFields)) . "], " : '')
+             . ($multiAdd !== '' ? "'multiAdd' => " . static::qs($multiAdd) . ", " : '')
              . "'model' => " . static::qs($model) . ", "
              . "'foreignKey' => " . static::qs($foreignKey) . ", "
              . "'database' => " . static::qs($detailDb) . ", "
@@ -1680,6 +1686,55 @@ class MadGridCompiler
                 // Tira o atributo literal; texto entre aspas ou em {{ }} não é atributo.
                 $run = preg_replace_callback(
                     '/\{\{[\s\S]*?\}\}|\{!![\s\S]*?!!\}|"[^"]*"|\'[^\']*\'|(\s+keep-value(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'))?)(?![\w-])/',
+                    static fn (array $a): string => isset($a[1]) && $a[1] !== '' ? '' : $a[0],
+                    $m[2]
+                );
+
+                return '<mad-' . $m[1] . $run;
+            },
+            $slot
+        );
+
+        return $out;
+    }
+
+    /**
+     * O combo do `<mad-detail-fields>` marcado com `multi-add` ("Permitir
+     * marcar vários", fórum #593): na linha nova ele vira uma lista com caixas
+     * de marcar e o Adicionar inclui uma linha por item marcado. Vale o
+     * primeiro; o atributo sai de toda tag de campo (marcado ou não), e o campo
+     * desenha como sempre.
+     *
+     * Só combo de um valor: `<mad-select-field>`, `<mad-dbcombo-field>` e
+     * `<mad-dbselect-field>`. Ficam de fora: valor desligado (`false`, `0`,
+     * `off`, `no`), atributo por expressão (`:multi-add`), nome por expressão
+     * (`:name`) e seleção múltipla (`name[]`, `multiple`).
+     */
+    protected static function detailMultiAddField(string &$slot): string
+    {
+        if (stripos($slot, 'multi-add') === false) {
+            return '';
+        }
+        $out  = '';
+        $slot = preg_replace_callback(
+            '/<mad-([a-z][a-z0-9-]*-field)(?![\w-])(' . self::ATTR_RUN_SC . ')/i',
+            static function (array $m) use (&$out): string {
+                $attrs = static::parseAttrs($m[2]);
+                if (!isset($attrs['multi-add'])) {
+                    return $m[0];
+                }
+                $ma    = $attrs['multi-add'];
+                $on    = $ma['type'] === 'bool' || ($ma['type'] === 'string'
+                    && !in_array(strtolower(trim((string) $ma['value'])), ['', 'false', '0', 'off', 'no'], true));
+                $name  = trim(static::str($attrs, 'name', ''));
+                $combo = (bool) preg_match('/^(select|dbcombo|dbselect)-field$/i', $m[1]);
+                $multi = static::has($attrs, 'multiple') || str_ends_with($name, '[]');
+                if ($on && $out === '' && $combo && !$multi && $name !== '' && preg_match('/^[A-Za-z_][\w.-]*$/', $name)) {
+                    $out = $name;
+                }
+                // Tira o atributo literal; texto entre aspas ou em {{ }} não é atributo.
+                $run = preg_replace_callback(
+                    '/\{\{[\s\S]*?\}\}|\{!![\s\S]*?!!\}|"[^"]*"|\'[^\']*\'|(\s+multi-add(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'))?)(?![\w-])/',
                     static fn (array $a): string => isset($a[1]) && $a[1] !== '' ? '' : $a[0],
                     $m[2]
                 );

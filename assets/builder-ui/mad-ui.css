@@ -4613,13 +4613,15 @@ input[type="checkbox"].mad-checkbox::before { display: none; content: none; }
   background: var(--mad-primary);
   border-color: var(--mad-primary);
 }
+/* Visto no tom de primeiro plano do primário, como o traço do meio marcado:
+   no escuro o primário é claro e o branco fixo sumia (fórum #593). */
 .mad-checkbox:checked ~ .mad-checkbox-box::after {
   content: '';
   display: block;
   width: 9px;
   height: 5px;
-  border-left: 2px solid #fff;
-  border-bottom: 2px solid #fff;
+  border-left: 2px solid var(--mad-primary-fg, #fff);
+  border-bottom: 2px solid var(--mad-primary-fg, #fff);
   transform: rotate(-45deg) translateY(-1px);
 }
 /* Meio marcada (a caixa do cabeçalho do Checklist com parte da lista
@@ -7456,6 +7458,55 @@ input[type="checkbox"].mad-checkbox::before { display: none; content: none; }
   display: flex; align-items: center; gap: 4px;
   font-size: 0.8rem; white-space: nowrap; cursor: pointer; margin: 0;
 }
+
+/* Detail Form `multi-add` (fórum #593): no editor da linha nova, o combo vira
+   esta lista com caixas; cada marcado entra como uma linha. Na edição volta o
+   combo. Cores só por --mad-*: claro e escuro saem do tema. */
+.mad-field.mad-df-multi-on .mad-sel,
+.mad-field.mad-df-multi-on > select,
+.mad-field.mad-df-multi-on .mad-combo-create-row select { display: none; }
+.mad-df-multi {
+  border: 1px solid var(--mad-border);
+  border-radius: var(--mad-radius-md);
+  background: var(--mad-bg);
+  overflow: hidden;
+}
+.mad-df-multi-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--mad-border);
+  background: var(--mad-bg-subtle);
+}
+.mad-df-multi-search-wrap { position: relative; flex: 1 1 140px; min-width: 0; }
+.mad-df-multi-search-icon {
+  position: absolute; left: 8px; top: 50%; transform: translateY(-50%);
+  color: var(--mad-text-muted); pointer-events: none;
+}
+.mad-df-multi-search {
+  width: 100%; border: 1px solid var(--mad-border); border-radius: var(--mad-radius-sm);
+  padding: 4px 8px 4px 26px; font-size: 0.82rem;
+  background: var(--mad-bg); color: var(--mad-text); outline: none;
+}
+.mad-df-multi-search:focus { border-color: var(--mad-primary); }
+.mad-df-multi-all { align-items: center; margin: 0; white-space: nowrap; }
+.mad-df-multi-all .mad-checkbox-box { margin-top: 0; }
+.mad-df-multi-all .mad-checkbox-label { font-size: 0.8rem; }
+.mad-df-multi-count { font-size: 0.75rem; color: var(--mad-text-muted); white-space: nowrap; }
+.mad-df-multi-list {
+  max-height: 220px; overflow-y: auto;
+  padding: 4px 0;
+}
+.mad-df-multi-list::-webkit-scrollbar { width: 8px; }
+.mad-df-multi-list::-webkit-scrollbar-track { background: transparent; }
+.mad-df-multi-list::-webkit-scrollbar-thumb { background: var(--mad-border-strong, var(--mad-border)); border-radius: 4px; }
+.mad-df-multi-item {
+  display: flex; align-items: center; margin: 0;
+  padding: 5px 10px;
+}
+.mad-df-multi-item .mad-checkbox-box { margin-top: 0; }
+.mad-df-multi-item:hover { background: var(--mad-bg-subtle); }
+.mad-df-multi-item:has(.mad-checkbox:checked) .mad-checkbox-label { font-weight: 500; }
+.mad-df-multi-empty { padding: 10px; font-size: 0.82rem; color: var(--mad-text-muted); text-align: center; }
 
 /* Body (scroll) */
 .mad-checklist-body { overflow-y: auto; }

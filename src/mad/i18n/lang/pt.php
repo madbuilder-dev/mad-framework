@@ -1100,6 +1100,9 @@ return [
             'no_files_in_row'           => 'Nenhum arquivo nesta linha',
             'no_items'                  => 'Nenhum item',
             'no_items_added'            => 'Nenhum item adicionado',
+            // "Permitir marcar vários" no editor do Detail Form (fórum #593).
+            'multi_add_all'             => 'Marcar todos',
+            'multi_add_empty'           => 'Nenhuma opção para marcar',
             'now'                       => 'Agora',
             'open_color_picker'         => 'Abrir seletor de cor',
             'or_click_to_select'        => 'ou clique para selecionar',
@@ -1174,6 +1177,12 @@ return [
 
         // Textos de interface do JavaScript (mad-ui.js, mad.js, mad-livewire.js, casco). Viram window.MAD_I18N fora do pt-BR; o pt-BR é o texto do próprio código.
         'js' => [
+            // Detail Form, vários itens de uma vez (fórum #593).
+            'df_multi_ignored_one' => '1 item já estava na lista e foi ignorado.',
+            'df_multi_ignored_many' => ':n itens já estavam na lista e foram ignorados.',
+            'df_multi_all_present' => 'Os itens marcados já estão na lista.',
+            'df_multi_refused' => 'Nenhum item foi incluído: “:item” foi recusado.',
+            'df_multi_too_many' => 'Marque no máximo :max itens de uma vez.',
             'confirm' => 'Confirmar',
             'doc_bad_cnpj'              => 'CNPJ inválido: confira o número digitado.',
             'doc_bad_cpf'               => 'CPF inválido: confira o número digitado.',

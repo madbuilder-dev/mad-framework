@@ -1383,6 +1383,10 @@ abstract class MadComponent
                 $forms[0]->rowsSent($target, [$op['row']], false);
                 continue;
             }
+            if ($kind === 'df_add_many' && is_array($op['rows'] ?? null)) {
+                $forms[0]->rowsSent($target, array_values(array_filter($op['rows'], 'is_array')), false);
+                continue;
+            }
             // `reloadChecklist()`: as marcas que o código da tela leu nesta
             // ação (loadChecklist) chegam ao navegador sem redesenho.
             if ($kind === 'reload_checklist') {

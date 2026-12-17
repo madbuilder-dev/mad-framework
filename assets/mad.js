@@ -2698,6 +2698,7 @@ const Mad = {
                 case 'fl_rows':
                 case 'fl_drop':
                 case 'df_add':
+                case 'df_add_many':
                 case 'df_delete':
                 case 'df_display':
                 case 'df_field_error': {

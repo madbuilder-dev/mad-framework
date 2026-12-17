@@ -613,10 +613,16 @@ class MadComponentHandler
                 }
 
                 $detail = $params['detail'] ?? '';
-                $rowId  = $params['row_id'] ?? '';
-                $row    = $params['row']    ?? [];
-                if (!is_string($detail) || !is_string($rowId) || !is_array($row)) {
+                // Várias linhas incluídas juntas (`multi-add`, fórum #593): `rows`
+                // com {row_id, row} de cada uma, num pedido só.
+                $batch  = $params['rows'] ?? [['row_id' => $params['row_id'] ?? '', 'row' => $params['row'] ?? []]];
+                if (!is_string($detail) || !is_array($batch) || count($batch) > self::DF_BATCH_MAX) {
                     return ['error' => 'Parâmetros inválidos em _madDfResolveDisplay'];
+                }
+                foreach ($batch as $item) {
+                    if (!is_array($item) || !is_string($item['row_id'] ?? null) || !is_array($item['row'] ?? null)) {
+                        return ['error' => 'Parâmetros inválidos em _madDfResolveDisplay'];
+                    }
                 }
 
                 // O registry do form NÃO sobrevive entre requests: quem o carrega
@@ -625,15 +631,19 @@ class MadComponentHandler
                 // célula continua vazia, sem erro nenhum.
                 MadFormRegistry::fromRequest();
 
-                $values = MadFormRegistry::resolveDetailDisplay($detail, $row);
-                // Coluna com transformador de classe / mídia / ícone (fórum #457):
-                // só o servidor formata. O transformador é o que a tela declarou
-                // (estado cifrado); do navegador vem só o detail e a linha.
-                $fmt = MadFormRegistry::resolveDetailFormat($detail, array_merge($row, $values));
-                if ($fmt) {
-                    $values['__fmt'] = $fmt;
+                $response = new MadResponse();
+                foreach ($batch as $item) {
+                    $row    = $item['row'];
+                    $values = MadFormRegistry::resolveDetailDisplay($detail, $row);
+                    // Coluna com transformador de classe / mídia / ícone (fórum #457):
+                    // só o servidor formata. O transformador é o que a tela declarou
+                    // (estado cifrado); do navegador vem só o detail e a linha.
+                    $fmt = MadFormRegistry::resolveDetailFormat($detail, array_merge($row, $values));
+                    if ($fmt) {
+                        $values['__fmt'] = $fmt;
+                    }
+                    $response->dfDisplay($detail, $item['row_id'], $values);
                 }
-                $response = (new MadResponse())->dfDisplay($detail, $rowId, $values);
 
                 return [
                     'partial'   => true,
@@ -641,6 +651,21 @@ class MadComponentHandler
                     'mad_state' => $component->_encryptState(),
                     'ops'       => $response->getOps(),
                 ];
+            }
+
+            // ── Vários itens de uma vez com before-add (fórum #593) ──────────
+            // `multi-add` no editor do detalhe: o navegador manda as linhas
+            // marcadas num pedido só e o before-add roda linha a linha
+            // (_dfAddMany). Daqui em diante o pedido É a ação do before-add:
+            // passa pelos mesmos portões do Adicionar de um item (exposição,
+            // somente leitura, permissão por ação).
+            $dfBatch = null;
+            if ($action === '_madDfAddMany') {
+                $dfBatch = self::_dfBatchFrom($data);
+                if (is_string($dfBatch)) {
+                    return ['error' => $dfBatch];
+                }
+                $action = $dfBatch['method'];
             }
 
             // `<mad-pdv>`/`<mad-agenda>`/`<mad-reconcile>` embutidos numa tela
@@ -687,6 +712,9 @@ class MadComponentHandler
                 }
             }
             $params = self::isoChangedDate($params, (string) ($data['mad_change_field'] ?? ''));
+            if ($dfBatch !== null) {
+                $params = []; // as linhas vão uma a uma ao before-add (_dfAddMany)
+            }
 
             // ── 5a. File change callback: staging do arquivo no scratch ──────
             // Detecta quando o primeiro param é o nome de um campo em $_FILES
@@ -741,10 +769,12 @@ class MadComponentHandler
             // Os campos do sub-form não viajam em mad_model (clobber de homônimo
             // do master) — vêm no bucket `mad_df_edit` e ficam visíveis em
             // $this->form SÓ durante a action. Ver MadForm::beginDetailScope().
-            $dfForms = self::_openDetailScope($component, $data);
+            $dfForms = $dfBatch === null ? self::_openDetailScope($component, $data) : [];
 
             try {
-                $result = $target->_resolveAndCall($action, $params);
+                $result = $dfBatch !== null
+                    ? self::_dfAddMany($target, $component, $dfBatch)
+                    : $target->_resolveAndCall($action, $params);
             } catch (\Throwable $e) {
                 // Dá ao componente a chance de tratar o erro via exception()
                 if ($component->_callExceptionHook($e)) {
@@ -1169,6 +1199,104 @@ class MadComponentHandler
      * verbos em portugues em controllers legados como "gerarParcelas"). Por isso
      * usamos blacklist em vez de whitelist por prefixo.
      */
+    /** Linhas por pedido de "vários itens de uma vez" (fórum #593). */
+    public const DF_BATCH_MAX = 1000;
+
+    /**
+     * O pedido `_madDfAddMany`: `{detail, method, rows}`. As linhas só levam
+     * valores simples (o editor posta campos), como no escopo do editor.
+     *
+     * @return array{detail:string,method:string,rows:list<array<string,mixed>>}|string  o pedido ou o erro
+     */
+    private static function _dfBatchFrom(array $data): array|string
+    {
+        $decoded = json_decode((string) ($data['mad_params'] ?? ''), true);
+        // MadWire.call manda os params numa lista; aceita os dois formatos.
+        $p = is_array($decoded) && isset($decoded[0]) && is_array($decoded[0]) ? $decoded[0] : (is_array($decoded) ? $decoded : []);
+
+        $detail = $p['detail'] ?? null;
+        $method = $p['method'] ?? null;
+        $rows   = $p['rows'] ?? null;
+        $bad    = 'Parâmetros inválidos em _madDfAddMany';
+        if (!is_string($detail) || $detail === '' || !is_string($method) || $method === ''
+            || !is_array($rows) || $rows === [] || !array_is_list($rows)) {
+            return $bad;
+        }
+        if (count($rows) > self::DF_BATCH_MAX) {
+            return mad_t('mad.js.df_multi_too_many', ['max' => self::DF_BATCH_MAX]);
+        }
+        foreach ($rows as $row) {
+            if (!is_array($row) || array_is_list($row) && $row !== []) {
+                return $bad;
+            }
+            foreach ($row as $v) {
+                if (!is_scalar($v) && $v !== null) {
+                    return $bad;
+                }
+            }
+        }
+
+        return ['detail' => $detail, 'method' => $method, 'rows' => $rows];
+    }
+
+    /**
+     * Roda o before-add em cada linha do lote, como o Adicionar de um item
+     * (`[$linha, -1]`). Todas aceitas: um op `df_add_many` com as linhas que
+     * o before-add devolveu (e as outras ops dele, sem repetir). A primeira
+     * recusa (validação, gancho de exceção, ou resposta sem `df_add`) para o
+     * lote: volta o que ela respondeu e o `df_add_many` sem linhas, com a
+     * posição da recusada — nenhuma linha entra.
+     *
+     * @param array{detail:string,method:string,rows:list<array<string,mixed>>} $batch
+     */
+    private static function _dfAddMany(MadComponent $target, MadComponent $component, array $batch): MadResponse
+    {
+        $accepted = [];
+        $extra    = [];
+        foreach ($batch['rows'] as $i => $row) {
+            try {
+                $r = $target->_resolveAndCall($batch['method'], [$row, -1]);
+            } catch (\Throwable $e) {
+                if ($component->_callExceptionHook($e)) {
+                    $r = null;
+                } elseif ($e instanceof MadValidationException) {
+                    $r = $e->detailFormName() !== '' ? $e->asDetailForm() : $e->asInline();
+                } else {
+                    throw $e;
+                }
+            }
+
+            $added  = null;
+            $others = [];
+            foreach ($r instanceof MadResponse ? $r->getOps() : [] as $op) {
+                if ($added === null && is_array($op) && ($op['op'] ?? '') === 'df_add'
+                    && ($op['target'] ?? '') === $batch['detail'] && is_array($op['row'] ?? null)) {
+                    $added = $op['row'];
+                    continue;
+                }
+                $others[] = $op;
+            }
+
+            if ($added === null) {
+                $refusal      = new MadResponse();
+                $refusal->ops = $others;
+
+                return $refusal->dfAddMany($batch['detail'], [], $i);
+            }
+            $accepted[] = $added;
+            foreach ($others as $op) {
+                if (!in_array($op, $extra, true)) {
+                    $extra[] = $op;
+                }
+            }
+        }
+
+        $response      = new MadResponse();
+        $response->ops = $extra;
+
+        return $response->dfAddMany($batch['detail'], $accepted);
+    }
+
     /**
      * Abre o escopo do editor de detail-form em todos os MadForm do componente
      * quando o POST traz `mad_df_scope` (mad:change disparado dentro de
