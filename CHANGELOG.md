@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.422.3] — 2026-12-17
+
+### Correções
+
+- **Tema:** a imagem de fundo do layout (Imagens do Projeto) agora aparece atrás das telas, no tema padrão e no ERP, claro ou escuro. Antes ela não carregava e o fundo da área de trabalho a cobria.
+
 ## [5.422.2] — 2026-12-17
 
 ### Correções
