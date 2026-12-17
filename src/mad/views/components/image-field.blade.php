@@ -35,6 +35,26 @@
     $accept           = $_acceptDeclared !== '' ? $_acceptDeclared : 'image/png,image/jpeg,image/gif,image/webp';
     $output           = $output ?? 'base64';
     $placeholder_icon = $placeholderIcon ?? $placeholder_icon ?? 'image-plus';
+    // Travado, o ícone padrão ("imagem com +") sugeria adicionar.
+    $_dropIcon        = $_locked && $placeholder_icon === 'image-plus' ? 'image' : $placeholder_icon;
+    // Quadro vazio baixo (fórum #595): no app o `height` é a altura TOTAL do
+    // quadro (o .mad-ui mede com borda e margem interna). Ícone, texto, formatos
+    // e câmera pedem ~214 px com a margem de sempre (~168 sem câmera); abaixo
+    // disso a margem encolhe (`--compact`, ~137/~103 px), depois sai a linha dos
+    // formatos (`--tiny`, ~115/~81 px) e por fim o ícone (`--mini`). Medidas no
+    // campo de 240 px de largura (tests/e2e/image-field-readonly.e2e.mjs).
+    // Altura que não é px/rem (%, vh, calc) fica como sempre foi. Travado só
+    // tem o ícone: cabe.
+    $_dropPx          = preg_match('/^(\d*\.?\d+)(px|rem)$/i', $height, $_hm)
+        ? (float) $_hm[1] * (strtolower($_hm[2]) === 'rem' ? 16 : 1) : null;
+    $_dropClass       = '';
+    if (!$_locked && $_dropPx !== null) {
+        foreach (['compact' => [216, 170], 'tiny' => [138, 104], 'mini' => [116, 82]] as $_tier => [$_withCam, $_noCam]) {
+            if ($_dropPx < ($camera ? $_withCam : $_noCam)) {
+                $_dropClass .= ' mad-image-dropzone--' . $_tier;
+            }
+        }
+    }
     $fileNameMode     = $fileName ?? 'prefix';
     $storage          = $storage ?? '';
     $folder           = $folder ?? 'uploads';
@@ -156,7 +176,7 @@
     @endif
 
     {{-- Dropzone (empty state). Travado: só o ícone, sem "arraste ou clique". --}}
-    <div class="mad-image-dropzone"
+    <div class="mad-image-dropzone{{ $_dropClass }}"
          x-show="!hasImage && !cameraActive"
          :class="{ 'mad-image-dropzone--dragover': dragover }"
          @click="pick()"
@@ -165,7 +185,7 @@
          @drop.prevent="onDrop($event)"
          @if($_locked) aria-disabled="true" @endif
          style="height:{{ $height }};">
-        <i data-lucide="{{ $placeholder_icon }}"></i>
+        <i data-lucide="{{ $_dropIcon }}"></i>
         @if(!$_locked)
         <div class="mad-image-dropzone-text"><strong>{{ mad_t('mad.ui.drag_image') }}</strong><br>{{ mad_t('mad.ui.or_click_to_select') }}</div>
         <div class="mad-image-dropzone-formats">{{ $acceptDisplay }} &bull; {!! htmlentities(mad_t('mad.ui.max_size'), ENT_QUOTES, 'UTF-8') !!} {{ $max_size }}</div>

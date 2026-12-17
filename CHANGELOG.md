@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.422.4] — 2026-12-17
+
+### Correções
+
+- **Upload:** o campo Imagem vazio com altura baixa (ex.: `height="120px"`) não corta mais o conteúdo: ícone, texto e botão Câmera cabem na caixa, que diminui a margem interna e, se faltar espaço, esconde a linha dos formatos.
+- **Upload:** o campo Imagem vazio em "Somente leitura" mostra o ícone de imagem, sem o "+" que sugeria adicionar.
+
 ## [5.422.3] — 2026-12-17
 
 ### Correções
