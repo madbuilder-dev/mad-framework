@@ -13636,6 +13636,28 @@ textarea.mad-dg-inline-input {
   border-color: var(--mad-danger, #dc2626);
 }
 
+/* ── Travado (fórum #595) ── somente leitura / desabilitado pela tag ou pelo
+   código (`--locked`), readonly-when (`.mad-readonly`) e disabled-when (seletor
+   desabilitado): a foto fica, sem "arraste ou clique", câmera nem a barra de
+   girar/recortar/remover. O JS também recusa (madImageField.locked). */
+.mad-image-field--locked .mad-image-dropzone,
+.mad-image-field.mad-readonly .mad-image-dropzone,
+.mad-image-field:has(> input[type="file"]:disabled) .mad-image-dropzone {
+  cursor: default;
+  border-style: solid;
+  border-color: var(--mad-border, #e4e4e7);
+}
+.mad-image-field.mad-readonly .mad-image-toolbar,
+.mad-image-field.mad-readonly .mad-image-dropzone-text,
+.mad-image-field.mad-readonly .mad-image-dropzone-formats,
+.mad-image-field.mad-readonly .mad-image-dropzone-actions,
+.mad-image-field:has(> input[type="file"]:disabled) .mad-image-toolbar,
+.mad-image-field:has(> input[type="file"]:disabled) .mad-image-dropzone-text,
+.mad-image-field:has(> input[type="file"]:disabled) .mad-image-dropzone-formats,
+.mad-image-field:has(> input[type="file"]:disabled) .mad-image-dropzone-actions {
+  display: none;
+}
+
 /* ═══════════════════════════════════════════════════════════════════
    OTP FIELD
    ═══════════════════════════════════════════════════════════════════ */

@@ -1,4 +1,4 @@
-@props(['labelGap' => '', 'labelColor' => '', 'labelSize' => '', 'labelWeight' => '', 'labelItalic' => false, 'width' => '', 'maxWidth' => '','label' => '', 'name' => '', 'accept' => '', 'camera' => '', 'multiple' => false, 'maxSize' => '', 'hint' => '', 'hintIcon' => false, 'error' => '', 'required' => false, 'disabled' => false, 'attrs' => '', 'storage' => '', 'folder' => 'uploads', 'public' => false, 'name-column' => '', 'image-max-dimension' => '', 'image-quality' => '', 'file-name' => 'prefix', 'auto-fill-name' => '', 'compress' => false, 'max-dimension' => '', 'quality' => ''])
+@props(['labelGap' => '', 'labelColor' => '', 'labelSize' => '', 'labelWeight' => '', 'labelItalic' => false, 'width' => '', 'maxWidth' => '','label' => '', 'name' => '', 'accept' => '', 'camera' => '', 'multiple' => false, 'maxSize' => '', 'hint' => '', 'hintIcon' => false, 'error' => '', 'required' => false, 'disabled' => false, 'readonly' => false, 'attrs' => '', 'storage' => '', 'folder' => 'uploads', 'public' => false, 'name-column' => '', 'image-max-dimension' => '', 'image-quality' => '', 'file-name' => 'prefix', 'auto-fill-name' => '', 'compress' => false, 'max-dimension' => '', 'quality' => ''])
 @php // hint-icon: a ajuda vai para um ⓘ ao lado do rótulo (sai de baixo do campo).
     [$__hintTip, $hint] = \Mad\Support\FieldHint::split($hintIcon ?? false, $hint ?? '', $label ?? '');
 @endphp
@@ -6,6 +6,10 @@
     $multiple   = !empty($multiple);
     $required   = !empty($required);
     $disabled   = !empty($disabled);
+    // Somente leitura (fórum #595): `readonly` na tag e o readonly() do código
+    // travam o campo como o `disabled` (antes o `readonly` era ignorado).
+    $disabled   = $disabled || (!empty($readonly ?? false) && ($readonly ?? '') !== 'false')
+        || (($name ?? '') !== '' && \Mad\Component\MadRenderContext::isReadonly((string) $name));
     $storage    = $storage ?? '';
     $folder     = $folder ?? 'uploads';
     $nameColumn = $nameColumn ?? '';

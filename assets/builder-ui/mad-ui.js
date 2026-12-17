@@ -6611,11 +6611,32 @@ function _madLucide(nodes) {
  *   - sem `nodes`, a raiz pedida (ou o documento), só com os `<i>` pendentes;
  *   - nada pendente: não chama o Lucide.
  * Os alvos ganham uma marca própria e o Lucide procura só por ela.
+ *
+ * O desenho por pai exige `createIcons({ root })`. Um Lucide sem `root` (o
+ * 0.468, que projetos antigos ainda servem em public/lib/lucide) ignora a
+ * raiz e varre o documento a cada chamada; como o <svg> herda a marca, cada
+ * pai redesenhava os ícones de todos os outros: O(ícones × pais) replaceChild
+ * e o MutationObserver do Alpine congelava a aba (489 ícones → 118 mil
+ * trocas). Sem `root`, desenha numa passada só pelo documento.
  */
 var _MAD_LC_MARK = 'data-mad-lc';
 function _madScopeLucide() {
     if (typeof lucide === 'undefined' || !lucide.createIcons || lucide.createIcons.__madScoped) return;
     var orig = lucide.createIcons;
+    // Testa `root` uma vez, num nó fora do documento (não dispara observers).
+    var rootOk = null;
+    var honorsRoot = function () {
+        if (rootOk !== null) return rootOk;
+        var probe = 'data-mad-lc-probe';
+        var box = document.createElement('div');
+        box.innerHTML = '<i ' + probe + '="circle"></i>';
+        try { orig.call(lucide, { nameAttr: probe, root: box }); } catch (e) { /* sem root */ }
+        rootOk = !box.querySelector('i');
+        if (!rootOk && typeof console !== 'undefined') {
+            console.warn('[mad-ui] Lucide sem a opção `root` em createIcons: ícones desenhados numa passada só pelo documento. Atualize public/lib/lucide/lucide.min.js (o framework usa a 1.49).');
+        }
+        return rootOk;
+    };
     var scoped = function (opts) {
         opts = opts || {};
         var nameAttr = opts.nameAttr || 'data-lucide';
@@ -6653,6 +6674,17 @@ function _madScopeLucide() {
             var left = root.querySelectorAll('[' + _MAD_LC_MARK + ']');
             for (var j = 0; j < left.length; j++) left[j].removeAttribute(_MAD_LC_MARK);
         };
+        if (!honorsRoot()) {
+            // Uma passada pelo documento: o Lucide só pega os marcados. Alvo
+            // fora do documento fica sem desenho (como antes do fw#422).
+            try {
+                orig.call(lucide, rest);
+            } finally {
+                unmark(document);
+                targets.forEach(function (el) { el.removeAttribute(_MAD_LC_MARK); });
+            }
+            return;
+        }
         var roots = [];
         targets.forEach(function (el) {
             var r = el.parentNode;
@@ -8611,6 +8643,9 @@ document.addEventListener('alpine:init', () => {
         },
         onDrop(e, input) {
             this.dragOver = false;
+            // Campo desabilitado ou somente leitura (fórum #595): soltar um
+            // arquivo não troca o que ele tem, como o clique.
+            if (!input || input.disabled) return;
             var dt = e.dataTransfer;
             if (dt && dt.files && dt.files.length) {
                 var f0 = dt.files[0];
@@ -9002,6 +9037,8 @@ document.addEventListener('alpine:init', () => {
         },
         onDrop(e) {
             this.dragOver = false;
+            // Desabilitado ou somente leitura (fórum #595): como o colar.
+            if (!this.$refs.fileInput || this.$refs.fileInput.disabled) return;
             var dt = e.dataTransfer;
             if (dt && dt.files) this.addFiles(dt.files);
         },
@@ -18622,6 +18659,7 @@ document.addEventListener('alpine:init', () => {
         _accept: cfg.accept || 'image/png,image/jpeg,image/gif,image/webp',
         _output: cfg.output || 'base64',
         _originalSrc: '',
+        _locked: !!cfg.locked,
 
         init() {
             if (this.imageData) {
@@ -18630,7 +18668,25 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
+        // Campo travado (fórum #595): `readonly`/`disabled` na tag ou no código
+        // (o servidor manda `locked`), o readonly-when (`.mad-readonly` no
+        // campo) e o disabled-when (seletor de arquivo desabilitado). Travado,
+        // nada troca a imagem: clique, arrastar, câmera, recorte, giro, remover.
+        locked() {
+            if (this._locked) return true;
+            const root = this.$root || this.$el;
+            if (root && root.classList && root.classList.contains('mad-readonly')) return true;
+            const input = this.$refs && this.$refs.fileInput;
+            return !!(input && input.disabled);
+        },
+
+        pick() {
+            if (this.locked() || !this.$refs.fileInput) return;
+            this.$refs.fileInput.click();
+        },
+
         onFileSelect(e) {
+            if (this.locked()) { e.target.value = ''; return; }
             const file = e.target.files?.[0];
             const taken = file ? this._processFile(file) : false;
             if (!cfg.storage) { e.target.value = ''; return; }
@@ -18644,6 +18700,7 @@ document.addEventListener('alpine:init', () => {
 
         onDrop(e) {
             this.dragover = false;
+            if (this.locked()) return;
             const file = e.dataTransfer?.files?.[0];
             if (file) this._processFile(file);
         },
@@ -18691,6 +18748,7 @@ document.addEventListener('alpine:init', () => {
 
         // Camera
         async openCamera() {
+            if (this.locked()) return;
             try {
                 this._stream = await navigator.mediaDevices.getUserMedia({
                     video: { facingMode: this._facingMode },
@@ -18712,6 +18770,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         capture() {
+            if (this.locked()) { this.closeCamera(); return; }
             const video = this.$refs.video;
             const canvas = this.$refs.canvas;
             if (!video || !canvas) return;
@@ -18739,7 +18798,7 @@ document.addEventListener('alpine:init', () => {
 
         // Crop (modal)
         startCrop() {
-            if (!this._crop || typeof Cropper === 'undefined') return;
+            if (!this._crop || this.locked() || typeof Cropper === 'undefined') return;
             this._destroyCropper();
             this.cropSrc = this.previewSrc;
             this.cropping = true;
@@ -18764,6 +18823,7 @@ document.addEventListener('alpine:init', () => {
 
         confirmCrop() {
             if (!this._cropper) return;
+            if (this.locked()) { this.cancelCrop(); return; }
             var canvas = this._cropper.getCroppedCanvas();
             if (canvas) {
                 var dataUrl = this._exportCanvas(canvas);
@@ -18785,11 +18845,13 @@ document.addEventListener('alpine:init', () => {
 
         rotateLeft() {
             if (this._cropper) { this._cropper.rotate(-90); return; }
+            if (this.locked()) return;
             this._rotateCanvas(-90);
         },
 
         rotateRight() {
             if (this._cropper) { this._cropper.rotate(90); return; }
+            if (this.locked()) return;
             this._rotateCanvas(90);
         },
 
@@ -18822,6 +18884,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         remove() {
+            if (this.locked()) return;
             this._destroyCropper();
             this.closeCamera();
             this.removed = true;

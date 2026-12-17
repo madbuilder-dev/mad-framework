@@ -8,6 +8,10 @@
     $error            = $error ?? '';
     $required         = !empty($required ?? false);
     $disabled         = !empty($disabled ?? false);
+    // Somente leitura (fórum #595): `readonly` na tag e o readonly() do código
+    // travam o campo como o `disabled` (antes o `readonly` era ignorado).
+    $disabled   = $disabled || (!empty($readonly ?? false) && ($readonly ?? '') !== 'false')
+        || (($name ?? '') !== '' && \Mad\Component\MadRenderContext::isReadonly((string) $name));
     $attrs            = $attrs ?? '';
         $id = 'mad_' . $name . '_' . mt_rand(1000, 9999);
     $width            = $width ?? '100%';

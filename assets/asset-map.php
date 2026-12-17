@@ -155,6 +155,12 @@ return [
         'packages/mad-framework/assets/vendor/leaflet/images/marker-icon.png' => 'public/lib/mad/leaflet/images/marker-icon.png',
         'packages/mad-framework/assets/vendor/leaflet/images/marker-icon-2x.png' => 'public/lib/mad/leaflet/images/marker-icon-2x.png',
         'packages/mad-framework/assets/vendor/leaflet/images/marker-shadow.png' => 'public/lib/mad/leaflet/images/marker-shadow.png',
+        // Lucide (ícones `data-lucide`): antes vivia só em public/lib/lucide/ e
+        // nunca chegava aos apps — um app ficava no Lucide da instalação (0.468)
+        // enquanto o mad-ui.js pedia o da base (1.49, `createIcons({ root })`).
+        // A 1.49 tem todos os nomes da 0.468 (os renomeados seguem como apelido).
+        'packages/mad-framework/assets/vendor/lucide/lucide.min.js' => 'public/lib/lucide/lucide.min.js',
+        'packages/mad-framework/assets/vendor/lucide/LICENSE-lucide' => 'public/lib/lucide/LICENSE-lucide',
     ],
     'served_copies' => $servedCopies,
 ];

@@ -8,12 +8,21 @@
     $error            = $error ?? '';
     $required         = !empty($required ?? false);
     $disabled         = !empty($disabled ?? false);
+    // Somente leitura (fórum #595): `readonly` na tag (o "Somente leitura" do
+    // Studio) e o readonly()/disable() do código travam o campo como o
+    // `disabled` — mostra a foto, sem escolher, arrastar, tirar foto, recortar,
+    // girar nem remover. Antes só o `disabled` contava, e nem ele barrava o
+    // arrastar nem a barra da foto.
+    $readonly         = !empty($readonly ?? false) && $readonly !== 'false';
+    $_locked          = $disabled || $readonly
+        || ($name !== '' && (\Mad\Component\MadRenderContext::isReadonly((string) $name)
+            || \Mad\Component\MadRenderContext::isDisabled((string) $name)));
     $attrs            = $attrs ?? '';
         $id = 'mad_' . $name . '_' . mt_rand(1000, 9999);
     $width            = $width ?? '240px';
     $height           = \Mad\Support\CssUnits::length((string) ($height ?? ''), '240px');
-    $camera           = !empty($camera ?? false);
-    $crop             = !empty($crop ?? false);
+    $camera           = !empty($camera ?? false) && !$_locked;
+    $crop             = !empty($crop ?? false) && !$_locked;
     // Atributo em kebab-case chega ao template em camelCase (o compiler MAD
     // converte `-` -> camel). A leitura aceita as duas formas; sem isto o valor
     // escrito na tag era descartado em silencio e valia sempre o default.
@@ -100,10 +109,9 @@
         'browserMaxBytes' => $maxBytes,
     ]);
 
-    $_disabledJs = $disabled ? 'true' : 'false';
-
     $_jsonConfig = json_encode([
         'name'            => $name,
+        'locked'          => $_locked,
         'value'           => $value,
         'serverMax'       => $storage !== '' ? \Mad\Form\MadUploadRules::serverFileBytes() : 0,
         'maxBytes'        => $maxBytes,
@@ -123,7 +131,7 @@
 {{-- Formulário em leitura / modo Visualizar (fórum #351, #382): a imagem, sem enviar, girar, recortar, tirar foto nem remover. --}}
 {!! \Mad\Form\ReadMode::fileField($__rm, ['name' => $name, 'label' => $label, 'image' => (string) $value, 'style' => $_dimStyle ?? '']) !!}
 @else
-<div class="mad-field mad-image-field{{ $hasError ? ' mad-field-error' : '' }}"
+<div class="mad-field mad-image-field{{ $hasError ? ' mad-field-error' : '' }}{{ $_locked ? ' mad-image-field--locked' : '' }}"
      x-data="madImageField({{ $_jsonConfig }})"
      @if($_dimStyle) style="{{ $_dimStyle }}"@endif>
 
@@ -133,29 +141,35 @@
         {!! \Mad\Support\FieldHint::iconLine($__hintTip, $reqStar) !!}
     @endif
 
+    {{-- Travado (somente leitura / desabilitado): o seletor de arquivo vai
+         desabilitado — não abre e não manda arquivo no Salvar; o valor segue
+         no hidden, e a marca de remoção fica vazia. --}}
     @if($storage)
         {{-- Com storage: hidden só para preview/mad:model, file input com name para $_FILES --}}
         <input type="hidden" :value="imageData" mad:model="{{ $name }}" {!! $attrs !!}>
         <input type="hidden" name="__mad_file_removed[{{ $name }}]" :value="removed ? '1' : ''">
-        <input type="file" x-ref="fileInput" name="{{ $name }}" accept="{{ $accept }}" class="mad-sr-only" @change="onFileSelect($event)" @if($disabled) disabled @endif>
+        <input type="file" x-ref="fileInput" name="{{ $name }}" accept="{{ $accept }}" class="mad-sr-only" @change="onFileSelect($event)" @if($_locked) disabled @endif>
     @else
         {{-- Sem storage: base64 enviado direto no hidden (comportamento original) --}}
         <input type="hidden" name="{{ $name }}" :value="imageData" mad:model="{{ $name }}" {!! $attrs !!}>
-        <input type="file" x-ref="fileInput" accept="{{ $accept }}" class="mad-sr-only" @change="onFileSelect($event)" @if($disabled) disabled @endif>
+        <input type="file" x-ref="fileInput" accept="{{ $accept }}" class="mad-sr-only" @change="onFileSelect($event)" @if($_locked) disabled @endif>
     @endif
 
-    {{-- Dropzone (empty state) --}}
+    {{-- Dropzone (empty state). Travado: só o ícone, sem "arraste ou clique". --}}
     <div class="mad-image-dropzone"
          x-show="!hasImage && !cameraActive"
          :class="{ 'mad-image-dropzone--dragover': dragover }"
-         @click="!{{ $_disabledJs }} && $refs.fileInput.click()"
-         @dragover.prevent="dragover = true"
+         @click="pick()"
+         @dragover.prevent="dragover = !locked()"
          @dragleave="dragover = false"
          @drop.prevent="onDrop($event)"
+         @if($_locked) aria-disabled="true" @endif
          style="height:{{ $height }};">
         <i data-lucide="{{ $placeholder_icon }}"></i>
+        @if(!$_locked)
         <div class="mad-image-dropzone-text"><strong>{{ mad_t('mad.ui.drag_image') }}</strong><br>{{ mad_t('mad.ui.or_click_to_select') }}</div>
         <div class="mad-image-dropzone-formats">{{ $acceptDisplay }} &bull; {!! htmlentities(mad_t('mad.ui.max_size'), ENT_QUOTES, 'UTF-8') !!} {{ $max_size }}</div>
+        @endif
         @if($camera)
         <div class="mad-image-dropzone-actions">
             <button type="button" class="mad-btn mad-btn-secondary mad-btn-sm" @click.stop="openCamera()">
@@ -170,6 +184,7 @@
         <div class="mad-image-preview-img" x-ref="imageContainer" style="height:{{ $height }};">
             <img :src="previewSrc" alt="Preview">
         </div>
+        @if(!$_locked)
         <div class="mad-image-toolbar">
             @if($crop)
                 <button type="button" class="mad-image-toolbar-btn" title="{{ mad_t('mad.ui.crop') }}" @click="startCrop()">
@@ -187,6 +202,7 @@
                 <i data-lucide="trash-2"></i>
             </button>
         </div>
+        @endif
     </div>
 
     {{-- Modal de crop --}}

@@ -12,6 +12,18 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.422.1] — 2026-12-17
+
+### Melhorias
+
+- **Assets:** a atualização do framework agora leva ao app o pacote de ícones Lucide 1.49 (`lucide.min.js`), no lugar do antigo. Os nomes de ícone que você já usa continuam valendo.
+
+### Correções
+
+- **Upload:** o campo Imagem em "Somente leitura" (ou desabilitado) agora só mostra a foto: clicar não abre a escolha de arquivo, arrastar não troca a imagem e somem girar, recortar, câmera e remover. Antes o "Somente leitura" era ignorado.
+- **Upload:** nos campos Arquivo, Upload múltiplo, Avatar e Assinatura, o "Somente leitura" passa a travar a troca do arquivo como o desabilitado, e soltar um arquivo no campo travado não vale mais.
+- **Assets:** telas com centenas de ícones não travam mais o navegador nos apps que ainda servem o pacote de ícones antigo.
+
 ## [5.422.0] — 2026-12-17
 
 ### Melhorias
