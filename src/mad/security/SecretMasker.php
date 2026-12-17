@@ -419,10 +419,14 @@ final class SecretMasker
      * todo par "chave": "valor" de chave sensível do texto. Usada pela tela de
      * log do Laravel (#691): o texto cru de `Log::info` não passa pelo
      * `maskBody`, e a tela mostrava o cookie, o Authorization e a senha.
+     *
+     * Também esconde o valor que o banco cita no erro e os argumentos do
+     * rastro (fórum #585). É a máscara da tela Log do Laravel e do
+     * `php artisan mad:log`: as duas leem o log por aqui.
      */
     public static function maskLogText(string $text): string
     {
-        $text = \Mad\Ui\MadErrorRedactor::text($text);
+        $text = \Mad\Ui\MadErrorRedactor::logText($text);
 
         $nl   = strpos($text, "\n");
         $head = $nl === false ? $text : substr($text, 0, $nl);
@@ -449,6 +453,34 @@ final class SecretMasker
         );
 
         return $text;
+    }
+
+    /**
+     * Contexto de uma entrada do log já separado do texto (o `mad:log` mostra
+     * usuário, rota e rastro em linhas próprias): o mesmo critério do
+     * {@see maskLogText()} — chave de segredo vira MASK e todo texto passa
+     * pela máscara do texto do log.
+     *
+     * @param  array<mixed>  $context
+     * @return array<mixed>
+     */
+    public static function maskLogContext(array $context, int $depth = 0): array
+    {
+        if ($depth === 0) {
+            $context = self::maskArray($context);
+        }
+        if ($depth > self::MAX_DEPTH) {
+            return $context;
+        }
+        foreach ($context as $key => $value) {
+            if (is_string($value) && $value !== self::MASK) {
+                $context[$key] = self::maskLogText($value);
+            } elseif (is_array($value)) {
+                $context[$key] = self::maskLogContext($value, $depth + 1);
+            }
+        }
+
+        return $context;
     }
 
     /** String com JSON (objeto/lista) dentro: mascara por dentro; senão, devolve igual. */

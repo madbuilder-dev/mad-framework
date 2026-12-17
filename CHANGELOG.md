@@ -12,6 +12,20 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.418.0] — 2026-12-17
+
+### Novidades
+
+- **App gerado:** `php artisan mad:log E-7K2Q9` mostra no terminal o erro daquele código, e `php artisan mad:log --ultimos=5` mostra os últimos erros, mesmo quando ninguém consegue entrar no app. Sai com a mesma máscara da tela Log do Laravel; `--completo` traz o rastro inteiro.
+
+### Melhorias
+
+- **App gerado:** a tela Log do Laravel e o `mad:log` escondem também o valor que o banco cita no erro, como o CPF de um registro duplicado, e os argumentos do rastro. A tabela e a coluna continuam aparecendo.
+
+### Correções
+
+- **App gerado:** na tela Log do Laravel, um erro de banco não esconde mais o usuário, a rota e o rastro que vinham depois do comando SQL, e a busca traz a entrada inteira, com o rastro.
+
 ## [5.417.2] — 2026-12-16
 
 ### Correções
@@ -20,7 +34,7 @@ congelado em `docs/changelog-tecnico.md`.
 
 ### Atenção
 
-- **Autenticação:** cópia editada no Studio do `User.php`, `SessionProfile.php`, `ChangeTenantForm.php` ou `SwitchUnitForm.php` não recebe a correção. Em **Arquivos customizados**, restaure para o template e refaça a sua mudança.
+- **Autenticação:** cópia editada no Studio do `User.php`, `SessionProfile.php`, `ChangeTenantForm.php` ou `SwitchUnitForm.php` não recebe a correção. Baixe a cópia, exclua-a em **Arquivos** (botão direito › **Excluir**) e publique o projeto completo; se ainda precisar da sua mudança, refaça-a depois. **Restaurar**, em **Arquivos customizados**, também traz a correção, mas mantém a cópia, que deixa de receber as próximas versões.
 
 ## [5.417.1] — 2026-12-16
 

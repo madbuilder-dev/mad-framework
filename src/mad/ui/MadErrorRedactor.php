@@ -135,9 +135,7 @@ final class MadErrorRedactor
         // SQL que JÁ veio com os valores no lugar dos `?` (mensagem de uma
         // QueryException copiada para dentro de outra exceção): não há como
         // saber de qual coluna é cada valor — fica só o começo da instrução.
-        $text = preg_replace_callback('/(\(Connection: [^()]*?, SQL: )(.*)\)/s', static function (array $m): string {
-            return $m[1] . self::statementHead($m[2]) . ')';
-        }, $text) ?? $text;
+        $text = self::cutSqlWithValues($text);
 
         // PostgreSQL: "Key (token)=(abc) already exists." — só quando a coluna é sensível.
         $text = preg_replace_callback('/Key \(([^)]*)\)=\((.*?)\)(?= (?:already exists|is not present|is still referenced|conflicts))/s', static function (array $m): string {
@@ -171,6 +169,77 @@ final class MadErrorRedactor
         $text = preg_replace('/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/\-]{12,}=*/', '$1 ' . self::MASK, $text) ?? $text;
 
         return $text;
+    }
+
+    /**
+     * Texto do log LIDO (tela Log do Laravel e `php artisan mad:log`): o
+     * {@see text()} e mais o valor que o próprio banco cita no erro e os
+     * argumentos do rastro do relatório padrão do Laravel.
+     *
+     * Na gravação o valor citado pelo banco fica (o desenvolvedor do app lê o
+     * arquivo dele); quem lê pela tela ou pelo comando vê a tabela, a coluna e
+     * o índice, sem o dado.
+     */
+    public static function logText(string $text): string
+    {
+        return self::withoutTraceArguments(self::withoutDatabaseValues(self::text($text)));
+    }
+
+    /**
+     * O valor que o banco cita na mensagem de erro vira `••••`; tabela, coluna,
+     * índice e tipo ficam. MySQL/MariaDB ("Duplicate entry '…' for key",
+     * "Incorrect integer value: '…' for column"), PostgreSQL ("Key (email)=(…)",
+     * "invalid input syntax for type integer: \"…\""), SQL Server ("The duplicate
+     * key value is (…)", "Conversion failed when converting the varchar value
+     * '…'"). O SQLite não cita valor. Vale também para o texto escapado do
+     * contexto JSON do log (`\"…\"`).
+     */
+    public static function withoutDatabaseValues(string $text): string
+    {
+        if ($text === '') {
+            return '';
+        }
+        $mask = self::MASK;
+
+        // MySQL / MariaDB
+        $text = preg_replace("/(Duplicate entry ')(.*?)(' for key )/s", '${1}' . $mask . '${3}', $text) ?? $text;
+        $text = preg_replace("/((?:Incorrect|Truncated incorrect) [\\w ]{1,40}? value: ')(.*?)('(?= for column|\\s|$|[,.;)\"\\\\]))/s", '${1}' . $mask . '${3}', $text) ?? $text;
+
+        // PostgreSQL: "Key (cols)=(vals) already exists" e "existing key (cols)=(vals)."
+        $cols = '\(((?:[^()]++|\((?2)\))*)\)';
+        $text = preg_replace('/(\bKey ' . $cols . '=\()(.*?)(\)(?= (?:already exists|is not present|is still referenced|conflicts)))/s', '${1}' . $mask . '${4}', $text) ?? $text;
+        $text = preg_replace('/(\bexisting key ' . $cols . '=\()(.*?)(\)(?=\.))/s', '${1}' . $mask . '${4}', $text) ?? $text;
+        // PostgreSQL: valor entre aspas duplas — "…" ou, no contexto JSON, \"…\".
+        foreach ([
+            'invalid input syntax for (?:type )?[\w ]{1,40}?: ',
+            'invalid input value for enum [\w."]{1,80}: ',
+            'field value out of range: ',
+            'malformed [\w ]{1,30}? literal: ',
+            '\bvalue ',
+            '\bToken ',
+        ] as $prefix) {
+            $text = preg_replace('/(' . $prefix . ')(\\\\?")(.*?)(\2)/s', '${1}${2}' . $mask . '${4}', $text) ?? $text;
+        }
+
+        // SQL Server
+        $text = preg_replace('/(The duplicate key value is \()(.*?)(\)(?=\.(?:\s|$|"|\\\\)|\s|$))/s', '${1}' . $mask . '${3}', $text) ?? $text;
+        $text = preg_replace("/(Conversion failed when converting the [\\w ]{1,30}? value ')(.*?)(' to data type)/s", '${1}' . $mask . '${3}', $text) ?? $text;
+        $text = preg_replace("/(Truncated value: ')(.*?)('(?=\\.?(?:\\s|$|\"|\\\\)))/s", '${1}' . $mask . '${3}', $text) ?? $text;
+
+        return $text;
+    }
+
+    /**
+     * Rastro do relatório padrão do Laravel ("#0 /app/x.php(8): Login->attempt('Senha…', true)"):
+     * os argumentos saem — a senha digitada é argumento de quem autentica.
+     */
+    public static function withoutTraceArguments(string $text): string
+    {
+        if (! str_contains($text, '#')) {
+            return $text;
+        }
+
+        return preg_replace('/^(#\d+ (?:\[internal function\]|[^\n]*?\(\d+\)): [^\n(]*?)\([^\n]+\)([ \t\r]*)$/m', '$1(…)$2', $text) ?? $text;
     }
 
     /**
@@ -386,6 +455,96 @@ final class MadErrorRedactor
         }
 
         return null;
+    }
+
+    /**
+     * Troca cada "(Connection: x, SQL: <sql com valores>)" por "(Connection: x,
+     * SQL: insert into t …)". O fim do SQL é o ")" que fecha o "(Connection:",
+     * contando parênteses fora de aspas — o resto da linha (o contexto do log:
+     * usuário, rota, rastro) continua. Sem esse fechamento, corta até o último
+     * ")" do texto, como antes (esconde a mais, nunca a menos).
+     */
+    private static function cutSqlWithValues(string $text): string
+    {
+        $offset = 0;
+        while (preg_match('/\(Connection: [^()\n]*?, SQL: /', $text, $m, PREG_OFFSET_CAPTURE, $offset)) {
+            $open  = $m[0][1];
+            $start = $open + strlen($m[0][0]);
+            $end   = self::sqlEnd($text, $start);
+            if ($end === null) {
+                $last = strrpos($text, ')');
+                if ($last === false || $last < $start) {
+                    break;
+                }
+                $end = $last;
+            }
+
+            $replacement = $m[0][0] . self::statementHead(substr($text, $start, $end - $start)) . ')';
+            $text   = substr($text, 0, $open) . $replacement . substr($text, $end + 1);
+            $offset = $open + strlen($replacement);
+        }
+
+        return $text;
+    }
+
+    /**
+     * Posição do ")" que fecha o "(Connection:" aberto antes de $from. Aspas
+     * simples, duplas, crase e a aspa escapada do JSON (`\"`) não contam
+     * parênteses. Um fechamento que não termina a mensagem (seguido de mais
+     * texto do SQL) cede ao próximo ")" da mesma linha que termina.
+     */
+    private static function sqlEnd(string $text, int $from): ?int
+    {
+        $depth = 1;
+        $quote = null;
+        $n     = strlen($text);
+        $close = null;
+        for ($i = $from; $i < $n; $i++) {
+            $c = $text[$i];
+            if ($quote !== null) {
+                if ($c === '\\') {
+                    if ($quote === '\\"' && ($text[$i + 1] ?? '') === '"') {
+                        $quote = null;
+                    }
+                    $i++;
+                } elseif ($c === $quote) {
+                    $quote = null;
+                }
+                continue;
+            }
+            if ($c === '\\' && ($text[$i + 1] ?? '') === '"') {
+                $quote = '\\"';
+                $i++;
+            } elseif ($c === "'" || $c === '"' || $c === '`') {
+                $quote = $c;
+            } elseif ($c === '(') {
+                $depth++;
+            } elseif ($c === ')' && --$depth === 0) {
+                $close = $i;
+                break;
+            }
+        }
+        if ($close === null) {
+            return null;
+        }
+        if (self::endsMessage($text, $close + 1)) {
+            return $close;
+        }
+        // Valor sem aspas com ")" (relatório padrão do Laravel): o fim de verdade
+        // é o próximo ")" da linha seguido do fim da mensagem.
+        for ($i = $close + 1; $i < $n && $text[$i] !== "\n"; $i++) {
+            if ($text[$i] === ')' && self::endsMessage($text, $i + 1)) {
+                return $i;
+            }
+        }
+
+        return $close;
+    }
+
+    /** O que vem depois do ")" fecha a mensagem: fim, quebra, contexto JSON, " at arquivo", " | causa", aspa do JSON. */
+    private static function endsMessage(string $text, int $at): bool
+    {
+        return (bool) preg_match('/\G(?:\s*$|\r?\n|\\\\[nr]|\s*\{|\s+at\s|\s+@\s|\s*\||\.?"|\.?\\\\"|\.(?:\s|$))/', $text, $m, 0, $at);
     }
 
     /** `insert into "t"`, `update "t"`, `delete from "t"`, `select …` — sem coluna e sem valor. */

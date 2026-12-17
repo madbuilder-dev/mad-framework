@@ -114,6 +114,7 @@ class MadServiceProvider extends ServiceProvider
                 RestDriverInstallCommand::class,
                 \Mad\Console\RequestLogPurgeCommand::class,
                 \Mad\Console\RouteCacheVerifiedCommand::class,
+                \Mad\Console\MadLogCommand::class,
             ]);
         }
 
