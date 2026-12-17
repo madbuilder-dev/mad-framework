@@ -1,4 +1,4 @@
-@props(['name' => '', 'variant' => 'secondary', 'size' => '', 'icon' => '', 'iconEnd' => '', 'href' => '', 'target' => '', 'type' => 'button', 'disabled' => false, 'loading' => false, 'block' => false, 'attrs' => '', 'class' => '', 'label' => '', 'confirm' => '', 'confirmVariant' => '', 'confirmFocus' => '', 'color' => '', 'title' => '', 'ariaLabel' => '', 'id' => '', 'ariaPressed' => '', 'ariaExpanded' => '', 'ariaControls' => '', 'ariaHaspopup' => '', 'ariaDescribedby' => '', 'permAction' => '', 'permClass' => '', 'position' => '', 'disabledHint' => '', 'denyCondition' => '', 'validate' => false, 'whenServer' => false])
+@props(['name' => '', 'variant' => 'secondary', 'size' => '', 'icon' => '', 'iconEnd' => '', 'href' => '', 'target' => '', 'type' => 'button', 'disabled' => false, 'loading' => false, 'block' => false, 'attrs' => '', 'class' => '', 'label' => '', 'confirm' => '', 'confirmVariant' => '', 'confirmFocus' => '', 'color' => '', 'title' => '', 'ariaLabel' => '', 'id' => '', 'ariaPressed' => '', 'ariaExpanded' => '', 'ariaControls' => '', 'ariaHaspopup' => '', 'ariaDescribedby' => '', 'permAction' => '', 'permClass' => '', 'position' => '', 'disabledHint' => '', 'denyCondition' => '', 'validate' => false, 'whenServer' => false, 'hintIcon' => false])
 @php
     $disabled = !empty($disabled);
     $loading  = !empty($loading);
@@ -217,6 +217,28 @@
         $title      = '';
     }
 
+    // `hint-icon` (fórum #586): a Dica num ⓘ sempre à vista ao lado do botão,
+    // o mesmo ⓘ dos campos (abre no mouse, no foco e no toque, pelo tooltip
+    // global do mad-ui.js). Sem valor, o ⓘ mostra o `title` (a Dica do Studio)
+    // e a dica sai do botão; com texto, mostra o texto e o `title` fica. O ⓘ é
+    // um botão próprio, FORA do botão da ação: tocar nele não executa nada. A
+    // dica da recusa (perfil, `deny-condition`, `disabled-hint`) vence: sem ⓘ.
+    $_hintHtml = '';
+    if (! $_permDeny && $hintIcon !== false && $hintIcon !== null) {
+        $_titleText = is_scalar($title) ? trim((string) $title) : '';
+        [$_hintTip, $_hintRest] = \Mad\Support\FieldHint::split($hintIcon, $_titleText);
+        $_hintHtml = \Mad\Support\FieldHint::icon($_hintTip);
+        if ($_hintHtml !== '' && $_hintRest === '' && $_titleText !== '') {
+            // Botão só com ícone e sem aria-label: o title é o nome dele, fica.
+            $_hasName = $label !== '' || trim(strip_tags($_body)) !== ''
+                || (is_scalar($ariaLabel) && trim((string) $ariaLabel) !== '')
+                || preg_match('/(^|\s)aria-label\s*=/i', $attrs);
+            if ($_hasName) {
+                $title = '';
+            }
+        }
+    }
+
     // `style` da tag. Quem escreveu style em `attrs=""` continua mandando nele.
     // Link desabilitado soma a opacidade ao style do autor (um atributo só).
     $_hasAttrStyle = (bool) preg_match('/(^|\s)style\s*=/i', $attrs);
@@ -295,6 +317,9 @@
 {{-- Modo "ocultos": o botão da ação sem permissão simplesmente não vai pra tela. --}}
 @if($_vwToken !== '')<!--mad-vw:{{ $_vwToken }}-->@endif
 @if($_permMode !== 'hide')
+{{-- Com ⓘ: botão e ⓘ num invólucro, que leva a posição na barra de ações, a
+     Largura total e o esconder da tela (o CSS o esconde junto com o botão). --}}
+@if($_hintHtml !== '')<span class="mad-btn-hinted{{ $block ? ' mad-btn-hinted-block' : '' }}{{ $posClass }}{{ $hiddenClass }}">@endif
 @if($href)
 <a href="{{ $href }}"
    class="mad-btn {{ $variantClass }}{{ $sizeClass }}{{ $blockClass }}{{ $hiddenClass }}{{ $posClass }} {{ $class }}"
@@ -325,5 +350,6 @@
     @if($iconEnd)<i data-lucide="{{ $iconEnd }}" style="{{ $iconStyle }}"></i>@endif
 </button>
 @endif
+@if($_hintHtml !== ''){!! $_hintHtml !!}</span>@endif
 @endif
 @if($_vwToken !== '')<!--/mad-vw:{{ $_vwToken }}-->@endif

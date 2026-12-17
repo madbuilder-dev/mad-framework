@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.420.0] — 2026-12-17
+
+### Novidades
+
+- **Formulário:** `<mad-btn hint-icon>` mostra a Dica do botão num ⓘ sempre à vista ao lado dele, que abre com o mouse, o foco ou o toque, também no celular. Tocar no ⓘ não executa o botão.
+
 ## [5.419.0] — 2026-12-17
 
 ### Correções
@@ -33,7 +39,7 @@ congelado em `docs/changelog-tecnico.md`.
 ### Atenção
 
 - **App gerado:** código seu que lê unidades, empresas ou vínculos pelo Model segue a mesma regra. Para ler todos, use `Unit::unfiltered()`, `Tenant::unfiltered()` ou `UserUnit::unfiltered()`. Quem abre as telas Usuários, Unidades ou Empresas continua vendo todos.
-- **App gerado:** cópia editada no Studio do `Unit.php`, `Tenant.php` ou `UserUnit.php` não recebe a correção. Baixe a cópia, exclua-a em **Arquivos** (botão direito › **Excluir**) e publique o projeto completo; se ainda precisar da sua mudança, refaça-a depois.
+- **App gerado:** cópia editada no Studio do `Unit.php`, `Tenant.php` ou `UserUnit.php` não recebe a correção. Abra a cópia, clique em **Baixar arquivo** se quiser guardar a sua mudança, clique no ícone **Reverter para o template original**, confirme em **Reverter** e publique o projeto completo; se ainda precisar da sua mudança, refaça-a depois.
 
 ## [5.418.0] — 2026-12-17
 
@@ -57,7 +63,7 @@ congelado em `docs/changelog-tecnico.md`.
 
 ### Atenção
 
-- **Autenticação:** cópia editada no Studio do `User.php`, `SessionProfile.php`, `ChangeTenantForm.php` ou `SwitchUnitForm.php` não recebe a correção. Baixe a cópia, exclua-a em **Arquivos** (botão direito › **Excluir**) e publique o projeto completo; se ainda precisar da sua mudança, refaça-a depois. **Restaurar**, em **Arquivos customizados**, também traz a correção, mas mantém a cópia, que deixa de receber as próximas versões.
+- **Autenticação:** cópia editada no Studio do `User.php`, `SessionProfile.php`, `ChangeTenantForm.php` ou `SwitchUnitForm.php` não recebe a correção. Abra a cópia, clique em **Baixar arquivo** se quiser guardar a sua mudança, clique no ícone **Reverter para o template original**, confirme em **Reverter** e publique o projeto completo; se ainda precisar da sua mudança, refaça-a depois. **Restaurar**, em **Arquivos customizados**, também traz a correção, mas mantém a cópia, que deixa de receber as próximas versões.
 
 ## [5.417.1] — 2026-12-16
 

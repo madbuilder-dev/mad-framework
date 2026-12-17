@@ -1399,6 +1399,18 @@ a.mad-btn-link:hover { color: var(--mad-primary-ink, var(--mad-primary)); }
 .mad-btn-icon.mad-btn-sm { width: 30px; height: 30px; }
 .mad-btn-icon.mad-btn-lg { width: 44px; height: 44px; }
 .mad-btn-block { width: 100%; }
+/* `<mad-btn hint-icon>` (fórum #586): o botão e o ⓘ da Dica lado a lado, sem
+   quebrar a linha entre eles. O ⓘ é o dos campos (.mad-label-hint: abre no
+   mouse, no foco e no toque pelo tooltip global), um pouco maior para o dedo.
+   O invólucro leva a posição na barra de ações e a Largura total, e some junto
+   quando a tela esconde o botão (hide() ou visible-when). */
+.mad-btn-hinted { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; vertical-align: middle; }
+.mad-btn-hinted-block { display: flex; width: 100%; }
+.mad-btn-hinted-block > .mad-btn-block { flex: 1 1 auto; width: auto; min-width: 0; }
+.mad-btn-hinted > .mad-label-hint { flex: none; width: 24px; height: 24px; margin: 0; vertical-align: middle; }
+.mad-btn-hinted > .mad-label-hint svg { width: 15px; height: 15px; }
+.mad-btn-hinted:has(> .mad-btn.mad-hidden),
+.mad-btn-hinted:has(> .mad-btn[style*="display: none"]) { display: none !important; }
 
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -3715,7 +3727,9 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
 .mad-callout-action { flex: none; display: flex; }
 @media (max-width: 640px) {
   .mad-callout-action { flex: 1 1 100%; }
-  .mad-callout-action > .mad-btn { flex: 1; justify-content: center; }
+  .mad-callout-action > .mad-btn,
+  .mad-callout-action > .mad-btn-hinted,
+  .mad-callout-action > .mad-btn-hinted > .mad-btn { flex: 1; justify-content: center; }
 }
 
 .mad-callout-info    { border-color: rgba(74,144,217,.35);  background: var(--mad-info-subtle);    color: var(--mad-alert-info-text, #1a3a5c); }
@@ -16861,6 +16875,8 @@ html[data-theme="dark"] .mad-dt > tbody > tr:not(.mad-dt-group) > td { color: #d
   .mad-page-breadcrumb { overflow-wrap: anywhere; }
   .mad-page-header-actions { width: 100%; gap: 8px; }
   .mad-page-header-actions > .mad-btn { flex: 1 1 auto; white-space: normal; }
+  .mad-page-header-actions > .mad-btn-hinted { flex: 1 1 auto; }
+  .mad-page-header-actions > .mad-btn-hinted > .mad-btn { flex: 1 1 auto; white-space: normal; }
   .mad-page-header-actions .mad-btn,
   .mad-page-toolbar .mad-btn,
   .mad-form-actions .mad-btn { min-height: 40px; height: auto; }
