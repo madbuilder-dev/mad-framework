@@ -143,6 +143,10 @@ final class ProtectedData
         'two_factor_secret', 'two_factor_recovery_codes',
         'token_hash', 'gateway_token', 'api_key', 'secret_key', 'client_secret',
         'access_token', 'refresh_token',
+        // as das tabelas do framework ({@see SecretColumns}) com nome próprio;
+        // `token` e `secret`, genéricos, ficam só por tabela (tabela inteira acima)
+        'credential_fp', 'token_sealed', 'key_hash', 'key_sealed', 'secret_previous',
+        'external_token_hash',
     ];
 
     /** Profundidade máxima de view dentro de view conferida. */

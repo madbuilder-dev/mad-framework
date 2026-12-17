@@ -12,6 +12,18 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.419.0] — 2026-12-17
+
+### Correções
+
+- **App gerado:** a página feita no Studio sobre a tabela de usuários não mostra, não busca, não ordena e não exporta a senha embaralhada nem o segredo de dois fatores, nem pela API REST. Tokens e chaves das outras tabelas do framework também.
+- **Formulário:** salvar essa página não grava a senha nem o dois fatores. Trocar a senha e o dois fatores continua pelas telas do próprio framework.
+- **App gerado:** o agente de IA do app também deixa de ler os tokens e as chaves das tabelas do framework.
+
+### Atenção
+
+- **App gerado:** vale depois de publicar o projeto de novo pelo MadBuilder. A coluna que já estava na página continua lá, mas sai vazia. Código seu que lê a senha pelo Model de usuários do framework continua igual.
+
 ## [5.418.1] — 2026-12-17
 
 ### Correções
