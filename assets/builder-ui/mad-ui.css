@@ -13502,6 +13502,28 @@ textarea.mad-dg-inline-input {
 .mad-image-dropzone--tiny > .mad-image-dropzone-formats { display: none; }
 .mad-image-dropzone--mini > svg { display: none; }
 
+/* Quadro estreito (fórum #595, `width="120px" height="120px"`): os níveis acima
+   olham só a altura; na largura estreita o texto quebrava em 5 linhas e passava
+   da borda. Com altura definida o quadro é container (`--fit`, posto pelo
+   Blade) e, estreito, sai a linha dos formatos, o texto fica só "Arraste uma
+   imagem" e, bem estreito, a Câmera fica só com o ícone. Na largura padrão
+   (240 px) nada muda. */
+.mad-image-dropzone--fit { container: mad-image-dropzone / size; }
+@container mad-image-dropzone (max-width: 170px) {
+  .mad-image-dropzone-formats { display: none; }
+  .mad-image-dropzone-text { font-size: 0; line-height: 1.3; }
+  .mad-image-dropzone-text > strong { font-size: 13px; }
+  .mad-image-dropzone-text > br { display: none; }
+}
+@container mad-image-dropzone (max-width: 84px) {
+  .mad-image-dropzone-actions .mad-btn { font-size: 0; gap: 0; }
+}
+/* Baixo demais para texto E câmera (ex.: 64 px): fica a câmera; clicar no
+   quadro continua abrindo a escolha do arquivo. */
+@container mad-image-dropzone (max-height: 50px) {
+  .mad-image-dropzone-text:has(~ .mad-image-dropzone-actions) { display: none; }
+}
+
 /* Âncora do input de arquivo e do canvas escondidos (.mad-sr-only) — ver
    .mad-checkbox-wrap. */
 .mad-image-field,

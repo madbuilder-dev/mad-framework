@@ -47,7 +47,11 @@
     // tem o ícone: cabe.
     $_dropPx          = preg_match('/^(\d*\.?\d+)(px|rem)$/i', $height, $_hm)
         ? (float) $_hm[1] * (strtolower($_hm[2]) === 'rem' ? 16 : 1) : null;
-    $_dropClass       = '';
+    // Altura definida (px/rem) e editável: o quadro vira container (`--fit`) e
+    // o CSS ajusta o conteúdo à LARGURA de verdade (coluna estreita, `width`
+    // baixo): 120 × 120 também cabe. Altura auto/%/calc fica sem container — o
+    // tamanho do quadro dependeria do conteúdo.
+    $_dropClass       = !$_locked && $_dropPx !== null ? ' mad-image-dropzone--fit' : '';
     if (!$_locked && $_dropPx !== null) {
         foreach (['compact' => [216, 170], 'tiny' => [138, 104], 'mini' => [116, 82]] as $_tier => [$_withCam, $_noCam]) {
             if ($_dropPx < ($camera ? $_withCam : $_noCam)) {

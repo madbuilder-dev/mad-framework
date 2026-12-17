@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.422.5] — 2026-12-17
+
+### Correções
+
+- **Upload:** o campo Imagem vazio e estreito (ex.: `width="120px" height="120px"`) não corta mais o conteúdo: o texto fica só "Arraste uma imagem", a linha dos formatos sai e o botão Câmera cabe na caixa. Na largura padrão nada muda.
+
 ## [5.422.4] — 2026-12-17
 
 ### Correções
