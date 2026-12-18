@@ -204,7 +204,15 @@ trait MadFieldListTrait
 
                 return $saved;
             }
-            $this->_deleteDetailItemRows($__m::query()->where($fk, '=', $parentId));
+            // Mesma regra do smart-sync (fw#691 D5): só as linhas que a TELA
+            // recebeu saem. Lista vazia ou só com linhas novas não pode apagar
+            // o extra que outra aba incluiu depois de a tela abrir.
+            $__del  = $__m::query()->where($fk, '=', $parentId);
+            $__base = $form?->handDetailBaseline($fieldList, $model, $fk, $parentId);
+            if ($__base !== null) {
+                $__del->whereIn($detailPk, array_keys($__base));
+            }
+            $this->_deleteDetailItemRows($__del);
 
             foreach ($rows as $position => $row) {
                 $instance = new $model();
