@@ -10,6 +10,18 @@
     \Mad\Component\MadRenderContext::tabRendered((string) $name, (string) ($slot ?? ''));
     // Chave do id (aba ↔ painel, #576): id de HTML não aceita espaço.
     $_ariaKey = preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $name);
+    // Rótulo (fórum #605): o texto da aba vai num <span class="mad-tab-label">,
+    // que na variante vertical quebra em até 2 linhas e termina em "…". Só o
+    // texto do começo entra: marcação escrita depois dele (contador, selo)
+    // fica ao lado, fora do corte. Na horizontal o span não muda nada.
+    $_slot  = (string) ($slot ?? '');
+    $_cut   = strpos($_slot, '<');
+    $_label = $_cut === false ? $_slot : substr($_slot, 0, $_cut);
+    $_rest  = $_cut === false ? '' : substr($_slot, $_cut);
+    if (trim($_label) === '') {
+        $_label = '';
+        $_rest  = $_slot;
+    }
 @endphp
 <button
     type="button"
@@ -27,5 +39,5 @@
     @if($icon)
         <i data-lucide="{{ $icon }}" style="width:14px;height:14px;flex-shrink:0;"></i>
     @endif
-    {!! $slot !!}
+    @if($_label !== '')<span class="mad-tab-label">{!! trim($_label) !!}</span>@endif{!! $_rest !!}
 </button>

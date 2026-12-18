@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.423.3] — 2026-12-18
+
+### Correções
+
+- **Layout:** nas abas verticais, título longo agora quebra em até 2 linhas em vez de sair cortado. Se passar disso, termina com reticências e o título inteiro aparece ao passar o mouse.
+
 ## [5.423.2] — 2026-12-18
 
 ### Correções

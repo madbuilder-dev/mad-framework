@@ -2466,6 +2466,27 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
   font-size: 14px;
 }
 
+/* Fórum #605: título longo quebra em até 2 linhas em vez de sair cortado pela
+   coluna; o resto vira "…" e o texto inteiro vai no title da aba
+   (madTabsScroller.fitTitles). Só o rótulo encolhe: ícone e contador ficam.
+   Seletor por filho para abas horizontais dentro de um painel da vertical não
+   mudarem; a 2ª forma (sem o wrap) é a do canvas do Studio. */
+.mad-tabs-vertical > .mad-tabs-list-wrap > .mad-tabs-list > .mad-tab,
+.mad-tabs-vertical > .mad-tabs-list > .mad-tab {
+  white-space: normal;
+  min-width: 0;
+}
+.mad-tabs-vertical > .mad-tabs-list-wrap > .mad-tabs-list > .mad-tab > .mad-tab-label,
+.mad-tabs-vertical > .mad-tabs-list > .mad-tab > .mad-tab-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .mad-tabs-vertical .mad-tab:hover:not(:disabled) {
   background: var(--mad-bg-muted);
 }
@@ -2493,6 +2514,8 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
     gap: 4px;
   }
   .mad-tabs-vertical .mad-tab { width: auto; flex: 0 0 auto; }
+  .mad-tabs-vertical > .mad-tabs-list-wrap > .mad-tabs-list > .mad-tab,
+  .mad-tabs-vertical > .mad-tabs-list > .mad-tab { max-width: 100%; }
   .mad-tabs-vertical .mad-tab-content { max-width: 100%; }
 }
 

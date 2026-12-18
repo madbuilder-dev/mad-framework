@@ -48,7 +48,7 @@ window.madTabsScroller = function () {
 
             // Recalcula fade/setas quando o strip ou o conteúdo muda de tamanho
             if (typeof ResizeObserver === 'function') {
-                this._ro = new ResizeObserver(() => this.update());
+                this._ro = new ResizeObserver(() => { this.update(); this.fitTitles(); });
                 this._ro.observe(list);
             }
 
@@ -59,6 +59,7 @@ window.madTabsScroller = function () {
 
             this.$nextTick(() => {
                 this.update();
+                this.fitTitles();
                 this.scrollActiveIntoView();
                 if (typeof window._madLucide === 'function') window._madLucide();
             });
@@ -81,6 +82,27 @@ window.madTabsScroller = function () {
             // Sem esmaecimento (#359): a máscara de 32 px apagava a aba visível
             // da borda. Quem avisa que há mais abas é a seta, sempre visível
             // daquele lado numa calha própria (CSS .is-left/.is-right).
+        },
+
+        // Vertical (fórum #605): o título longo quebra em até 2 linhas e o
+        // resto vira "…" (CSS). Só a aba cortada ganha o texto inteiro no
+        // title; title escrito pelo autor fica como está.
+        fitTitles() {
+            const el = this.$refs.list;
+            const tabs = el && el.closest('.mad-tabs');
+            if (!tabs || !tabs.classList.contains('mad-tabs-vertical')) return;
+            el.querySelectorAll(':scope > .mad-tab > .mad-tab-label').forEach((label) => {
+                const tab = label.parentElement;
+                const auto = tab.hasAttribute('data-mad-title-auto');
+                if (tab.hasAttribute('title') && !auto) return;
+                if (label.scrollHeight > label.clientHeight + 1) {
+                    tab.setAttribute('title', (label.textContent || '').replace(/\s+/g, ' ').trim());
+                    tab.setAttribute('data-mad-title-auto', '');
+                } else if (auto) {
+                    tab.removeAttribute('title');
+                    tab.removeAttribute('data-mad-title-auto');
+                }
+            });
         },
 
         page(dir) {
