@@ -261,6 +261,22 @@
                     <p class="site-form__error" role="alert">{{ $__error('form') }}</p>
                 @endif
 
+                {{-- Alguém já está conectado neste navegador (fórum #606): a
+                     conta nova não é criada; sair ou voltar ao sistema. --}}
+                @if($__error('signed_in') !== '')
+                    @php
+                        try { $__logoutUrl = \Mad\Routing\MadRoutes::urlFor('LoginForm', 'onLogout', ['static' => 1]); } catch (\Throwable $e) { $__logoutUrl = '/app/login/onLogout?static=1'; }
+                        try { $__appUrl = \Mad\Routing\MadRoutes::loginUrl(); } catch (\Throwable $e) { $__appUrl = '/app/login'; }
+                    @endphp
+                    <div class="site-form__error" role="alert" data-site-signup-signed-in>
+                        <p>{{ $__error('signed_in') }}</p>
+                        <p>
+                            <a class="site-btn site-btn--primary" href="{{ $__logoutUrl }}">{{ mad_t('mad.site_signup_sign_out') }}</a>
+                            <a class="site-btn" href="{{ $__appUrl }}">{{ mad_t('mad.site_signup_back_to_app') }}</a>
+                        </p>
+                    </div>
+                @endif
+
                 <div class="site-trap" aria-hidden="true">
                     <label for="site-signup-website">Website</label>
                     <input type="text" id="site-signup-website" name="website" value="" tabindex="-1" autocomplete="off">

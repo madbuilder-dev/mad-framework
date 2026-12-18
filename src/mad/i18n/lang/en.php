@@ -893,6 +893,8 @@ return [
 
         'site_signup_title'            => 'Create your account',
         'site_signup_lead'             => 'It takes less than a minute and everything is ready for you to try.',
+        'site_signup_sign_out'         => 'Sign out',
+        'site_signup_back_to_app'      => 'Back to the system',
         'site_signup_submit'           => 'Create account',
         'site_signup_closed'           => 'Sign-up from the site is closed right now. Get in touch to open your account.',
         'site_signup_choose_plan'      => 'Choose your plan',

@@ -626,6 +626,8 @@ return [
 
         'site_signup_title'            => 'Criar a sua conta',
         'site_signup_lead'             => 'Demora menos de um minuto e fica logo com tudo pronto para testar.',
+        'site_signup_sign_out'         => 'Sair',
+        'site_signup_back_to_app'      => 'Voltar ao sistema',
         'site_signup_submit'           => 'Criar conta',
         'site_signup_closed'           => 'O registo pelo site está fechado de momento. Contacte-nos para abrir a sua conta.',
         'site_signup_choose_plan'      => 'Escolha o plano',

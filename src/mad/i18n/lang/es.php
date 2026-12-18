@@ -881,6 +881,8 @@ return [
 
         'site_signup_title'            => 'Cree su cuenta',
         'site_signup_lead'             => 'Lleva menos de un minuto y ya entra con todo listo para probar.',
+        'site_signup_sign_out'         => 'Salir',
+        'site_signup_back_to_app'      => 'Volver al sistema',
         'site_signup_submit'           => 'Crear cuenta',
         'site_signup_closed'           => 'El registro desde el sitio está cerrado por ahora. Hable con nosotros para abrir su cuenta.',
         'site_signup_choose_plan'      => 'Elija el plan',

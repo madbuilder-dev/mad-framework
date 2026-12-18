@@ -12,6 +12,24 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.424.0] — 2026-12-18
+
+### Novidades
+
+- **Layout:** **Uma aba por vez** (antes "Modo de aba única", em Preferências › Navegação) agora também pode vir ligada do MadBuilder, em Contas e permissões. Vem desligada; quem já tinha ligado no app continua com ela.
+
+### Correções
+
+- **Autenticação:** "Sessão única por usuário", ligada nas Propriedades do projeto no MadBuilder, agora vale no app: entrar com a mesma conta em outro navegador encerra a sessão anterior, que volta ao login na próxima ação. As sessões de outros usuários continuam. Antes a opção não chegava ao app.
+- **Layout:** com duas abas do sistema abertas no mesmo navegador, entrar com outro usuário ou sair numa delas agora avisa na outra, que pede para recarregar. Antes ela seguia mostrando o usuário anterior no topo.
+- **Layout:** em **Uma aba por vez**, o aviso da 2ª aba aparece num cartão no centro, nas cores do tema, sem apagar a página. Fechando a 1ª aba, a 2ª oferece **Usar esta aba**; antes ficava parada até recarregar.
+- **Autenticação:** "Usuário pode se auto cadastrar" e "Usuário pode resetar a sua senha", das Propriedades do projeto no MadBuilder, agora valem no app: os links **Criar conta** e **Redefinir senha** do login seguem a opção. O MadBuilder ajustou a opção de cada projeto ao que o app já fazia: publicar não muda nada até você trocá-la.
+- **App gerado:** essas mudanças, inclusive a do login logo abaixo, ficam no app, que o Atualizar framework não altera: app já publicado recebe publicando o projeto de novo, ou pela Central de Comando › **Código Fonte** e depois publicando, para as opções do MadBuilder chegarem.
+
+### Atenção
+
+- **Autenticação:** mudança de comportamento no login. Com alguém já conectado no navegador, entrar com outro usuário é recusado com "Já existe um usuário conectado neste navegador", com **Sair** e **Voltar ao sistema**; para trocar de usuário, saia antes. O mesmo usuário só volta ao sistema. O cadastro pelo site também não cria a conta nova enquanto houver alguém conectado. Vale em todos os apps, sem opção para desligar.
+
 ## [5.423.3] — 2026-12-18
 
 ### Correções
