@@ -172,9 +172,15 @@ trait MadFieldListTrait
             if ($goneAt) {
                 $this->_warnDetailItemsGone($goneAt);
             }
-            // Remove os órfãos do pai.
+            // Remove os órfãos do pai — só os que a TELA recebeu (fw#691 D5). Uma
+            // linha que outra aba incluiu depois de a tela abrir não é órfã desta:
+            // sem base da tela, vale o comportamento de sempre.
             $__m  = \Mad\Form\ModelOptionsLoader::resolveModelClass($model);
             $__dq = $__m::query()->where($fk, '=', $parentId);
+            $__base = $form?->handDetailBaseline($fieldList, $model, $fk, $parentId);
+            if ($__base !== null) {
+                $__dq->whereIn($detailPk, array_keys($__base));
+            }
             if ($savedIds) {
                 $__dq->whereNotIn($detailPk, $savedIds);
             }

@@ -12,6 +12,21 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.423.1] — 2026-12-18
+
+### Correções
+
+- **Log de alterações:** em visão com escopo de unidade ou empresa, a tabela de gravações não aparece; fica só a linha do tempo, que já respeita o escopo. Antes, a tabela mostrava valores de outra unidade.
+- **Empresas:** excluir uma empresa tira só o registro dela. O banco continua onde está, e a tela mostra onde ele fica.
+- **Importação:** o detalhe de erros de uma importação sai após 15 dias, por rotina diária. O registro da importação fica.
+- **Listas de detalhe:** salvar uma tela com lista de linhas (extras do plano, unidades do usuário) não apaga mais a linha que outra aba incluiu depois de a tela abrir. Sai só a linha que esta tela tirou.
+- **Vincular usuário:** a resposta leva o mesmo tempo, exista ou não o cadastro.
+
+### Atenção
+
+- **Listas de detalhe:** a remoção de linhas passa a valer só para as linhas que a tela carregou. Quem quer apagar uma linha incluída em outra aba abre o cadastro de novo e tira a linha lá.
+- **Empresas e importação:** a rotina de 15 dias e os textos novos chegam pela Central de Comando › **Código Fonte** (ou pelo "Atualizar do MadBuilder" da aba Agendamentos). Se o cliente mudou `routes/console.php` à mão, ele vê o diff antes de aplicar.
+
 ## [5.423.0] — 2026-12-17
 
 ### Novidades

@@ -3111,6 +3111,33 @@ class MadForm
     }
 
     /**
+     * As chaves de linha que ESTA tela recebeu para a lista, sob este pai (a base
+     * que o `loadDetailRows()` entregou e o render confirmou). Null quando a tela
+     * não tem base para a lista: o gravador então segue como sempre.
+     *
+     * Quem decide o que é órfão é esta base: a linha que outra aba incluiu depois
+     * de a tela abrir não está nela, e por isso não sai no Salvar desta (fw#691 D5).
+     *
+     * @internal chamado por MadFieldListTrait::saveDetailItems()
+     *
+     * @return array<int|string,string>|null chave => __id da linha
+     */
+    public function handDetailBaseline(?string $name, string $model, string $foreignKey, mixed $parentId): ?array
+    {
+        if ($name !== null && $name !== '') {
+            return $this->_knownFor($name, $parentId);
+        }
+        $ref = self::_handRef($model, $foreignKey);
+        foreach ($this->_known as $candidate => $entry) {
+            if (is_array($entry) && ($entry['w'] ?? null) === $ref && (string) ($entry['p'] ?? '') === (string) $parentId) {
+                return $this->_knownFor((string) $candidate, $parentId);
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * As travas do Editar/Remover (detailRowLocks) da lista gravada à mão com
      * `saveDetailItems()`: pelo nome dela ou, sem nome, pela lista que o
      * `loadDetailRows()` carregou com este model e esta chave sob este pai.
