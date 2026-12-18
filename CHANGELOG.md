@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.423.0] — 2026-12-17
+
+### Novidades
+
+- **Campos:** com **Dica ⓘ nos campos** ligada numa página do Manual do sistema, cada campo das telas vinculadas ganha um ⓘ com o texto dele na seção **Campos** da página. Campo com Dica própria fica com a dele.
+
 ## [5.422.5] — 2026-12-17
 
 ### Correções

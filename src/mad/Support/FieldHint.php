@@ -51,17 +51,27 @@ final class FieldHint
     {
         $hint = is_scalar($hint) ? (string) $hint : '';
 
-        // `$label` fica na assinatura por compatibilidade: até a 5.421.x o campo
-        // sem rótulo devolvia a ajuda para baixo. Desde a 5.422.0 (fórum #592) o
-        // ⓘ vai para a linha só com ele (`iconLine`), com ou sem rótulo.
+        // Até a 5.421.x o campo sem rótulo devolvia a ajuda para baixo. Desde a
+        // 5.422.0 (fórum #592) o ⓘ vai para a linha só com ele (`iconLine`), com
+        // ou sem rótulo. O rótulo serve à dica do Manual do sistema (abaixo).
         if ($hintIcon === null || $hintIcon === false || $hintIcon === '' || $hintIcon === 'false' || $hintIcon === '0' || $hintIcon === 0) {
-            return ['', $hint];
-        }
-        if ($hintIcon === true || $hintIcon === 'true' || $hintIcon === '1' || $hintIcon === 1 || $hintIcon === 'hint-icon') {
-            return [trim($hint), ''];
+            $own = ['', $hint];
+        } elseif ($hintIcon === true || $hintIcon === 'true' || $hintIcon === '1' || $hintIcon === 1 || $hintIcon === 'hint-icon') {
+            $own = [trim($hint), ''];
+        } else {
+            $own = [is_scalar($hintIcon) ? trim((string) $hintIcon) : '', $hint];
         }
 
-        return [is_scalar($hintIcon) ? trim((string) $hintIcon) : '', $hint];
+        // "Dica ⓘ nos campos" do Manual do sistema (fórum #600): só quando o
+        // campo não tem Dica própria — nem no ⓘ, nem embaixo.
+        if ($own[0] === '' && trim($own[1]) === '' && $label !== null && $label !== '') {
+            $manual = \Mad\Help\ManualFieldTips::forLabel($label);
+            if ($manual !== '') {
+                return [$manual, $own[1]];
+            }
+        }
+
+        return $own;
     }
 
     /** O ⓘ (vazio quando não há texto). */
