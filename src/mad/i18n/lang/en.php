@@ -501,6 +501,11 @@ return [
             'copy_form_gone' => 'The selected record was not found.',
             'copy_form_expired' => 'The copy is no longer available. Select the record and duplicate it again.',
             'copy_form_busy' => 'This screen already opened a record, so the copy was not applied.',
+            'copy_row_done'    => 'Copy created.',
+            'copy_row_refused' => 'The copy of this record could not be created: the system refused the save.',
+            'copy_row_unique'  => 'The copy could not be created: a value that must be unique already exists.',
+            'copy_row_denied'  => 'This record cannot be duplicated: :reason',
+            'copy_form_unsaved' => 'Save the record before duplicating it.',
         ],
 
         'kanban' => [
@@ -950,6 +955,7 @@ return [
         ],
         // Textos de interface dos componentes Blade (botões, dicas, placeholders) e do aviso de validação.
         'ui' => [
+            'duplicate' => 'Duplicate',
             'attachments_empty'         => 'No attachments yet. Upload the first one below.',
             'max_size_value'            => 'Max. :size',
             'select_period'             => 'Select the period',

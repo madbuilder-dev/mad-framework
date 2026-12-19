@@ -88,6 +88,8 @@ final class ActionVocab
             'onRejectGroup',
             'onUnmatch',
             'onRunRoutine',        // botão / ação de linha "Executar rotina" (Mad\Routine)
+            'onMadGridDuplicate',  // "Duplicar" da linha (<mad-act preset="duplicate">, fórum #614)
+            'onMadFormDuplicate',  // "Duplicar" do formulário (<mad-btn duplicate>, fórum #614)
         ],
         'delete' => [
             'onDelete',

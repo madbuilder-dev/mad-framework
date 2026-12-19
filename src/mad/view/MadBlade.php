@@ -570,6 +570,12 @@ class MadBladeCompiler extends BladeCompiler
      * Devolve a expressão PHP do atributo `onclick`, ou null para
      * `close="false"`/`"0"` (o botão segue sem ação, como antes).
      */
+    /** O atributo (ex.: label) foi escrito na tag? Nome ou :nome, com ou sem valor. */
+    private static function hasParamAttr(string $params, string $name): bool
+    {
+        return preg_match('/(^|\s):?' . preg_quote($name, '/') . '(\s*=|\s|$)/', $params) === 1;
+    }
+
     private static function closeActionExpr(string $val): ?string
     {
         $v   = trim($val);
@@ -859,6 +865,8 @@ class MadBladeCompiler extends BladeCompiler
         $extraAttrs   = [];  // atributos HTML passthrough (mad:click etc.) — strings literais
         $rawPhpAttrs  = [];  // atributos com expressões Blade {{ }} — PHP runtime
         $_closeActive = false; // <mad-btn close>: botão só fecha (fórum #317)
+        $_dupOn       = false; // <mad-btn duplicate>: Duplicar do formulário (fórum #614)
+        $_dupCfg      = [];
         // O `attrs` da tag (literal ou `:attrs`) e o do navigate/target, em
         // ordem. Viram UMA chave `attrs` no fim do método, junto com os
         // atributos de passagem (fw#635) — ver attrsEntry().
@@ -899,6 +907,20 @@ class MadBladeCompiler extends BladeCompiler
                 $pos  += strlen($m[0]);
                 $key   = $m[2];
                 $val   = $m[3];
+
+                // <mad-btn duplicate mark=… reset=… with=… model=…> (fórum #614): a config
+                // do Duplicar do formulário vai cifrada no atributo (MadFormDuplicate).
+                if ($tag === 'btn' && $m[1] === '' && $key === 'duplicate') {
+                    if (!in_array(strtolower(trim($val)), ['false', '0', 'no'], true)) {
+                        $_dupOn = true;
+                    }
+                    continue;
+                }
+                if ($tag === 'btn' && $m[1] === '' && in_array($key, ['mark', 'reset', 'with', 'model'], true)
+                    && preg_match('/(^|\s)duplicate(\s|=|$)/', $params) === 1) {
+                    $_dupCfg[$key] = $val;
+                    continue;
+                }
 
                 // Diretiva mad:* → acumula como atributo HTML passthrough
                 if (isset(self::$madDirectives[$key])) {
@@ -1229,6 +1251,12 @@ class MadBladeCompiler extends BladeCompiler
                     continue;
                 }
 
+                // `duplicate` nu no <mad-btn> (fórum #614): ação pronta Duplicar do formulário.
+                if ($tag === 'btn' && $key === 'duplicate') {
+                    $_dupOn = true;
+                    continue;
+                }
+
                 // `close` nu no <mad-btn> (fórum #317): ação pronta Fechar.
                 if ($tag === 'btn' && $key === 'close') {
                     $rawPhpAttrs[] = self::closeActionExpr('');
@@ -1362,6 +1390,20 @@ class MadBladeCompiler extends BladeCompiler
         // chave do array vence, então `type` fica "button" com ou sem o atributo.
         if ($_closeActive) {
             $compiled[] = '"type"=>"button"';
+        }
+
+        // <mad-btn duplicate> (fórum #614): o clique chama onMadFormDuplicate com o
+        // token da config; permissão de Incluir; `type=button` para não enviar o form.
+        if ($_dupOn) {
+            $rawPhpAttrs[] = '\\Mad\\View\\MadBlade::duplicateFormAttr(' . var_export($_dupCfg, true) . ')';
+            $compiled[]    = '"permAction"=>"onMadFormDuplicate"';
+            $compiled[]    = '"type"=>"button"';
+            if (!self::hasParamAttr($params, 'label')) {
+                $compiled[] = '"label"=>mad_t(\'mad.ui.duplicate\')';
+            }
+            if (!self::hasParamAttr($params, 'icon')) {
+                $compiled[] = '"icon"=>"copy"';
+            }
         }
 
         // O `attrs` da tag, o do navigate e os atributos HTML de passagem
@@ -2326,6 +2368,12 @@ HTML;
      * URL amigável dela assada no servidor (mesma URL do `navigate`). Tela que
      * não resolve fica só com a classe: o Mad.go monta a rota genérica.
      */
+    /** Atributo do `<mad-btn duplicate>` (fórum #614): ver MadFormDuplicate::attr(). */
+    public static function duplicateFormAttr(array $cfg): string
+    {
+        return \Mad\Form\MadFormDuplicate::attr($cfg);
+    }
+
     public static function closeFormAttr(string $target): string
     {
         [$class, $method] = array_pad(explode('::', $target, 2), 2, 'show');

@@ -741,6 +741,48 @@ abstract class MadComponent
      * formulário (`$form`) ou quando o `mount()` já abriu um registro
      * (`$recordId`): o Salvar gravaria por cima dele.
      */
+    /**
+     * "Duplicar" do formulário (`<mad-btn duplicate>`, fórum #614): copia o
+     * registro aberto e abre a CÓPIA neste mesmo formulário, preenchida — nada
+     * grava até o Salvar, e Cancelar descarta. A cópia é a da ação em lote
+     * (MadBulkCopy: sem a chave, `reset`, `mark` com " (cópia)", com `with`
+     * só no lote). Permissão: Incluir (ActionVocab: onMadFormDuplicate → insert).
+     *
+     * O token vem do render, cifrado com o model e as colunas do botão
+     * ({@see \Mad\Form\MadFormDuplicate}): o navegador não escolhe o Model.
+     */
+    public function onMadFormDuplicate(string $token = ''): mixed
+    {
+        $key = \Mad\Security\PermissionGate::deniedActionKey($this, 'onMadFormDuplicate');
+        if ($key !== null) {
+            return (new \Mad\Http\MadResponse())->alert(__('grid.bulk_unavailable'), 'warning');
+        }
+        $cfg = \Mad\Form\MadFormDuplicate::read($token);
+        if ($cfg === null) {
+            return (new \Mad\Http\MadResponse())->alert(__('grid.bulk_unavailable'), 'warning');
+        }
+        $id = $this->_recordId();
+        if ($id === null || $id === '') {
+            return (new \Mad\Http\MadResponse())->alert(mad_t('mad.grid.copy_form_unsaved'), 'warning');
+        }
+        $record = ($cfg['model'])::query()->find($id);
+        if ($record === null) {
+            return (new \Mad\Http\MadResponse())->alert(mad_t('mad.grid.copy_form_gone'), 'warning');
+        }
+        $plan = \Mad\Grid\MadBulkCopy::planDuplicate(
+            ['preset' => 'duplicate', 'mark' => $cfg['mark'], 'reset' => $cfg['reset'], 'with' => $cfg['with']],
+            $cfg['model'],
+            static::class,
+        );
+        if (is_string($plan)) {
+            return (new \Mad\Http\MadResponse())->alert($plan, 'warning');
+        }
+        $copy  = \Mad\Grid\MadBulkCopy::copyOf($record, $plan, __('grid.bulk_copy_suffix'));
+        $code  = \Mad\Form\MadFormCopy::stash(static::class, $copy);
+
+        return \Mad\Http\MadResponse::open(static::class, [\Mad\Form\MadFormCopy::PARAM => $code], 'show');
+    }
+
     private function _applyFormCopy(string $token): void
     {
         $copy = \Mad\Form\MadFormCopy::pull($token, static::class);

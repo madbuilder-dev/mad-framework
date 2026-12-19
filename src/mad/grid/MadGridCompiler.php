@@ -393,6 +393,11 @@ use Mad\View\MadBlade;
  * │  Aceita <mad-act />, <mad-nav /> e <mad-del />; outra tag é ignorada, com   │
  * │  aviso. Vale no <mad-grid self> e no <mad-grid model="…">.                  │
  * │                                                                              │
+ * │  <mad-act preset="duplicate" mark="descricao" reset="codigo" with="itens" />  │
+ * │      "Duplicar" pronto da linha (fórum #614): copia o registro da linha com   │
+ * │      as opções do <mad-bulk-action preset="duplicate"> (open-form e form=    │
+ * │      também). Permissão de Incluir; as condições do <mad-act> valem.         │
+ * │                                                                              │
  * │  <mad-del> — Atalho para exclusão embutida (sem método na tela)             │
  * │  ──────────────────────────────────────────────────────────────────────────  │
  * │  <mad-del confirm="Excluir este registro?" />                               │
@@ -3992,6 +3997,12 @@ class MadGridCompiler
     {
         $c = [];
 
+        // `<mad-act preset="duplicate">` (fórum #614): "Duplicar" pronto na linha.
+        // A mesma cópia do lote (mark/reset/with/open-form), sem método na tela.
+        if (isset($a['preset'])) {
+            return static::buildRowPresetConfig($a);
+        }
+
         // method="X" OU mad:click="X" (alias). parseAttrs pode partir
         // "mad:click" em "mad" (bool) + "click" (php), entao checamos ambas formas.
         $method = static::str($a, 'method');
@@ -4056,6 +4067,35 @@ class MadGridCompiler
             }
         }
 
+        array_push($c, ...static::actConditionParts($a));
+
+        return '[' . implode(', ', $c) . ']';
+    }
+
+    /**
+     * `<mad-act preset="duplicate" [mark] [reset] [with] [open-form] [form] [label] [icon]>`:
+     * a ação pronta "Duplicar" da linha (fórum #614). Chama `onMadGridDuplicate`,
+     * que copia o registro da linha com as opções do `<mad-bulk-action preset="duplicate">`.
+     * Condições (display-condition, when-*, visible-groups…) valem como nas outras ações.
+     */
+    protected static function buildRowPresetConfig(array $a): string
+    {
+        $preset = strtolower(trim(static::str($a, 'preset')));
+        if ($preset !== 'duplicate') {
+            static::$_actionNotes[] = static::actName('mad-act', $a) . ' preset="' . static::str($a, 'preset')
+                . '" não existe na linha: os prontos da linha são preset="duplicate" (o resto é método ou navigate).';
+
+            return '';
+        }
+        $c = [
+            "'method' => 'onMadGridDuplicate'",
+            "'preset' => 'duplicate'",
+            static::kv('icon',  static::strExpr($a, 'icon', static::qs('copy'))),
+            static::kv('label', static::strExpr($a, 'label', "mad_t('mad.ui.duplicate')")),
+        ];
+        array_push($c, ...static::buildBulkDuplicateConfig($a));
+        array_push($c, ...static::actVariantFlags($a));
+        array_push($c, ...static::actLookParts($a));
         array_push($c, ...static::actConditionParts($a));
 
         return '[' . implode(', ', $c) . ']';

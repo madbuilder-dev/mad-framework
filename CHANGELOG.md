@@ -12,6 +12,17 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.426.0] — 2026-12-19
+
+### Novidades
+
+- **Listagem:** "Duplicar" pronto na linha (`+ Ação`): copia o registro da linha com as mesmas opções do "Duplicar selecionados" (campo marcado como cópia, campos que zeram, itens que vão junto). Sem código.
+- **Formulário:** botão "Duplicar" pronto (`<mad-btn duplicate model="…">`): copia o registro aberto e abre a cópia preenchida no próprio formulário. Nada grava até o Salvar.
+
+### Atenção
+
+- As ações novas só aparecem onde o app as declara. Apps que não usam "Duplicar" não mudam.
+
 ## [5.425.0] — 2026-12-19
 
 ### Novidades

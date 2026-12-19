@@ -495,6 +495,11 @@ return [
             'copy_form_gone' => 'O registro marcado não foi encontrado.',
             'copy_form_expired' => 'A cópia não está mais disponível. Marque o registro e duplique de novo.',
             'copy_form_busy' => 'Esta tela já abriu um registro, então a cópia não foi aplicada.',
+            'copy_row_done'    => 'Cópia criada.',
+            'copy_row_refused' => 'Não foi possível criar a cópia deste registro: o sistema recusou a gravação.',
+            'copy_row_unique'  => 'Não foi possível criar a cópia: um valor que não pode repetir já existe.',
+            'copy_row_denied'  => 'Não foi possível duplicar este registro: :reason',
+            'copy_form_unsaved' => 'Salve o registro antes de duplicar.',
         ],
 
         'kanban' => [
@@ -942,6 +947,7 @@ return [
         ],
         // Textos de interface dos componentes Blade (botões, dicas, placeholders) e do aviso de validação.
         'ui' => [
+            'duplicate' => 'Duplicar',
             'attachments_empty'         => 'Sem anexos. Envie o primeiro abaixo.',
             'max_size_value'            => 'Máx. :size',
             'select_period'             => 'Selecione o período',

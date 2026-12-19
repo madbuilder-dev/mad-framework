@@ -1857,38 +1857,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         }
 
         if ($preset === 'duplicate') {
-            $cols = $this->_bulkTableColumns($model);
-            if ($cols === null) {
-                return $refuse('não foi possível ler as colunas da tabela');
-            }
-            $m    = new $model();
-            $mark = (string) ($cfg['mark'] ?? '');
-            $max  = null;
-            if ($mark !== '') {
-                $info = $cols[strtolower($mark)] ?? null;
-                if ($info === null || $mark === $m->getKeyName() || !static::_bulkIsTextColumn($info)) {
-                    return $refuse('mark="' . static::_logSafe($mark) . '" não é coluna de texto');
-                }
-                $max = static::_bulkColumnLength($info);
-            }
-            $reset = [];
-            foreach ((array) ($cfg['reset'] ?? []) as $col) {
-                $col = (string) $col;
-                if (!isset($cols[strtolower($col)]) || $col === $m->getKeyName()) {
-                    return $refuse('reset="' . static::_logSafe($col) . '" não é coluna');
-                }
-                $reset[] = $col;
-            }
-            $with = [];
-            foreach ((array) ($cfg['with'] ?? []) as $rel) {
-                $rel = (string) $rel;
-                if (!static::_bulkHasManyRelation($m, $rel)) {
-                    return $refuse('with="' . static::_logSafe($rel) . '" não é relação hasMany do model');
-                }
-                $with[] = $rel;
-            }
-
-            return ['mark' => $mark, 'markMax' => $max, 'reset' => $reset, 'with' => $with];
+            return MadBulkCopy::planDuplicate($cfg, $model, static::class);
         }
 
         if ($preset === 'routine') {
@@ -2190,23 +2159,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
                 continue;
             }
             try {
-                $saved = $record->getConnection()->transaction(function () use ($record, $plan, $suffix): bool {
-                    $copy = static::_bulkCopyOf($record, $plan, $suffix);
-                    if ($copy->save() === false) {
-                        return false;   // `saving`/`creating` do Model recusou
-                    }
-                    foreach ($plan['with'] as $rel) {
-                        foreach ($record->$rel()->get() as $child) {
-                            if ($copy->$rel()->save($child->replicate()) === false) {
-                                // O item recusou (`saving` do Model): desfaz a
-                                // cópia inteira — motivo "recusado".
-                                throw new \DomainException('bulk duplicate: item refused');
-                            }
-                        }
-                    }
-
-                    return true;
-                });
+                $saved = MadBulkCopy::saveCopy($record, $plan, $suffix);
                 if ($saved) {
                     $done++;
                 } else {
@@ -2232,21 +2185,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
      */
     protected static function _bulkCopyOf(\Illuminate\Database\Eloquent\Model $record, array $plan, string $suffix): \Illuminate\Database\Eloquent\Model
     {
-        $copy     = $record->replicate();
-        $defaults = (new ($record::class)())->getAttributes();
-        foreach ($plan['reset'] as $col) {
-            if (array_key_exists($col, $defaults)) {
-                $copy->setAttribute($col, $defaults[$col]);
-            } else {
-                $copy->offsetUnset($col);
-            }
-        }
-        $mark = (string) $plan['mark'];
-        if ($mark !== '' && $copy->getAttribute($mark) !== null && (string) $copy->getAttribute($mark) !== '') {
-            $copy->setAttribute($mark, static::_bulkWithSuffix((string) $copy->getAttribute($mark), $suffix, $plan['markMax']));
-        }
-
-        return $copy;
+        return MadBulkCopy::copyOf($record, $plan, $suffix);
     }
 
     /**
@@ -2424,45 +2363,25 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
      */
     protected function _bulkTableColumns(string $model): ?array
     {
-        try {
-            $m    = new $model();
-            $cols = \Illuminate\Support\Facades\Schema::connection($m->getConnectionName())->getColumns($m->getTable());
-        } catch (\Throwable $e) {
-            return null;
-        }
-        $out = [];
-        foreach ($cols as $c) {
-            if (isset($c['name'])) {
-                $out[strtolower((string) $c['name'])] = $c;
-            }
-        }
-
-        return $out === [] ? null : $out;
+        return MadBulkCopy::tableColumns($model);
     }
 
     /** A coluna guarda texto (char/varchar/text…)? */
     protected static function _bulkIsTextColumn(array $info): bool
     {
-        $type = strtolower((string) ($info['type_name'] ?? $info['type'] ?? ''));
-
-        return (bool) preg_match('/char|text|string|clob/', $type);
+        return MadBulkCopy::isTextColumn($info);
     }
 
     /** Tamanho máximo da coluna de texto ("varchar(60)" → 60), ou null. */
     protected static function _bulkColumnLength(array $info): ?int
     {
-        return preg_match('/\(\s*(\d+)\s*\)/', (string) ($info['type'] ?? ''), $m) ? max(1, (int) $m[1]) : null;
+        return MadBulkCopy::columnLength($info);
     }
 
     /** "Pedido 12" + " (cópia)" cabendo em `$max` caracteres (corta o texto, não o sufixo). */
     protected static function _bulkWithSuffix(string $text, string $suffix, ?int $max): string
     {
-        if ($max === null || mb_strlen($text . $suffix) <= $max) {
-            return $text . $suffix;
-        }
-        $room = $max - mb_strlen($suffix);
-
-        return $room > 0 ? rtrim(mb_substr($text, 0, $room)) . $suffix : mb_substr($text, 0, $max);
+        return MadBulkCopy::withSuffix($text, $suffix, $max);
     }
 
     /**
@@ -2472,34 +2391,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
      */
     protected static function _bulkHasManyRelation(\Illuminate\Database\Eloquent\Model $m, string $name): bool
     {
-        if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) || !method_exists($m, $name)) {
-            return false;
-        }
-        try {
-            $rm = new \ReflectionMethod($m, $name);
-        } catch (\ReflectionException $e) {
-            return false;
-        }
-        if (!$rm->isPublic() || $rm->isStatic() || $rm->getNumberOfRequiredParameters() > 0
-            || str_starts_with($rm->getDeclaringClass()->getName(), 'Illuminate\\')) {
-            return false;
-        }
-        // Só chama o método quando ele SE DECLARA relação: retorno tipado
-        // HasMany (o que o gerador escreve) ou, sem tipo, `hasMany(` no corpo.
-        $type = $rm->getReturnType();
-        if ($type !== null) {
-            if (!$type instanceof \ReflectionNamedType || $type->isBuiltin()
-                || !is_a($type->getName(), \Illuminate\Database\Eloquent\Relations\HasMany::class, true)) {
-                return false;
-            }
-        } elseif (!static::_bulkBodyHasMany($rm)) {
-            return false;
-        }
-        try {
-            return $m->$name() instanceof \Illuminate\Database\Eloquent\Relations\HasMany;
-        } catch (\Throwable $e) {
-            return false;
-        }
+        return MadBulkCopy::hasManyRelation($m, $name);
     }
 
     /** Corpo do método sem tipo de retorno chama `hasMany(`? */
@@ -5924,6 +5816,120 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         }
 
         return \Mad\Ui\MadToast::success(mad_t('mad.ui.deleted_ok'));
+    }
+
+    // ── Duplicar embutido (<mad-act preset="duplicate">, fórum #614) ─────
+
+    /**
+     * O "Duplicar" que a tela desenhou: `<mad-act preset="duplicate">` na linha
+     * ou num grupo ({@see _gridActConfigs()}).
+     *
+     * @return list<array<string,mixed>>
+     */
+    protected static function _gridDuplicateConfigs(array $config): array
+    {
+        return array_values(array_filter(
+            static::_gridActConfigs($config),
+            static fn (array $a): bool => ($a['method'] ?? '') === 'onMadGridDuplicate',
+        ));
+    }
+
+    /** Config compilado da tela: o do Blade ou o último render (como o do Excluir). */
+    protected function _gridRowConfig(): array
+    {
+        $config = $this->_bladeGridConfig();
+        if ($config === []) {
+            $cached = session(static::class . '_dg_cfg');
+            $config = is_array($cached) ? $cached : [];
+        }
+
+        return $config;
+    }
+
+    /**
+     * "Duplicar" da linha (`<mad-act preset="duplicate">`, fórum #614): copia o
+     * registro desta linha com as opções do `<mad-bulk-action preset="duplicate">`
+     * — mesma cópia, mesma conferência do Model. Permissão: Incluir
+     * (ActionVocab: onMadGridDuplicate → insert). A tela tem de ter declarado a
+     * ação; uma chamada montada à mão, sem ela, é recusada.
+     */
+    public function onMadGridDuplicate(int|string $id): mixed
+    {
+        $dups = static::_gridDuplicateConfigs($this->_gridRowConfig());
+        if ($dups === []) {
+            \Illuminate\Support\Facades\Log::warning(
+                'MadDataGrid: onMadGridDuplicate recusado — ' . static::class . ' não declara <mad-act preset="duplicate"> '
+                . '(registro ' . static::_logSafe((string) $id) . ', usuario ' . static::_logUser() . ').'
+            );
+
+            return \Mad\Ui\MadToast::danger(mad_t('mad.error.bad_request'));
+        }
+        // A permissão do lote: Incluir (a cópia é um registro novo).
+        $perm = $this->_bulkDecision(['preset' => 'duplicate']);
+        if ($perm['mode'] !== 'allow') {
+            return \Mad\Ui\MadToast::warning($perm['title'] !== '' ? $perm['title'] : mad_t('mad.grid.copy_row_refused'));
+        }
+
+        return $this->_duplicateVisibleRow($id, $dups);
+    }
+
+    /**
+     * Copia UMA linha que a listagem mostra, pela ação de linha que vale para ela
+     * (condições do `<mad-act>`, avaliadas de novo com o registro do banco).
+     *
+     * @param list<array<string,mixed>> $dups configs de "Duplicar" da tela
+     */
+    protected function _duplicateVisibleRow(int|string $id, array $dups): mixed
+    {
+        $record = $this->_visibleRecord($id);
+        if (!$record) {
+            return \Mad\Ui\MadToast::warning(mad_t('mad.grid.copy_form_gone'));
+        }
+
+        $dono  = $this->_permOwnerClass();
+        $hosts = $this->_actionHosts();
+        $row   = $this->_actionRowData($record);
+        $cfg   = null;
+        $denied = '';
+        foreach ($dups as $candidate) {
+            $act = static::_actFromConfig($candidate, $dono)?->resolveIn(...$hosts);
+            if ($act !== null && static::_rowActionsAllow([$act], $row, $denied)) {
+                $cfg = $candidate;
+                break;
+            }
+        }
+        if ($cfg === null) {
+            return \Mad\Ui\MadToast::warning($denied !== ''
+                ? mad_t('mad.grid.copy_row_denied', ['reason' => $denied])
+                : mad_t('mad.grid.copy_row_refused'));
+        }
+
+        $model = $this->_recordModel();
+        $cfg   = ['preset' => 'duplicate'] + $cfg;
+        if (!empty($cfg['openForm'])) {
+            return $this->_bulkCopyToForm($cfg, [(string) $id], $model);
+        }
+
+        $plan = $this->_bulkPlan($cfg, $model);
+        if (is_string($plan)) {
+            return \Mad\Ui\MadToast::warning($plan);
+        }
+
+        $key = (string) $id;
+        $res = $this->_bulkDuplicateRun([$key => $record], [$key], $plan);
+        $this->loadData();
+        if (($res['done'] ?? 0) === 1) {
+            return \Mad\Ui\MadToast::success(mad_t('mad.grid.copy_row_done'));
+        }
+        $why = (string) ($res['fail'][$key] ?? 'refused');
+        $msg = match ($why) {
+            'gone'    => mad_t('mad.grid.copy_form_gone'),
+            'refused' => mad_t('mad.grid.copy_row_refused'),
+            'unique'  => mad_t('mad.grid.copy_row_unique'),
+            default   => $why,
+        };
+
+        return \Mad\Ui\MadToast::warning($msg);
     }
 
     /**
