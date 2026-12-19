@@ -1119,6 +1119,7 @@ return [
             // "Permitir marcar vários" no editor do Detail Form (fórum #593).
             'multi_add_all'             => 'Select all',
             'multi_add_empty'           => 'No options to select',
+            'multi_add_lazy_hint'       => 'Type in the search to see the options.',
             'now'                       => 'Now',
             'open_color_picker'         => 'Open color picker',
             'or_click_to_select'        => 'or click to select',

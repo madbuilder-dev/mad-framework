@@ -311,8 +311,52 @@
             }
         }
     }
+    // "Carregar só ao buscar" (fórum #620): o combo do `multi-add` com a opção do
+    // Detail Form ligada não põe o Model inteiro na página. Só o valor gravado sai
+    // no <select>; a busca vai ao servidor pelo token `db-search` (o mesmo do
+    // dbunique), com o filtro do combo (SQL do builder) e os scopes do Model
+    // (tenant, soft delete). Com cascata (depends-on) ou árvore, segue a lista.
+    $__lazyToken = '';
+    $__lazyOn = !empty($lazyOptions ?? null) && $__codeItems === null && !$__treeOn && !$dependsOn
+        && ($model || \Mad\Database\QuerySource::isQuery($query));
     if ($__codeItems !== null) {
         $options = $__codeItems;
+    } elseif ($__lazyOn) {
+        try {
+            if (\Mad\Database\QuerySource::isQuery($query)) {
+                $__lq = $query;
+            } else {
+                $__lm = class_exists($model) ? $model : \Mad\Form\ModelOptionsLoader::resolveModelClass($model);
+                $__lq = $__lm::query();
+                if (!empty($filters)) {
+                    \Mad\Database\QuerySource::applyArrayFilters($__lq, $filters);
+                }
+            }
+            [$__lSql, $__lBind] = \Mad\Database\QuerySource::compileSql($__lq);
+            $__lazyToken = \Mad\Http\MadStateCrypt::encryptFor('db-search', [
+                'database'       => \Mad\Database\QuerySource::connectionName($__lq) ?: $database,
+                'model'          => $model ? (string) $model : '',
+                'key'            => $keyField,
+                'display'        => $display,
+                'search_columns' => [],
+                'order'          => $orderBy ?: '',
+                'order_dir'      => $orderDir ?: 'asc',
+                'column'         => '',
+                'query_sql'      => $__lSql,
+                'query_bindings' => $__lBind,
+                'limit'          => 50,
+            ]);
+            // Só o valor gravado sai na página, com o rótulo dele (como o dbunique).
+            $options = ($selected !== null && (string) $selected !== '')
+                ? \Mad\Form\ModelOptionsLoader::itemsFromQuery(
+                    (clone $__lq)->where($keyField, '=', $selected), $keyField, $display, null, 'asc', $__optMissing, $__optEach
+                )
+                : [];
+        } catch (\Throwable $e) {
+            $options = [];
+            $__lazyToken = '';
+            $__optError = \Mad\Form\OptionsLoadError::handle($e, 'mad-dbcombo-field', $__optCtx);
+        }
     } elseif ($__treeOn && ($model || \Mad\Database\QuerySource::isQuery($query))) {
         // Hierarquia: nada da lista é lido aqui — o navegador pede a raiz ao
         // abrir e cada nível ao abrir um item. Só o valor do campo (texto,
@@ -622,7 +666,7 @@
         id="{{ $id }}"
         name="{{ $name }}"
         class="mad-select{{ $hasError ? ' mad-input-error' : '' }}{{ $_isReadonly ? ' mad-readonly-select' : '' }}"
-        data-mad-select
+        {!! $__lazyToken !== '' ? 'data-mad-dbsearch data-mad-search-token="' . e($__lazyToken) . '"' : 'data-mad-select' !!}
         @if($noSearch) data-mad-nosearch @endif
         @if($required) required @endif
         @if($disabled) disabled @endif

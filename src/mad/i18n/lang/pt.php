@@ -1111,6 +1111,7 @@ return [
             // "Permitir marcar vários" no editor do Detail Form (fórum #593).
             'multi_add_all'             => 'Marcar todos',
             'multi_add_empty'           => 'Nenhuma opção para marcar',
+            'multi_add_lazy_hint'       => 'Digite na busca para ver as opções.',
             'now'                       => 'Agora',
             'open_color_picker'         => 'Abrir seletor de cor',
             'or_click_to_select'        => 'ou clique para selecionar',

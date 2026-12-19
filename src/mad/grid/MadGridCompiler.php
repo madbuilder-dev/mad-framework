@@ -1525,7 +1525,11 @@ class MadGridCompiler
         // `multi-add` vira, na linha nova, uma lista com caixas de marcar, e o
         // Adicionar inclui uma linha por item marcado. Só o nome do campo vai ao
         // componente; sem o atributo, a tela compila como antes.
-        $multiAdd = static::detailMultiAddField($fieldSlot);
+        // "Carregar só ao buscar" (fórum #620): com `load-on-search` no <mad-detail-form>,
+        // o combo do `multi-add` deixa de listar todas as opções na página: a lista
+        // abre vazia e só traz o que a busca acha. Desligado (padrão), nada muda.
+        $loadOnSearch = static::has($attrs, 'load-on-search');
+        $multiAdd = static::detailMultiAddField($fieldSlot, $loadOnSearch);
 
         // Auto-wrap em <mad-form-grid> — opt-out via form-layout="custom" (ou "none")
         // e skip automatico quando o usuario ja declarou um container de layout conhecido
@@ -1642,6 +1646,7 @@ class MadGridCompiler
              . ($onTotalize !== '' ? "'onTotalize' => " . static::qs($onTotalize) . ", " : '')
              . ($keepFields ? "'keepFields' => [" . implode(', ', array_map(static fn (string $f): string => static::qs($f), $keepFields)) . "], " : '')
              . ($multiAdd !== '' ? "'multiAdd' => " . static::qs($multiAdd) . ", " : '')
+             . ($multiAdd !== '' && $loadOnSearch ? "'loadOnSearch' => true, " : '')
              . "'model' => " . static::qs($model) . ", "
              . "'foreignKey' => " . static::qs($foreignKey) . ", "
              . "'database' => " . static::qs($detailDb) . ", "
@@ -1722,7 +1727,7 @@ class MadGridCompiler
      * `off`, `no`), atributo por expressão (`:multi-add`), nome por expressão
      * (`:name`) e seleção múltipla (`name[]`, `multiple`).
      */
-    protected static function detailMultiAddField(string &$slot): string
+    protected static function detailMultiAddField(string &$slot, bool $lazy = false): string
     {
         if (stripos($slot, 'multi-add') === false) {
             return '';
@@ -1730,7 +1735,7 @@ class MadGridCompiler
         $out  = '';
         $slot = preg_replace_callback(
             '/<mad-([a-z][a-z0-9-]*-field)(?![\w-])(' . self::ATTR_RUN_SC . ')/i',
-            static function (array $m) use (&$out): string {
+            static function (array $m) use (&$out, $lazy): string {
                 $attrs = static::parseAttrs($m[2]);
                 if (!isset($attrs['multi-add'])) {
                     return $m[0];
@@ -1741,8 +1746,12 @@ class MadGridCompiler
                 $name  = trim(static::str($attrs, 'name', ''));
                 $combo = (bool) preg_match('/^(select|dbcombo|dbselect)-field$/i', $m[1]);
                 $multi = static::has($attrs, 'multiple') || str_ends_with($name, '[]');
+                // "Carregar só ao buscar" (fórum #620): só o combo com Model (dbcombo/dbselect)
+                // tem busca no servidor; o select de opções prontas segue como está.
+                $lazyTag = false;
                 if ($on && $out === '' && $combo && !$multi && $name !== '' && preg_match('/^[A-Za-z_][\w.-]*$/', $name)) {
-                    $out = $name;
+                    $out     = $name;
+                    $lazyTag = $lazy && (bool) preg_match('/^(dbcombo|dbselect)-field$/i', $m[1]);
                 }
                 // Tira o atributo literal; texto entre aspas ou em {{ }} não é atributo.
                 $run = preg_replace_callback(
@@ -1751,7 +1760,8 @@ class MadGridCompiler
                     $m[2]
                 );
 
-                return '<mad-' . $m[1] . $run;
+                // Marca interna lida pelo dbcombo-field: as opções não vêm todas na página.
+                return '<mad-' . $m[1] . $run . ($lazyTag ? ' lazy-options' : '');
             },
             $slot
         );

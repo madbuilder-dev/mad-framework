@@ -16034,9 +16034,17 @@ document.addEventListener('alpine:init', () => {
             // as opções do <select> dele (a cascata e as regras de carregamento
             // já valem); `multiPicks`, os valores marcados.
             multiAdd:   String(cfg.multiAdd || ''),
+            // "Carregar só ao buscar" (fórum #620): a lista abre vazia e a busca
+            // (db-search do próprio combo) traz só o que combina. O marcado
+            // continua na lista e destacado; `multiLabels` guarda o texto dele.
+            multiLazy:  !!cfg.multiLazy,
             multiOpts:  [],
             multiPicks: [],
+            multiLabels: {},
             multiQuery: '',
+            _multiResults: [],
+            _multiSeq: 0,
+            _multiSearchT: null,
             _multiPending: null,
             // O <select> do combo, achado no _multiMount. Tem de estar declarado
             // aqui, como `_root` e `_colWhenFns` abaixo: propriedade que os
@@ -16481,6 +16489,8 @@ document.addEventListener('alpine:init', () => {
                 if (this.multiAdd) {
                     this.multiPicks = [];
                     this.multiQuery = '';
+                    this._multiResults = [];
+                    if (this.multiLazy) this._multiLazyRefresh([]);
                     this._multiApplyMode();
                 }
                 const fresh = this.formData;
@@ -16932,6 +16942,8 @@ document.addEventListener('alpine:init', () => {
             _multiSync() {
                 const sel = this._multiSel;
                 if (!sel) return;
+                // Lazy (fórum #620): as opções vêm da busca, não do <select> (que só tem o valor gravado).
+                if (this.multiLazy) { this._multiApplyMode(); return; }
                 const opts = [];
                 const seen = new Set();
                 Array.from(sel.options || []).forEach(o => {
@@ -16958,6 +16970,8 @@ document.addEventListener('alpine:init', () => {
             },
 
             multiShown() {
+                // Lazy: o servidor já filtrou; os marcados estão sempre em multiOpts.
+                if (this.multiLazy) return this.multiOpts;
                 const q = _dfFold(this.multiQuery);
                 if (!q) return this.multiOpts;
                 return this.multiOpts.filter(o => _dfFold(o.text).includes(q));
@@ -16966,16 +16980,70 @@ document.addEventListener('alpine:init', () => {
             multiToggle(value, on) {
                 const v = String(value);
                 const has = this.multiPicks.includes(v);
-                if (on && !has) this.multiPicks = [...this.multiPicks, v];
+                if (on && !has) { this._multiRemember(v); this.multiPicks = [...this.multiPicks, v]; }
                 else if (!on && has) this.multiPicks = this.multiPicks.filter(x => x !== v);
+                if (this.multiLazy) this._multiLazyRefresh(this._multiResults);
+            },
+
+            /** Lazy: guarda o texto do item marcado, que pode sair da busca depois. */
+            _multiRemember(v) {
+                const o = this.multiOpts.find(x => x.value === v);
+                this.multiLabels[v] = o ? o.text : (this.multiLabels[v] || v);
+            },
+
+            /** Lazy: a lista = os marcados (sempre) + o que a última busca trouxe. */
+            _multiLazyRefresh(results) {
+                const set = new Set(this.multiPicks);
+                const picks = this.multiPicks.map(v => ({ value: v, text: this.multiLabels[v] || v }));
+                this.multiOpts = [...picks, ...(results || []).filter(o => !set.has(o.value))];
+            },
+
+            /**
+             * Lazy: a digitação espera 250 ms e pede ao servidor (db-search do combo)
+             * só o que combina. Campo vazio = lista vazia, com os marcados. Resposta de
+             * busca antiga é descartada.
+             */
+            multiSearch() {
+                if (!this.multiLazy) return;
+                clearTimeout(this._multiSearchT);
+                const q = String(this.multiQuery || '').trim();
+                if (q === '') { this._multiResults = []; this._multiLazyRefresh([]); return; }
+                this._multiSearchT = setTimeout(() => this._multiFetch(q), 250);
+            },
+
+            _multiFetch(q) {
+                const sel = this._multiSel;
+                const token = sel && sel.dataset ? (sel.dataset.madSearchToken || '') : '';
+                if (!token) return;
+                const seq = ++this._multiSeq;
+                fetch(_madServiceUrl('db-search', 'onSearch', { token: token, q: q }))
+                    .then(r => r.json())
+                    .then(d => {
+                        if (seq !== this._multiSeq) return;
+                        const res = (d.results || []).map(r => {
+                            const value = String(r.value == null ? '' : r.value);
+                            const text = String(r.text || value);
+                            this.multiLabels[value] = text;
+                            return { value: value, text: text };
+                        });
+                        this._multiResults = res;
+                        this._multiLazyRefresh(res);
+                    })
+                    .catch(() => {
+                        if (seq !== this._multiSeq) return;
+                        this._multiResults = [];
+                        this._multiLazyRefresh([]);
+                    });
             },
 
             /** "Marcar todos": só os que a busca mostra. */
             multiToggleAll(on) {
                 const shown = this.multiShown().map(o => o.value);
+                if (this.multiLazy && on) shown.forEach(v => this._multiRemember(v));
                 this.multiPicks = on
                     ? Array.from(new Set([...this.multiPicks, ...shown]))
                     : this.multiPicks.filter(v => !shown.includes(v));
+                if (this.multiLazy) this._multiLazyRefresh(this._multiResults);
             },
 
             multiAllChecked() {

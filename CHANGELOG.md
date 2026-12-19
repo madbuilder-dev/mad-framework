@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.429.0] — 2026-12-19
+
+### Novidades
+
+- **Formulário:** o **Detail Form** ganha **Carregar só ao buscar**. Ligado, a lista de marcação abre vazia, com a caixa de busca, e só traz do servidor as opções que batem com o que foi digitado. Os itens já marcados continuam aparecendo e destacados. Desligado, a lista segue como antes.
+
 ## [5.428.0] — 2026-12-19
 
 ### Novidades

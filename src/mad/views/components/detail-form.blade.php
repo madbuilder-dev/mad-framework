@@ -563,14 +563,18 @@
     $_dfMultiPanel = '';
     if ($_dfMulti !== '') {
         $alpineCfg['multiAdd'] = $_dfMulti;
+        // "Carregar só ao buscar" (fórum #620): a lista abre vazia e a busca traz do
+        // servidor só o que combina; o marcado continua na lista. Desligado: nada muda.
+        $_dfLazy = !empty($loadOnSearch ?? null);
+        if ($_dfLazy) $alpineCfg['multiLazy'] = true;
         $_dfMultiSearch = e(mad_t('mad.ui.search_dots'));
         $_dfMultiAll    = e(mad_t('mad.ui.multi_add_all'));
-        $_dfMultiEmpty  = e(mad_t('mad.ui.multi_add_empty'));
+        $_dfMultiEmpty  = e(mad_t($_dfLazy ? 'mad.ui.multi_add_lazy_hint' : 'mad.ui.multi_add_empty'));
         $_dfMultiCount  = e(json_encode(mad_t('mad.checklist.counter'), JSON_UNESCAPED_UNICODE));
         $_dfMultiPanel  = '<div class="mad-df-multi" data-mad-df-multi="' . e($_dfMulti) . '" x-show="multiOn()" x-cloak>'
             . '<div class="mad-df-multi-bar">'
             . '<div class="mad-df-multi-search-wrap"><i data-lucide="search" class="mad-df-multi-search-icon" style="width:13px;height:13px;"></i>'
-            . '<input type="search" class="mad-df-multi-search" placeholder="' . $_dfMultiSearch . '" aria-label="' . $_dfMultiSearch . '" x-model="multiQuery" @keydown.enter.prevent.stop></div>'
+            . '<input type="search" class="mad-df-multi-search" placeholder="' . $_dfMultiSearch . '" aria-label="' . $_dfMultiSearch . '" x-model="multiQuery" @input="multiSearch()" @keydown.enter.prevent.stop></div>'
             . '<label class="mad-checkbox-wrap mad-df-multi-all"><input type="checkbox" class="mad-checkbox" :checked="multiAllChecked()" x-effect="$el.indeterminate = multiSomeChecked()" :disabled="!multiShown().length" @change="multiToggleAll($event.target.checked)"><span class="mad-checkbox-box"></span><span class="mad-checkbox-label">' . $_dfMultiAll . '</span></label>'
             . '<span class="mad-df-multi-count" aria-live="polite" x-text="' . $_dfMultiCount . '.replace(\':n\', multiPicks.length).replace(\':total\', multiOpts.length)"></span>'
             . '</div>'
