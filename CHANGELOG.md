@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.427.2] — 2026-12-19
+
+### Correções
+
+- **Formulário:** o botão "Duplicar" pronto (`<mad-btn duplicate model="…">`) mostrava "Salve o registro antes de duplicar." num registro já salvo e não abria a cópia. Agora abre a cópia no próprio formulário, sem gravar até o Salvar.
+
 ## [5.427.1] — 2026-12-19
 
 ### Correções

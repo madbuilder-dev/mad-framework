@@ -29,11 +29,15 @@ final class MadFormDuplicate
                 '<mad-btn duplicate> sem model= — informe o Model do formulário (ex.: model="Pedido"); o botão não copia nada.'
             );
         }
+        // A tela que renderiza o botão vai no token: no clique, o formulário só
+        // aceita o token que ele mesmo emitiu (um botão de outra tela não copia).
+        $tela  = \Mad\Component\MadRenderContext::getComponent();
         $token = MadStateCrypt::encryptFor(self::PURPOSE, [
-            'model' => $model,
-            'mark'  => trim((string) ($cfg['mark'] ?? '')),
-            'reset' => self::names((string) ($cfg['reset'] ?? '')),
-            'with'  => self::names((string) ($cfg['with'] ?? '')),
+            'model'  => $model,
+            'screen' => $tela !== null ? get_class($tela) : '',
+            'mark'   => trim((string) ($cfg['mark'] ?? '')),
+            'reset'  => self::names((string) ($cfg['reset'] ?? '')),
+            'with'   => self::names((string) ($cfg['with'] ?? '')),
         ]);
 
         return 'data-mad-click="onMadFormDuplicate(\'' . htmlspecialchars($token, ENT_QUOTES, 'UTF-8') . '\')"';
@@ -62,7 +66,8 @@ final class MadFormDuplicate
         }
 
         return [
-            'model' => $model,
+            'model'  => $model,
+            'screen' => (string) ($p['screen'] ?? ''),
             'mark'  => (string) ($p['mark'] ?? ''),
             'reset' => self::names(is_array($p['reset'] ?? null) ? implode(',', $p['reset']) : (string) ($p['reset'] ?? '')),
             'with'  => self::names(is_array($p['with'] ?? null) ? implode(',', $p['with']) : (string) ($p['with'] ?? '')),

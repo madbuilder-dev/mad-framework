@@ -761,15 +761,21 @@ abstract class MadComponent
         if ($cfg === null) {
             return (new \Mad\Http\MadResponse())->alert(__('grid.bulk_unavailable'), 'warning');
         }
-        // O registro é o que o formulário ABRIU (getSourceRecord), não um id do
-        // navegador: o model do token tem de ser o desse registro, senão o botão
-        // copiaria a linha de outra tabela com o mesmo id.
-        $source = $this->_primaryForm()?->getSourceRecord();
-        $id     = ($source !== null && method_exists($source, 'getKey')) ? $source->getKey() : null;
+        // O token é desta tela: emitido pelo botão que renderizou ESTE formulário.
+        // Um token de outra tela (reenviado pelo canal reativo) não copia nada.
+        if ($cfg['screen'] === '' || $cfg['screen'] !== static::class) {
+            return (new \Mad\Http\MadResponse())->alert(__('grid.bulk_unavailable'), 'warning');
+        }
+        // O registro é o do estado do formulário (_recordId, assinado, hidratado no
+        // clique). O getSourceRecord só existe na requisição que chamou fill(); no
+        // clique ele volta null, por isso ele só serve para conferir o model quando
+        // estiver presente. O find passa pelos escopos globais (tenant).
+        $id = $this->_recordId();
         if ($id === null || $id === '') {
             return (new \Mad\Http\MadResponse())->alert(mad_t('mad.grid.copy_form_unsaved'), 'warning');
         }
-        if (!$source instanceof $cfg['model']) {
+        $source = $this->_primaryForm()?->getSourceRecord();
+        if ($source !== null && !$source instanceof $cfg['model']) {
             return (new \Mad\Http\MadResponse())->alert(__('grid.bulk_unavailable'), 'warning');
         }
         $record = ($cfg['model'])::query()->find($id);
