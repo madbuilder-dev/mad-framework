@@ -6096,6 +6096,21 @@ input[type="checkbox"].mad-checkbox::before { display: none; content: none; }
   min-height: calc(100vh - 200px);
 }
 
+/* Página inteira com largura máxima (fórum #611): a tela que declara
+   `protected static string $maxWidth = '900px';` fica centralizada na área do
+   sistema e não passa dessa largura; numa área mais estreita ocupa a largura
+   toda. Na cortina/modal e embutida noutra tela, a de fora manda. */
+[mad-component][data-mad-max-width] {
+  width: 100%;
+  max-width: var(--mad-max-width, none);
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+:is([data-mad-wrapper], .mad-transporter) [mad-component][data-mad-max-width] {
+  max-width: none;
+  margin-inline: 0;
+}
+
 /* Header */
 .mad-page-header {
   display: flex;

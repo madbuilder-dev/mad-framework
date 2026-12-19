@@ -187,12 +187,48 @@ class MadComponentWrapper
     }
 
     /**
+     * Largura máxima da tela de página inteira (fórum #611). Opt-in na classe:
+     *
+     *     protected static string $maxWidth = '900px';   // ou '80%'
+     *
+     * O conteúdo da tela fica centralizado na área do sistema e não passa
+     * dessa largura; numa área mais estreita (celular) ocupa a largura toda,
+     * sem rolagem lateral. É o "Tamanho" das Propriedades da página quando o
+     * Tipo de exibição é Página inteira — o `$size` continua sendo só a largura
+     * da cortina lateral e da modal (as telas geradas sempre o declaram, por
+     * isso a página inteira não o lê). Número puro vale px; aceita px, %, rem,
+     * em e vw. Vazio, zero ou inválido: largura toda, como sempre.
+     *
+     * Devolve os atributos para a raiz `[mad-component]` (o `mad-ui.css`
+     * aplica), ou '' quando não há limite.
+     */
+    public static function pageMaxWidthAttrs(MadComponent $component): string
+    {
+        $css = self::cssLength(self::staticString($component, 'maxWidth'));
+
+        return $css === '' ? '' : ' data-mad-max-width style="--mad-max-width:' . $css . '"';
+    }
+
+    /** '900' → '900px'; '80%', '60rem', '70vw' passam; o resto → ''. */
+    private static function cssLength(string $raw): string
+    {
+        if (!preg_match('/^(\d+(?:\.\d+)?)\s*(px|%|rem|em|vw)?$/i', trim($raw), $m) || (float) $m[1] <= 0) {
+            return '';
+        }
+
+        $unit = isset($m[2]) && $m[2] !== '' ? strtolower($m[2]) : 'px';
+
+        return $m[1] . $unit;
+    }
+
+    /**
      * Texto declarado na classe da tela (`protected static ?string $<nome> =
      * '...';`), lido por reflexão como o {@see staticFlag()}: sem declaração
      * na base. Ausente, de instância, null ou não-texto: ''.
      *
      *   $returnTo      — tela para onde a gaveta/modal aberta pela URL volta ao fechar (fw#638).
      *   $modalPosition — 'top': a modal da tela abre colada no topo (fórum #493).
+     *   $maxWidth      — largura máxima da tela de página inteira (fórum #611).
      */
     private static function staticString(MadComponent $component, string $name): string
     {

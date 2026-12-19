@@ -1467,8 +1467,23 @@ abstract class MadComponent
         // `{#saved}` nas condições (fórum #568): cadastro novo ou registro salvo.
         $saved = $this->_savedForWhen($html);
 
+        // Row-attach (quick-edit anexado à linha da grid): o client injeta o
+        // componente cru dentro da <tr> — o chrome drawer/modal não se aplica.
+        // Checa o header além da flag: _renderWrapped pode rodar sem show()
+        // (ex.: MadResponse::teleport).
+        $isRowAttach = $this->_rowAttach || static::_requestIsRowAttach();
+
+        // Página inteira com largura máxima (fórum #611): `protected static
+        // string $maxWidth = '900px';` centraliza a tela na área do sistema.
+        // Só a tela que É a página: na linha da listagem e embutida noutra
+        // tela quem manda na largura é a de fora. Sem a declaração, o HTML é
+        // o mesmo de antes.
+        $maxWidth = static::$wrapper === self::INTERNAL && !$isRowAttach && \Mad\Ui\MadTransporter::embedHeader() === null
+            ? MadComponentWrapper::pageMaxWidthAttrs($this)
+            : '';
+
         $component = sprintf(
-            '<div mad-component="%s" mad-id="%s" mad-state="%s" mad-endpoint="%s"%s%s%s%s>%s</div>',
+            '<div mad-component="%s" mad-id="%s" mad-state="%s" mad-endpoint="%s"%s%s%s%s%s>%s</div>',
             htmlspecialchars($class,    ENT_QUOTES),
             htmlspecialchars($id,       ENT_QUOTES),
             htmlspecialchars($state,    ENT_QUOTES),
@@ -1477,14 +1492,9 @@ abstract class MadComponent
             $toastAt !== '' ? ' data-mad-toast-position="' . $toastAt . '"' : '',
             $leave,
             $saved === null ? '' : ' data-mad-saved="' . ($saved ? '1' : '0') . '"',
+            $maxWidth,
             $html
         );
-
-        // Row-attach (quick-edit anexado à linha da grid): o client injeta o
-        // componente cru dentro da <tr> — o chrome drawer/modal não se aplica.
-        // Checa o header além da flag: _renderWrapped pode rodar sem show()
-        // (ex.: MadResponse::teleport).
-        $isRowAttach = $this->_rowAttach || static::_requestIsRowAttach();
 
         // <mad-row-expand> na listagem em modo cartão: sem <tr> onde anexar, a
         // tela abre na cortina lateral — inclusive uma listagem (INTERNAL), que

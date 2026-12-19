@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.425.0] — 2026-12-19
+
+### Novidades
+
+- **Layout:** tela em página inteira pode ter largura máxima com `protected static string $maxWidth = '600px';` (px ou %). O conteúdo fica centralizado na área do sistema e, numa tela mais estreita, como no celular, ocupa a largura toda. Sem ela, nada muda.
+
 ## [5.424.3] — 2026-12-19
 
 ### Correções
