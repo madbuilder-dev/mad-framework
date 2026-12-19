@@ -2021,6 +2021,13 @@ html[data-theme="dark"] .mad-sel-option[data-mad-hl="row"].is-active {
 
 .mad-card-heading { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .mad-card-heading > :is(svg, i) { flex: none; width: 16px; height: 16px; color: var(--mad-text-muted); }
+/* Cor do título e do ícone do cabeçalho (fórum #615): `title-color` e
+   `icon-color` do <mad-card> chegam como --mad-card-* no style do cabeçalho.
+   Só vale no cabeçalho que declara a cor, e ela vence a do tema (claro e
+   escuro); sem ela, as cores de sempre. */
+.mad-card-header[style*="--mad-card-title-color"],
+.mad-card-header[style*="--mad-card-title-color"] .mad-card-title { color: var(--mad-card-title-color) !important; }
+.mad-card-header[style*="--mad-card-icon-color"] .mad-card-heading > :is(svg, i) { color: var(--mad-card-icon-color) !important; }
 
 .mad-card-title {
   font-size: var(--mad-text-base);

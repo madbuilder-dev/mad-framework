@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.427.0] — 2026-12-19
+
+### Novidades
+
+- **Layout:** o `<mad-card>` ganha `title-color` e `icon-color` para mudar a cor do título e do ícone do cabeçalho, só naquele card. A cor vale nos temas claro e escuro; sem elas, nada muda.
+
 ## [5.426.0] — 2026-12-19
 
 ### Novidades
