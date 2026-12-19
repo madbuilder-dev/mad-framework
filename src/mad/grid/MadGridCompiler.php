@@ -597,6 +597,13 @@ class MadGridCompiler
             $template
         );
 
+        // <mad-detail-fields> que sobrou está FORA de um <mad-detail-form> (o
+        // passe acima consome os de dentro). Cru, o alias pass procurava
+        // "components.detail-fields", que não existe, e a página INTEIRA caía
+        // (fórum #612). Solto, o container é transparente: o conteúdo segue
+        // para o Blade como se a tag não existisse, com aviso.
+        $template = static::compileOrphanDetailFields($template);
+
         // Compila <mad-data-table> ANTES de <mad-grid> para evitar conflito de regex.
         // Atributos podem conter > dentro de aspas (ex: :filters="[..., $x->y, ...]")
         $template = preg_replace_callback(
@@ -2089,6 +2096,29 @@ class MadGridCompiler
         }
         $env = getenv('APP_DEBUG');
         return $env !== false && filter_var($env, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /**
+     * `<mad-detail-fields>` fora de um `<mad-detail-form>` (fórum #612): abre e
+     * fecha separados (aninhado ou desbalanceado também sai), cada abertura vira
+     * o aviso e o fechamento some. O conteúdo fica onde estava.
+     */
+    protected static function compileOrphanDetailFields(string $template): string
+    {
+        if (stripos($template, '<mad-detail-fields') === false) {
+            return $template;
+        }
+
+        $template = preg_replace_callback(
+            '/<mad-detail-fields(?![\w-])' . self::ATTR_RUN_SC . '\/?>/s',
+            fn (): string => static::warn(
+                '<mad-detail-fields> fora de um <mad-detail-form>: o conteúdo foi desenhado sem o detalhe. '
+                . 'Coloque os campos dentro de um <mad-detail-form> ou remova o container.'
+            ),
+            $template
+        );
+
+        return preg_replace('/<\/mad-detail-fields\s*>/', '', $template);
     }
 
     /**

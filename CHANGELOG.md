@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.424.3] — 2026-12-19
+
+### Correções
+
+- **Detalhe:** "Campos do detalhe" (`<mad-detail-fields>`) fora de um Detail Form derrubava a tela inteira com "View [components.detail-fields] not found". Agora a tela abre e mostra o conteúdo; com APP_DEBUG, um aviso aponta o container fora do lugar.
+
 ## [5.424.2] — 2026-12-19
 
 ### Melhorias
