@@ -1397,7 +1397,10 @@ class MadComponentHandler
             // Mesma razão: `onRunRoutine` vem do trait Mad\Routine\RunsRoutines,
             // içado na base para toda tela ter o "Executar rotina". Só roda
             // rotina marcada para botão e passa pelo PermissionGate (Editar).
-            return self::_isBaseAction($method);
+            // `onMadFormDuplicate` é o "Duplicar" do formulário (<mad-btn duplicate>): só
+            // o canal reativo. Ele confere a permissão e lê o token cifrado; não entra
+            // na porta da URL ({@see isUrlAction}).
+            return self::_isBaseAction($method) || $method === 'onMadFormDuplicate';
         }
 
         return true;
@@ -1462,7 +1465,11 @@ class MadComponentHandler
         return $ref->getName() === $method ? $ref : null;
     }
 
-    /** Ações içadas para a base que continuam sendo ações de tela (ver {@see _isAllowedMethod}). */
+    /**
+     * Ações içadas para a base que continuam sendo ações de tela (ver {@see _isAllowedMethod}).
+     *
+     * Esta lista também é a porta da URL ({@see isUrlAction}): nada novo entra aqui.
+     */
     private static function _isBaseAction(string $method): bool
     {
         return self::_isDbBlocksAction($method) || $method === 'onRunRoutine';
