@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.428.0] — 2026-12-19
+
+### Novidades
+
+- **Layout:** a tela que abre em modal ou na cortina lateral pode mostrar um ícone antes do título, com `protected static string $titleIcon = 'heart-pulse';` (Lucide ou `tabler:`). Sem a declaração, o título fica como sempre.
+- **Layout:** `<mad-modal>` ganha `icon`, como o `<mad-drawer>` já tinha.
+
 ## [5.427.2] — 2026-12-19
 
 ### Correções

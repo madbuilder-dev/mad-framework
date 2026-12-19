@@ -4040,6 +4040,11 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
   gap: 12px;
 }
 .mad-modal-title { font-size: var(--mad-text-base); font-weight: 700; color: var(--mad-text); line-height: 1.3; flex: 1; }
+/* Ícone antes do título (fórum #621): `<mad-modal icon>` e o `$titleIcon` da
+   tela em modal. Sem ícone a classe não entra e o título fica como sempre. */
+.mad-modal-title--icon { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mad-modal-title--icon > :is(svg, i) { width: 18px; height: 18px; flex-shrink: 0; color: var(--mad-text-subtle); }
+.mad-modal-title--icon > span { min-width: 0; }
 /* <mad-modal draggable> / $draggable da tela (fórum #245): o cabeçalho é a
    alça (MadModalDrag, mad.js). Botões do cabeçalho mantêm o cursor deles. */
 .mad-modal[data-mad-draggable="1"] > .mad-modal-header { cursor: move; user-select: none; -webkit-user-select: none; touch-action: none; }

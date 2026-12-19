@@ -34,6 +34,7 @@ class MadComponentWrapper
             'content' => $html,
             'id'      => $component->_getId(),
             'title'   => $title !== '' ? $title : $component::getTitle(),
+            'icon'    => self::titleIcon($component),
             'size'    => $component::getSize(),
             'closeOnBackdrop' => $component::getCloseOnBackdrop(),
             'confirmClose'    => self::confirmDiscard($component),
@@ -57,12 +58,30 @@ class MadComponentWrapper
         return strtolower(self::staticString($component, 'modalPosition')) === 'top' ? 'top' : 'center';
     }
 
+    /**
+     * Ícone antes do título da modal ou da cortina lateral que É a tela (fórum
+     * #621). Opt-in na classe:
+     *
+     *     protected static string $titleIcon = 'heart-pulse';   // ou 'tabler:thinking'
+     *
+     * Mesmos nomes do `icon` do <mad-card>: Lucide em kebab-case ou Tabler com
+     * o prefixo `tabler:`. Vazio, ausente ou fora desse formato: sem ícone,
+     * como sempre. A página inteira não usa (o ícone dela é o do cabeçalho).
+     */
+    public static function titleIcon(MadComponent $component): string
+    {
+        $icon = self::staticString($component, 'titleIcon');
+
+        return preg_match('/^(tabler:)?[a-z0-9]+(?:-[a-z0-9]+)*$/', $icon) ? $icon : '';
+    }
+
     private static function buildDrawer(MadComponent $component, string $html, string $title = ''): string
     {
         return MadBlade::render('_wrapper-drawer', [
             'content' => $html,
             'id'      => $component->_getId(),
             'title'   => $title !== '' ? $title : $component::getTitle(),
+            'icon'    => self::titleIcon($component),
             'size'    => $component::getSize(),
             'side'    => $component::getSide(),
             'closeOnBackdrop' => $component::getCloseOnBackdrop(),
@@ -229,6 +248,7 @@ class MadComponentWrapper
      *   $returnTo      — tela para onde a gaveta/modal aberta pela URL volta ao fechar (fw#638).
      *   $modalPosition — 'top': a modal da tela abre colada no topo (fórum #493).
      *   $maxWidth      — largura máxima da tela de página inteira (fórum #611).
+     *   $titleIcon     — ícone antes do título da modal/cortina da tela (fórum #621).
      */
     private static function staticString(MadComponent $component, string $name): string
     {

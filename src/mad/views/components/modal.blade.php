@@ -1,4 +1,4 @@
-@props(['name' => '', 'title' => '', 'size' => 'md', 'footer' => '', 'dismissible' => true, 'closeOnBackdrop' => true, 'confirmClose' => false, 'draggable' => false, 'position' => 'center', 'class' => '', 'help' => ''])
+@props(['name' => '', 'title' => '', 'icon' => '', 'size' => 'md', 'footer' => '', 'dismissible' => true, 'closeOnBackdrop' => true, 'confirmClose' => false, 'draggable' => false, 'position' => 'center', 'class' => '', 'help' => ''])
 @php
     // Mesmo contrato do <mad-drawer>: `dismissible` = X e Esc;
     // `close-on-backdrop` = clique na área escurecida (desligado na tela com
@@ -24,6 +24,10 @@
     $sizes = ['sm' => '380px', 'md' => '520px', 'lg' => '680px', 'xl' => '900px'];
     // idem drawer: `size` fora do mapa é medida livre e ia crua pro style.
     $maxW  = \Mad\Support\CssUnits::length((string) ($sizes[$size] ?? $size), $sizes['md']);
+    // `icon` (fórum #621): ícone antes do título, como o do <mad-card> (Lucide
+    // ou `tabler:`). Na tela com $wrapper = MODAL vem de `protected static
+    // string $titleIcon`. Vazio ou fora do formato: o cabeçalho de sempre.
+    $icon = is_string($icon) && preg_match('/^(tabler:)?[a-z0-9]+(?:-[a-z0-9]+)*$/', trim($icon)) ? trim($icon) : '';
     // `help`: igual ao <mad-drawer> (botão ? da Ajuda no cabeçalho da tela).
     $help = is_string($help) && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $help) ? $help : '';
 @endphp
@@ -43,7 +47,7 @@
         <div class="mad-modal" style="max-width:{{ $maxW }};"@if($draggable) data-mad-draggable="1"@endif>
             @if($title)
                 <div class="mad-modal-header">
-                    <div class="mad-modal-title">{{ $title }}</div>
+                    <div class="mad-modal-title{{ $icon !== '' ? ' mad-modal-title--icon' : '' }}">@if($icon !== '')<i data-lucide="{{ $icon }}" class="mad-modal-title-icon" aria-hidden="true"></i><span>{{ $title }}</span>@else{{ $title }}@endif</div>
                     @if($help !== '')
                         <button type="button"
                                 class="mad-btn mad-btn-ghost mad-btn-sm mad-btn-icon mad-overlay-help-btn"

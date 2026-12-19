@@ -1,6 +1,8 @@
 @php
     $id      = $id      ?? '';
     $title   = $title   ?? '';
+    // Fórum #621: opt-in por tela com protected static string $titleIcon.
+    $icon    = $icon    ?? '';
     $size    = $size    ?? 'lg';
     $side    = $side    ?? 'right';
     // Tela inteira na gaveta = formulário: o clique fora NÃO fecha (perdia o
@@ -17,7 +19,7 @@
     $wrapId  = 'madwrap-' . preg_replace('/[^a-z0-9]/', '-', strtolower($id));
 @endphp
 <div id="{{ $wrapId }}" data-mad-wrapper="drawer"@if($back) data-mad-back="{{ json_encode($back, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}"@endif>
-    <mad-drawer :name="$id" :title="$title" :size="$size" :side="$side" :close-on-backdrop="$closeOnBackdrop" :confirm-close="$confirmClose" :help="$help">
+    <mad-drawer :name="$id" :title="$title" :icon="$icon" :size="$size" :side="$side" :close-on-backdrop="$closeOnBackdrop" :confirm-close="$confirmClose" :help="$help">
         {!! $content !!}
     </mad-drawer>
 </div>

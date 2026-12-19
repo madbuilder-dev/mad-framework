@@ -1,6 +1,8 @@
 @php
     $id      = $id      ?? '';
     $title   = $title   ?? '';
+    // Fórum #621: opt-in por tela com protected static string $titleIcon.
+    $icon    = $icon    ?? '';
     $size    = $size    ?? 'lg';
     // Igual à gaveta: tela em modal não fecha no clique fora (opt-in por tela:
     // protected static bool $closeOnBackdrop = true).
@@ -18,7 +20,7 @@
     $wrapId  = 'madwrap-' . preg_replace('/[^a-z0-9]/', '-', strtolower($id));
 @endphp
 <div id="{{ $wrapId }}" data-mad-wrapper="modal"@if($back) data-mad-back="{{ json_encode($back, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}"@endif>
-    <mad-modal :name="$id" :title="$title" :size="$size" :close-on-backdrop="$closeOnBackdrop" :confirm-close="$confirmClose" :draggable="$draggable" :position="$position" :help="$help">
+    <mad-modal :name="$id" :title="$title" :icon="$icon" :size="$size" :close-on-backdrop="$closeOnBackdrop" :confirm-close="$confirmClose" :draggable="$draggable" :position="$position" :help="$help">
         {!! $content !!}
     </mad-modal>
 </div>
