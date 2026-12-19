@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.424.2] — 2026-12-19
+
+### Melhorias
+
+- **Layout:** nas abas verticais, o conteúdo da aba agora ocupa toda a largura ao lado da lista de abas, como nas horizontais. Antes parava em 640 px e um editor de texto ficava na metade da área. No celular, com as abas empilhadas, o conteúdo usa a largura toda.
+
 ## [5.424.1] — 2026-12-18
 
 ### Correções

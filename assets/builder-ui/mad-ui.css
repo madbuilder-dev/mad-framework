@@ -2498,10 +2498,11 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
   font-weight: 500;
 }
 
+/* Fórum #605: o conteúdo ocupa toda a largura ao lado da coluna, como nas
+   horizontais (antes parava em 640px e o editor ficava na metade da área). */
 .mad-tabs-vertical .mad-tab-content {
   flex: 1;
   min-width: 0;
-  max-width: 640px;
   margin-top: 0;
 }
 
@@ -2516,7 +2517,9 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
   .mad-tabs-vertical .mad-tab { width: auto; flex: 0 0 auto; }
   .mad-tabs-vertical > .mad-tabs-list-wrap > .mad-tabs-list > .mad-tab,
   .mad-tabs-vertical > .mad-tabs-list > .mad-tab { max-width: 100%; }
-  .mad-tabs-vertical .mad-tab-content { max-width: 100%; }
+  /* empilhada, o conteúdo também ocupa a largura toda (o align-items:flex-start
+     da vertical o encolhia para o tamanho do texto) */
+  .mad-tabs-vertical .mad-tab-content { align-self: stretch; max-width: 100%; }
 }
 
 /* Tab disabled */
