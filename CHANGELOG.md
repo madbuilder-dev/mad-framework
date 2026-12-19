@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.424.1] — 2026-12-18
+
+### Correções
+
+- **Detalhe:** com mais de um detalhe na mesma tela (um em cada aba, por exemplo), o "Permitir marcar vários" do segundo em diante mostrava "Nenhuma opção para marcar" com o combo à vista. Agora cada detalhe lista as opções do próprio campo.
+- **Detalhe:** a condição "Visível quando" de uma coluna valia também para a coluna de mesma posição de outro detalhe da tela. Agora cada detalhe usa as próprias condições.
+
 ## [5.424.0] — 2026-12-18
 
 ### Novidades

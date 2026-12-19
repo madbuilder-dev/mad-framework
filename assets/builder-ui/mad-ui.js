@@ -16038,6 +16038,12 @@ document.addEventListener('alpine:init', () => {
             multiPicks: [],
             multiQuery: '',
             _multiPending: null,
+            // O <select> do combo, achado no _multiMount. Tem de estar declarado
+            // aqui, como `_root` e `_colWhenFns` abaixo: propriedade que os
+            // dados do componente não têm, o Alpine grava no escopo de FORA
+            // (o x-data das abas, do card). Com dois detalhes na mesma tela, o
+            // 2º lia o combo do 1º e ficava com a lista vazia (fórum #610).
+            _multiSel:  null,
             beforeAdd:    cfg.beforeAdd || '',    // método PHP para validação server-side
             beforeDelete: cfg.beforeDelete || '', // método PHP para validação server-side ao deletar
             // Ao totalizar (fórum #554): método PHP chamado com os totais das
@@ -16051,6 +16057,8 @@ document.addEventListener('alpine:init', () => {
             page:      1,
             _bound:    false,
             _wrapper:  null,
+            _root:     null,   // raiz do detalhe (init); declarada pelo mesmo motivo do _multiSel
+            _colWhenFns: null, // condições das colunas já compiladas (_colVis), por detalhe
 
             init() {
                 // Wrapper do MadComponent resolvido AQUI, onde `$el` e a raiz do
