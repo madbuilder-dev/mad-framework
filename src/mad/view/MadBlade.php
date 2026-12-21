@@ -1102,6 +1102,7 @@ class MadBladeCompiler extends BladeCompiler
                     $navMethodDefault = 'show';
                     $navMethodExplicito = false; // o autor nomeou o método?
                     $navMethodArgsExpr = null; // PHP expr extraída de args inline
+                    $navArgRaw = null;         // args inline como o autor escreveu (`{cliente_id}`, `{{ $x }}`)
                     if ($navClassExpr === null && strpos($val, '::') !== false) {
                         [$navClass, $navMethodPart] = explode('::', $val, 2);
                         // `(.*)` e não `(.+)`: o studio gravava `onShow()` para
@@ -1115,6 +1116,7 @@ class MadBladeCompiler extends BladeCompiler
                             // Parênteses vazios não são argumento — sem esta guarda
                             // o params vira ['id' => ()] e o Blade nem compila.
                             if ($argRaw !== '') {
+                                $navArgRaw = $argRaw;
                                 $navMethodArgsExpr = preg_replace('/\{\{\s*(.+?)\s*\}\}/', '$1', $argRaw);
                             }
                         } else {
@@ -1135,6 +1137,7 @@ class MadBladeCompiler extends BladeCompiler
                             $navMethod = $mm[1];
                             $argRaw = trim($mm[2]);
                             if ($argRaw !== '') {
+                                $navArgRaw = $argRaw;
                                 $navMethodArgsExpr = preg_replace('/\{\{\s*(.+?)\s*\}\}/', '$1', $argRaw);
                             }
                         } else {
@@ -1158,9 +1161,15 @@ class MadBladeCompiler extends BladeCompiler
                         $navParamsExpr = 'json_decode(\'' . addslashes($jsonish) . '\', true) ?: []';
                     }
 
-                    // Se method tinha args inline e nenhum params explícito, usar arg como 'id'
+                    // Se method tinha args inline e nenhum params explícito, usar arg como 'id'.
+                    // `{campo}` (Argumentos › Coluna) e argumento que não é PHP
+                    // válido não viram mais PHP colado: ver navInlinePlan().
+                    $navInline = null;
                     if ($navMethodArgsExpr !== null && $navParamsExpr === '[]') {
-                        $navParamsExpr = "['id' => (" . $navMethodArgsExpr . ")]";
+                        $navInline = MadBlade::navInlinePlan((string) $navArgRaw);
+                        if ($navInline === null) {
+                            $navParamsExpr = "['id' => (" . $navMethodArgsExpr . ")]";
+                        }
                     }
 
                     // Gera código PHP runtime: MadAction::to('Class','method', $params)->auto()
@@ -1191,7 +1200,9 @@ class MadBladeCompiler extends BladeCompiler
                         $compiled[] = '"permClass"=>' . $navClassExpr;
                         $compiled[] = '"permAction"=>' . $navPermExpr;
                     }
-                    $_attrsNav[] = '\\Mad\\Ui\\MadAction::to(' . $navClassExpr . ',' . $navMethodExpr . ',' . $navParamsExpr . ')->auto()';
+                    $_attrsNav[] = $navInline !== null
+                        ? '\\Mad\\View\\MadBlade::navInline(' . $navClassExpr . ',' . $navMethodExpr . ',' . $navInline . ')'
+                        : '\\Mad\\Ui\\MadAction::to(' . $navClassExpr . ',' . $navMethodExpr . ',' . $navParamsExpr . ')->auto()';
                     continue;
                 }
                 if ($_hasNav && ($key === 'method' || $key === 'params')) continue;
@@ -2442,6 +2453,210 @@ HTML;
         }
 
         return implode(' ', array_filter($out, static fn (string $s): bool => $s !== ''));
+    }
+
+    /**
+     * Os argumentos inline de um `navigate`/`method` fora da listagem
+     * (`<mad-btn navigate="Tela::onEdit({cliente_id})">`), lidos na compilação.
+     *
+     * Fórum #625 r7: o painel grava `Argumentos › Coluna` como `{campo}`. Na
+     * listagem o MadGridCompiler troca `{campo}` pelo valor da linha; num botão
+     * de formulário o argumento era colado como PHP (`['id' => ({cliente_id})]`)
+     * e a tela inteira dava 500 ("syntax error, unexpected token "{"").
+     *
+     * Devolve:
+     *   - null: nenhum `{campo}` e o argumento é PHP válido — segue o caminho de
+     *     sempre (`['id' => (expr)]`, o Literal `{{ $form->get('x') }}`);
+     *   - o código PHP da lista de argumentos para navInline(): `[['c','cliente_id']]`
+     *     (`c` = coluna, só o NOME vai para o código, validado como identificador)
+     *     e `['v', (expr)]` (Literal ao lado de uma coluna);
+     *   - 'null': argumento que não dá para montar (`{a'.x().'}`, `{cliente->nome}`,
+     *     Literal que não é PHP válido). Nada dele vai para o código: o botão
+     *     avisa no clique e a tela abre.
+     *
+     * @internal do MadBladeCompiler::parseParams().
+     */
+    public static function navInlinePlan(string $raw): ?string
+    {
+        $items = self::splitInlineArgs($raw);
+        $hasColumn = false;
+        foreach ($items as $item) {
+            if (self::isColumnArg($item)) {
+                $hasColumn = true;
+                break;
+            }
+        }
+
+        if (!$hasColumn) {
+            $expr = (string) preg_replace('/\{\{\s*(.+?)\s*\}\}/', '$1', $raw);
+
+            return self::isPhpExpr($expr) ? null : 'null';
+        }
+
+        $out = [];
+        foreach ($items as $item) {
+            if (self::isColumnArg($item)) {
+                $name = trim(substr($item, 1, -1));
+                if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) !== 1) {
+                    return 'null';
+                }
+                $out[] = "['c'," . var_export($name, true) . ']';
+                continue;
+            }
+            $expr = (string) preg_replace('/\{\{\s*(.+?)\s*\}\}/', '$1', $item);
+            if ($item === '' || str_contains(preg_replace('/\{\{.*?\}\}/s', '', $item) ?? '{', '{')
+                || !self::isPhpExpr($expr)) {
+                return 'null';
+            }
+            $out[] = "['v',(" . $expr . ')]';
+        }
+
+        return '[' . implode(',', $out) . ']';
+    }
+
+    /** `{campo}` (chave simples, não o `{{ … }}` do Blade). */
+    private static function isColumnArg(string $item): bool
+    {
+        return strlen($item) >= 2 && $item[0] === '{' && $item[1] !== '{' && str_ends_with($item, '}');
+    }
+
+    /** O trecho é uma expressão PHP que compila (sem executar nada). */
+    private static function isPhpExpr(string $expr): bool
+    {
+        if (trim($expr) === '') {
+            return false;
+        }
+        try {
+            token_get_all('<?php return (' . $expr . ');', TOKEN_PARSE);
+
+            return true;
+        } catch (\ParseError) {
+            return false;
+        }
+    }
+
+    /**
+     * Separa `a, {b}, {{ f($x, $y) }}` nas vírgulas de fora de `{{ }}`, aspas,
+     * parênteses e colchetes.
+     *
+     * @return list<string>
+     */
+    private static function splitInlineArgs(string $raw): array
+    {
+        $items = [];
+        $cur   = '';
+        $depth = 0;
+        $quote = null;
+        $len   = strlen($raw);
+        for ($i = 0; $i < $len; $i++) {
+            $ch = $raw[$i];
+            if ($quote !== null) {
+                $cur .= $ch;
+                if ($ch === '\\' && $i + 1 < $len) {
+                    $cur .= $raw[++$i];
+                } elseif ($ch === $quote) {
+                    $quote = null;
+                }
+                continue;
+            }
+            if ($ch === '{' && substr($raw, $i, 2) === '{{' && ($end = strpos($raw, '}}', $i + 2)) !== false) {
+                $cur .= substr($raw, $i, $end + 2 - $i);
+                $i = $end + 1;
+                continue;
+            }
+            if ($ch === '\'' || $ch === '"') {
+                $quote = $ch;
+            } elseif ($ch === '(' || $ch === '[') {
+                $depth++;
+            } elseif (($ch === ')' || $ch === ']') && $depth > 0) {
+                $depth--;
+            } elseif ($ch === ',' && $depth === 0) {
+                $items[] = trim($cur);
+                $cur = '';
+                continue;
+            }
+            $cur .= $ch;
+        }
+        $items[] = trim($cur);
+
+        return $items;
+    }
+
+    /**
+     * O clique de um botão fora da listagem com `{campo}` nos argumentos
+     * (fórum #625 r7) — ver navInlinePlan().
+     *
+     * `{campo}` vale o campo do registro que a tela tem aberto (o mesmo que
+     * `{{ $form->get('campo') }}`); sem formulário, o valor da tela com esse
+     * nome. A coluna vai com o próprio nome e, como na ação da listagem
+     * (5.429.1), também no parâmetro de mesma posição do método de destino
+     * (`onEdit(int|string $id)` recebe `id`) — GridAction::bindCallArgs().
+     *
+     * Campo vazio (cadastro ainda não salvo, ou registro sem o valor): o botão
+     * não navega e avisa que é preciso salvar antes. Argumento que não pôde ser
+     * montado (`$args` null): o botão avisa que a configuração está errada. Em
+     * nenhum dos dois a tela deixa de abrir.
+     *
+     * @param list<array{0: string, 1: mixed}>|null $args ['c', nome da coluna] | ['v', valor]
+     */
+    public static function navInline(string $class, string $method, ?array $args): string
+    {
+        if ($args === null || $args === []) {
+            return self::navNotice('mad.ui.nav_arg_invalid');
+        }
+
+        $sig    = \Mad\Grid\GridAction::navSignature($class, $method);
+        $params = [];
+        $cols   = [];
+        foreach ($args as $i => [$kind, $x]) {
+            if ($kind !== 'c') {
+                continue;
+            }
+            $name = (string) $x;
+            if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) !== 1) {
+                return self::navNotice('mad.ui.nav_arg_invalid');
+            }
+            $v = self::navRecordValue($name);
+            if (!is_scalar($v) || trim((string) $v) === '') {
+                return self::navNotice('mad.ui.nav_arg_empty');
+            }
+            $params[$name] = (string) $v;
+            $cols[$i]      = $name;
+        }
+        // Literal ao lado de uma coluna: vai para o parâmetro da mesma posição.
+        foreach ($args as $i => [$kind, $x]) {
+            if ($kind === 'c') {
+                continue;
+            }
+            $key = $sig[$i][0] ?? ($i === 0 ? 'id' : null);
+            if ($key !== null && !array_key_exists($key, $params) && (is_scalar($x) || $x === null)) {
+                $params[$key] = $x;
+            }
+        }
+        $params = \Mad\Grid\GridAction::bindCallArgs($class, $method, $cols, $params);
+
+        return MadAction::to($class, $method, $params)->auto();
+    }
+
+    /** Valor do campo `$name` no registro aberto da tela. */
+    private static function navRecordValue(string $name): mixed
+    {
+        $form = \Mad\Component\MadRenderContext::getForm();
+        if ($form !== null) {
+            return $form->get($name);
+        }
+
+        return \Mad\Component\MadRenderContext::current()[$name] ?? null;
+    }
+
+    /** onclick que só avisa (sem navegar). */
+    private static function navNotice(string $key): string
+    {
+        $msg = json_encode(mad_t($key), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
+        $js  = "if(typeof madToast==='function'){madToast(" . $msg . ",'warning')}";
+
+        return 'onclick="' . htmlspecialchars($js, ENT_QUOTES, 'UTF-8') . '" data-mad-nav-notice="'
+            . htmlspecialchars(substr($key, strrpos($key, '.') + 1), ENT_QUOTES, 'UTF-8') . '"';
     }
 
     /**

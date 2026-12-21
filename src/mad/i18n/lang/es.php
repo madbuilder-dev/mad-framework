@@ -947,6 +947,9 @@ return [
         // Textos de interface dos componentes Blade (botões, dicas, placeholders) e do aviso de validação.
         'ui' => [
             'duplicate' => 'Duplicar',
+            // Botão com `navigate="Tela::onEdit({campo})"` fora da listagem (fórum #625).
+            'nav_arg_empty'   => 'Guarde el registro primero: el campo que este botón usa para abrir la pantalla todavía está vacío.',
+            'nav_arg_invalid' => 'Este botón no puede abrir la pantalla: revise sus Argumentos en Navegación, en el Studio.',
             'attachments_empty'         => 'Sin adjuntos. Envíe el primero abajo.',
             'max_size_value'            => 'Máx. :size',
             'select_period'             => 'Seleccione el período',

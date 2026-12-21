@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.429.2] — 2026-12-21
+
+### Correções
+
+- **Formulário:** o botão que abre outra tela passando uma coluna do registro, como `navigate="PessoaForm::onEdit({cliente_id})"` (o que **Navegação › Argumentos › Coluna** grava), dava erro 500 e o formulário não abria. Agora abre o registro dessa coluna, também nas telas já gravadas. Em cadastro ainda não salvo, o botão só avisa que é preciso salvar antes.
+- **Formulário:** argumento de navegação mal escrito num botão, como um Literal com parêntese faltando, não derruba mais a tela inteira: o formulário abre e o botão avisa no clique que os Argumentos precisam ser conferidos.
+
 ## [5.429.1] — 2026-12-20
 
 ### Melhorias

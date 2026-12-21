@@ -600,17 +600,32 @@ class GridAction
      */
     private function bindNavArgs(array $params): array
     {
-        if ($this->navArgs === [] || $this->navClass === '') {
+        return self::bindCallArgs($this->navClass, $this->navMethod ?: 'show', $this->navArgs, $params);
+    }
+
+    /**
+     * A regra do {@see bindNavArgs()} para quem não é uma ação da listagem: o
+     * botão do formulário com `navigate="Tela::onEdit({cliente_id})"` manda o
+     * valor do registro aberto pelo mesmo caminho (fórum #625 r7,
+     * MadBlade::navInline()).
+     *
+     * @param  list<string>         $navArgs nome de cada argumento, na ordem da chamada
+     * @param  array<string, mixed> $params
+     * @return array<string, mixed>
+     */
+    public static function bindCallArgs(string $navClass, string $navMethod, array $navArgs, array $params): array
+    {
+        if ($navArgs === [] || $navClass === '') {
             return $params;
         }
 
-        $sig = self::navSignature($this->navClass, $this->navMethod ?: 'show');
+        $sig = self::navSignature($navClass, $navMethod);
         if ($sig === null) {
             return $params;
         }
         $names = array_column($sig, 0);
 
-        foreach ($this->navArgs as $i => $key) {
+        foreach ($navArgs as $i => $key) {
             if (!isset($sig[$i]) || !array_key_exists($key, $params)) {
                 continue;
             }
@@ -626,7 +641,7 @@ class GridAction
     }
 
     /** @return list<array{0: string, 1: bool}>|null [nome, espera um valor] de cada parâmetro; null = sem método. */
-    private static function navSignature(string $class, string $method): ?array
+    public static function navSignature(string $class, string $method): ?array
     {
         $k = $class . '::' . $method;
         if (array_key_exists($k, self::$navSignatures)) {
