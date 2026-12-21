@@ -423,6 +423,9 @@ return [
         // (multi-file in table mode) that another tab or another person had already
         // removed are NOT written again — the user is told.
         'detail' => [
+            // Lista numa Consulta, sem formulário que a carregue e grave (fórum #625).
+            'no_form_title'   => 'This list is not saved',
+            'no_form'         => 'This screen is a view-only Consulta that only shows the record: rows already saved don\'t appear here, and anything added, changed or removed is not saved. To enter items, build the list in a Form.',
             'gone_title'      => 'Items already removed',
             'gone_rows_one'   => 'Row :rows of the list had already been removed in another tab or by someone else and was not saved again.',
             'gone_rows_many'  => 'Rows :rows of the list had already been removed in another tab or by someone else and were not saved again.',

@@ -416,6 +416,9 @@ return [
         // e anexos (Upload em modo tabela) que outra aba ou outra pessoa já tinha
         // removido NÃO são gravados de novo — o usuário é avisado.
         'detail' => [
+            // Lista numa Consulta, sem formulário que a carregue e grave (fórum #625).
+            'no_form_title'   => 'Esta lista não é gravada',
+            'no_form'         => 'A tela é uma Consulta, que só mostra o registro: as linhas já gravadas não aparecem aqui e o que for adicionado, alterado ou removido não é salvo. Para lançar itens, monte a lista num Formulário.',
             'gone_title'      => 'Itens já removidos',
             'gone_rows_one'   => 'A linha :rows da lista já tinha sido removida em outra aba ou por outra pessoa e não foi gravada de novo.',
             'gone_rows_many'  => 'As linhas :rows da lista já tinham sido removidas em outra aba ou por outra pessoa e não foram gravadas de novo.',

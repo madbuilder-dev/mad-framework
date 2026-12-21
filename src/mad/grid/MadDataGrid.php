@@ -8915,6 +8915,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             $act->nav($a['navClass'] ?? '', $a['navMethod'] ?? 'show', !empty($a['navDrawer']));
             if (!empty($a['navRow'])) $act->row();
             if (!empty($a['navParams'])) $act->navParams = (array)$a['navParams'];
+            if (!empty($a['navArgs']))   $act->navArgs = array_values(array_map('strval', (array) $a['navArgs']));
             if (!empty($a['navView'])) $act->navView = true;
         }
 

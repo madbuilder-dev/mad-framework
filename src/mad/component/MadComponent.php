@@ -3168,8 +3168,13 @@ abstract class MadComponent
         return self::$_controlReads[$cls][$prop] = $hit;
     }
 
-    /** O parâmetro espera um valor (o id), não o pedido inteiro? */
-    private static function _takesScalar(\ReflectionParameter $p): bool
+    /**
+     * O parâmetro espera um valor (o id), não o pedido inteiro?
+     *
+     * Pública para a ação da listagem decidir do mesmo jeito para onde vai o
+     * argumento de `navigate="Tela::onEdit({coluna})"` (GridAction).
+     */
+    public static function _takesScalar(\ReflectionParameter $p): bool
     {
         $type = $p->getType();
         if ($type === null) {

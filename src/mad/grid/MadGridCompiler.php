@@ -3499,11 +3499,19 @@ class MadGridCompiler
             if (!empty($nm[3])) {
                 $inlineParams = array_map('trim', explode(',', $nm[3]));
                 $pairs = [];
+                $args  = [];
                 foreach ($inlineParams as $p) {
                     $paramKey = trim($p, '{} ');
                     $pairs[] = "'{$paramKey}' => " . static::qs($p);
+                    $args[]  = static::qs($paramKey);
                 }
                 $c[] = "'navParams' => [" . implode(', ', $pairs) . "]";
+                // A ordem dos argumentos, como numa chamada de função: o 1º vai
+                // para o 1º parâmetro do método de destino (fórum #625).
+                // `onEdit({cliente_id})` mandava só `cliente_id=3` e o
+                // `onEdit($id)` não recebia o id — erro 500 ao abrir.
+                // {@see GridAction::getNavAttr()}
+                $c[] = "'navArgs' => [" . implode(', ', $args) . "]";
             }
         } else {
             $c[] = static::kv('navClass', static::qs($nav));
@@ -3519,6 +3527,9 @@ class MadGridCompiler
             $arrayCode = static::navParamsPhp($a, $tag);
             if ($arrayCode !== null && $arrayCode !== '[]') {
                 $c[] = "'navParams' => " . $arrayCode;
+                // Os parâmetros nomeados substituem os inline: as chaves são as
+                // que o usuário escreveu, nada a casar por posição.
+                $c[] = "'navArgs' => []";
             }
         }
 

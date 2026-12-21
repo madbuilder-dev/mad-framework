@@ -728,6 +728,8 @@
     unset($_dfCi, $_dfCol, $_dfPx, $_dfIdx, $_dfSel, $_dfHbBy);
 @endphp
 
+{{-- Consulta sem formulário (fórum #625): a lista não carrega nem grava — a tela avisa. --}}
+{!! \Mad\Form\ListWithoutForm::notice((string) $name, $_dfRead) !!}
 <div class="mad-df{{ $_dfRead ? ' mad-df-read' : '' }}" data-mad-df-name="{{ $name }}" x-data="madDetailForm({{ $alpineCfg }})">
 
     {{-- Token de escopo: sobrevive ao POST para o auto-save aplicar o mesmo escopo --}}

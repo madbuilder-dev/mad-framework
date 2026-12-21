@@ -488,6 +488,9 @@
         <span class="mad-label">{{ $label }}</span>
     @endif
 
+    {{-- Consulta sem formulário (fórum #625): a lista não carrega nem grava — a tela avisa. --}}
+    {!! \Mad\Form\ListWithoutForm::notice((string) $name) !!}
+
     {{-- Container principal do field-list ------------------------------------ --}}
     @if($__flHbCss !== '')
         <style>{!! $__flHbCss !!}</style>

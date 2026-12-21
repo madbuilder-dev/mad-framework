@@ -12,6 +12,16 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.429.1] — 2026-12-20
+
+### Melhorias
+
+- **Detail Form / Lista de itens:** numa Consulta (tela que só mostra o registro), a lista agora avisa no topo que não é gravada: as linhas já salvas não aparecem ali e o que for lançado se perde. Para lançar itens, monte a lista num Formulário. Em Formulário nada muda.
+
+### Correções
+
+- **Listagem:** a ação da linha que abre outra tela passando uma coluna, como `navigate="PessoaForm::onEdit({pessoa_id})"` (o que **Navigate › Argumentos › Coluna** e o modo Manual gravam), dava erro 500 ao abrir. Agora abre o registro dessa coluna, também nas telas já gravadas. Ações com `{id}` e com **Parâmetros** continuam iguais.
+
 ## [5.429.0] — 2026-12-19
 
 ### Novidades

@@ -51,6 +51,14 @@ class GridAction
     public bool    $navDrawer  = false;
     public bool    $navRow     = false; // abre o alvo anexado à linha (quick-edit)
     public array   $navParams  = [];   // ['param_name' => '{campo}' ou 'valor_fixo']
+    /**
+     * Chaves dos argumentos de `navigate="Tela::metodo({a}, {b})"`, na ordem
+     * escrita: o 1º vai também para o 1º parâmetro do método (fórum #625).
+     * Vazio quando a ação usa `params` (chaves nomeadas) ou não tem argumento.
+     *
+     * @var list<string>
+     */
+    public array   $navArgs    = [];
     public bool    $navView    = false; // ação Visualizar (fórum #351): abre com mad_view=1
     /** Opções do Mad.rowAttach (`expand`, `embed`, `label`) — ver MadAction::jsRowAttach(). */
     public array   $navRowOpts = [];
@@ -537,6 +545,8 @@ class GridAction
             $params = ['id' => (string)$id];
         }
 
+        $params = $this->bindNavArgs($params);
+
         // Ação Visualizar (`<mad-grid view-action>`): a tela abre só para leitura.
         if ($this->navView) {
             $params[\Mad\Form\ViewOnly::PARAM] = '1';
@@ -562,6 +572,76 @@ class GridAction
 
         // Auto-detect via MadAction (le wrapper da classe destino)
         return $action->auto();
+    }
+
+    /** @var array<string, list<array{0: string, 1: bool}>|null> Parâmetros do método de destino, por "Classe::metodo". */
+    private static array $navSignatures = [];
+
+    /**
+     * `navigate="Tela::onEdit({cliente_id})"` é uma chamada: o 1º argumento vai
+     * para o 1º parâmetro do método (fórum #625).
+     *
+     * O argumento seguia com o nome da coluna (`cliente_id=3`) e o
+     * `onEdit(int|string $id)` não recebia o id: erro 500 ao abrir, de
+     * `Argumentos › Coluna` ou do modo Manual. Agora o valor vai também com o
+     * nome do parâmetro (`id=3`). É o mesmo valor da linha que a ação já
+     * mandava, e quem abre a URL já podia digitar `?id=`: o método de destino
+     * segue conferindo permissão e trava como sempre.
+     *
+     * Nada muda quando:
+     *   - o método tem um parâmetro com o nome da coluna (casa pelo nome, como antes);
+     *   - o parâmetro já vai no pedido (`onEdit({id})`, ou `params` com a chave);
+     *   - o parâmetro recebe o pedido inteiro (`onEdit(array $param)`, MadRequest,
+     *     sem tipo chamado `$param`): ele já lê `$param['cliente_id']`;
+     *   - a tela de destino não existe ou não tem o método.
+     *
+     * @param  array<string, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function bindNavArgs(array $params): array
+    {
+        if ($this->navArgs === [] || $this->navClass === '') {
+            return $params;
+        }
+
+        $sig = self::navSignature($this->navClass, $this->navMethod ?: 'show');
+        if ($sig === null) {
+            return $params;
+        }
+        $names = array_column($sig, 0);
+
+        foreach ($this->navArgs as $i => $key) {
+            if (!isset($sig[$i]) || !array_key_exists($key, $params)) {
+                continue;
+            }
+            [$name, $takesValue] = $sig[$i];
+            if ($name === $key || !$takesValue || array_key_exists($name, $params)
+                || in_array($key, $names, true)) {
+                continue;
+            }
+            $params[$name] = $params[$key];
+        }
+
+        return $params;
+    }
+
+    /** @return list<array{0: string, 1: bool}>|null [nome, espera um valor] de cada parâmetro; null = sem método. */
+    private static function navSignature(string $class, string $method): ?array
+    {
+        $k = $class . '::' . $method;
+        if (array_key_exists($k, self::$navSignatures)) {
+            return self::$navSignatures[$k];
+        }
+
+        $sig = null;
+        if (class_exists($class) && method_exists($class, $method)) {
+            $sig = [];
+            foreach ((new \ReflectionMethod($class, $method))->getParameters() as $p) {
+                $sig[] = [$p->getName(), \Mad\Component\MadComponent::_takesScalar($p)];
+            }
+        }
+
+        return self::$navSignatures[$k] = $sig;
     }
 
     /**

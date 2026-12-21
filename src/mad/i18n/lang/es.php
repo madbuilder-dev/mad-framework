@@ -416,6 +416,9 @@ return [
         // Detail Form) y los adjuntos (carga múltiple en modo tabla) que otra
         // pestaña u otra persona ya había eliminado NO se graban de nuevo — se avisa.
         'detail' => [
+            // Lista numa Consulta, sem formulário que a carregue e grave (fórum #625).
+            'no_form_title'   => 'Esta lista no se graba',
+            'no_form'         => 'La pantalla es una Consulta, que solo muestra el registro: las líneas ya grabadas no aparecen aquí y lo que se agregue, cambie o quite no se guarda. Para cargar ítems, arme la lista en un Formulario.',
             'gone_title'      => 'Ítems ya eliminados',
             'gone_rows_one'   => 'La línea :rows de la lista ya había sido eliminada en otra pestaña o por otra persona y no se grabó de nuevo.',
             'gone_rows_many'  => 'Las líneas :rows de la lista ya habían sido eliminadas en otra pestaña o por otra persona y no se grabaron de nuevo.',
