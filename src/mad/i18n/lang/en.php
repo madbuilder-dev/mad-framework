@@ -973,6 +973,7 @@ return [
             'date_check'                => 'Check the date you entered.',
             'date_invalid'              => 'Invalid date.',
             'registered_selected'       => 'Record created and selected.',
+            'record_updated'            => 'Record updated.',
             'send'                      => 'Send',
             'new'                       => 'New',
             'error'                     => 'Error',

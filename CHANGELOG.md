@@ -12,6 +12,15 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.429.3] — 2026-12-21
+
+### Correções
+
+- **Combo de banco (`<mad-dbcombo-field>`):** o lápis de `allow-edit` aparecia com o combo vazio e não fazia nada ao clicar. Agora só aparece com um registro escolhido e some quando o combo fica vazio (fórum #519).
+- **Combo de banco (`<mad-dbcombo-field>`):** ao salvar o cadastro aberto pelo lápis, o aviso dizia "Registro cadastrado e selecionado.". Agora diz "Registro atualizado."; o `create` (+) continua com o aviso de cadastro (fórum #519).
+- **Combo de banco (`<mad-dbcombo-field>`):** depois de salvar o cadastro aberto pelo lápis, os combos que dependem dele (`depends-on`), e os que dependem desses, voltavam para "Selecione...". Agora continuam com o que estava escolhido, e os campos de `<fill>` atualizam com o registro salvo. Trocar o combo para outro registro continua limpando os dependentes (fórum #519).
+- **Combo de banco (`<mad-dbcombo-field>`):** com `lazy-options` (carregar só ao buscar), o lápis de `allow-edit` não aparecia ao escolher um registro pela busca, e no registro que já vinha escolhido o clique não abria o cadastro. Agora o lápis acompanha a escolha e abre o registro escolhido (fórum #519).
+
 ## [5.429.2] — 2026-12-21
 
 ### Correções

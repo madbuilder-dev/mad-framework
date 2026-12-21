@@ -696,17 +696,20 @@ abstract class MadComponent
      * @param int|string|null $id    Chave do registro salvo.
      * @param string          $label Rótulo da option. Vazio = resolvido sozinho.
      * @param string          $toast Mensagem de sucesso. '' = sem mensagem.
+     *                               null = "Registro cadastrado e selecionado."
+     *                               (pelo "+") ou "Registro atualizado." (pelo lápis).
      */
     public function returnToCombo(
         int|string|null $id,
         string $label = '',
         ?string $toast = null,
     ): ?MadResponse {
-        $toast ??= mad_t('mad.ui.registered_selected');
         $origin = $this->comboOrigin();
         if ($origin === null || ! $this->openedFromCombo() || $id === null || $id === '') {
             return null;
         }
+        // Aviso padrão: o do lápis (edição) não é o do "+" (fórum #519).
+        $toast ??= mad_t($origin->edit() ? 'mad.ui.record_updated' : 'mad.ui.registered_selected');
 
         $text = $label !== '' ? $label : $this->_resolveComboOriginLabel($origin, $id);
 

@@ -6049,6 +6049,10 @@ document.addEventListener('alpine:initialized', function () { _madFillMountOrpha
    e recarrega suas options via AJAX (MadDbComboService).
 */
 document.addEventListener('change', function(e) {
+    // Registro editado pelo lápis do combo (op combo_update_option): a chave do
+    // pai é a mesma, então a lista do filho também. Limpar aqui apagava a
+    // escolha do filho e do neto (fórum #519). Todo outro change segue igual.
+    if (e.madSameKey) return;
     var el   = e.target;
     var name = (el.name || el.id || '').replace(/\[\]$/, '');
     if (!name) return;

@@ -965,6 +965,7 @@ return [
             'date_check'                => 'Confira a data informada.',
             'date_invalid'              => 'Data inválida.',
             'registered_selected'       => 'Registro cadastrado e selecionado.',
+            'record_updated'            => 'Registro atualizado.',
             'send'                      => 'Enviar',
             'new'                       => 'Novo',
             'error'                     => 'Erro',

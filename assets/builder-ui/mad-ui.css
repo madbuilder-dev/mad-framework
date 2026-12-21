@@ -1194,6 +1194,11 @@ html[data-theme="dark"] .mad-textarea.mad-input-error:focus {
   cursor: not-allowed;
   pointer-events: none;
 }
+/* Lápis do combo (`allow-edit`, fórum #519): nasce com `hidden` sem registro
+   escolhido, e o mad.js liga e desliga o atributo conforme a seleção. O
+   display do .mad-btn (regra do autor) vence o [hidden] do navegador, então o
+   botão ficava na tela com o combo vazio. */
+.mad-btn.mad-combo-edit-btn[hidden] { display: none; }
 /* Botão-link (<mad-btn href>) desabilitado por disabled-when: link não tem
    `disabled`, a classe vem do mad-ui.js (fw#258). */
 a.mad-btn.mad-when-disabled {
