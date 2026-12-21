@@ -1713,6 +1713,20 @@ class MadBlade
     }
 
     /**
+     * O modelo que a tela declarou (célula, cartão, barra) antes de ir para
+     * {@see renderString()}: tem de ser texto da tela, nunca um valor do pedido.
+     * Texto comum (sem marcação nem sintaxe do Blade) pode coincidir: "Novo" no
+     * botão e "Novo" na busca.
+     */
+    public static function assertDeclared(mixed $template): void
+    {
+        if (!is_string($template)
+            || (preg_match('/\{\{|\{!!|@|</', $template) === 1 && \Mad\Http\RequestParams::contains($template))) {
+            throw new \InvalidArgumentException('Modelo inválido: a tela precisa declará-lo.');
+        }
+    }
+
+    /**
      * Render an inline Blade template string to HTML.
      */
     public static function renderString(string $template, array $data = []): string

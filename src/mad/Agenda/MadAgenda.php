@@ -934,6 +934,7 @@ class MadAgenda extends MadComponent
         $canMove  = $this->_movable();
         $canSize  = $this->_resizable();
         $tpl      = $this->eventTemplate !== '' ? base64_decode($this->eventTemplate) : '';
+        \Mad\View\MadBlade::assertDeclared($tpl);
         $out      = [];
 
         foreach (array_slice(array_values($list), 0, self::MAX_EVENTS) as $e) {
@@ -1150,6 +1151,7 @@ class MadAgenda extends MadComponent
         if ($this->toolbar === '') {
             return '';
         }
+        \Mad\View\MadBlade::assertDeclared(base64_decode($this->toolbar));
         try {
             $data = ['agenda' => $this];
             if ($this->_externalHost !== null) {

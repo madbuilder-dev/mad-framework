@@ -8765,6 +8765,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             $html = $c['filterPopover'] === '__default__' ? '' : $c['filterPopover'];
             if ($html !== '') {
                 // Restaura tags <mad-*> protegidas pelo MadGridCompiler
+                MadBlade::assertDeclared($html);
                 $html = str_replace('MAD__DEFER__', 'mad-', $html);
                 try {
                     $html = MadBlade::renderString($html);
@@ -8783,6 +8784,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             // HTML customizado do popover (se veio de <mad-col-filter>conteúdo</mad-col-filter>)
             if (!empty($c['filterPopoverHtml'])) {
                 $raw  = $c['filterPopoverHtml'];
+                MadBlade::assertDeclared($raw);
                 $html = str_replace('MAD__DEFER__', 'mad-', $raw);
                 try {
                     $html = MadBlade::renderString($html);

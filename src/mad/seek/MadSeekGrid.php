@@ -34,6 +34,12 @@ class MadSeekGrid extends MadDataGrid
 
     // ── Lifecycle ──────────────────────────────────────────────────────────
 
+    /** A configuração vem da tag ou do construtor da listagem. */
+    protected static function _serverOnlyParams(): array
+    {
+        return ['config'];
+    }
+
     public function mount(array $params = []): void
     {
         if (!empty($params['config'])) {

@@ -489,6 +489,7 @@ class MadOrgChart extends MadComponent
             return '';
         }
         $template = base64_decode($this->cardTemplate);
+        \Mad\View\MadBlade::assertDeclared($template);
         try {
             return \Mad\View\MadBlade::renderString($template, [
                 'item'  => $record,

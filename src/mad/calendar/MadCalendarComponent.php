@@ -1264,6 +1264,7 @@ abstract class MadCalendarComponent extends MadComponent implements MadFilterabl
         $toolbarHtml = '';
         if (!empty($this->_inlineConfig['toolbar'])) {
             $tpl = base64_decode((string) $this->_inlineConfig['toolbar']);
+            MadBlade::assertDeclared($tpl);
             try {
                 $toolbarHtml = MadBlade::renderString($tpl, ['that' => $this, '_component' => $this]);
             } catch (\Throwable $e) {

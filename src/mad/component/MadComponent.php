@@ -402,7 +402,7 @@ abstract class MadComponent
         $fresh->_setState($kept);
         $fresh->_id = $this->_id;
         \Mad\Form\MadFormRegistry::actingComponent($fresh);
-        $fresh->_resolveAndCall('mount', $fresh->_forwardParams);
+        $fresh->_resolveAndCall('mount', static::_withoutServerOnly($fresh->_forwardParams));
         $fresh->_mounted = true;
         $fresh->_forceFullRender = true;
 
@@ -457,16 +457,8 @@ abstract class MadComponent
             $params = array_merge($_REQUEST, $params);
 
             // Extrai _forward_param_* do request e propaga via MadAction
-            $forwardParams = [];
-            $cleanParams   = [];
-            foreach ($params as $k => $v) {
-                if (str_starts_with($k, '_forward_param_')) {
-                    $cleanKey = substr($k, strlen('_forward_param_'));
-                    $forwardParams[$cleanKey] = $v;
-                } else {
-                    $cleanParams[$k] = $v;
-                }
-            }
+            // sem o que só o servidor define nesta tela.
+            [$forwardParams, $cleanParams] = array_map(static::_withoutServerOnly(...), \Mad\Http\RequestParams::split($params));
             if (!empty($forwardParams)) {
                 MadAction::setForwardParams($forwardParams);
                 $this->_forwardParams = $forwardParams;
@@ -504,7 +496,7 @@ abstract class MadComponent
             }
 
             $method = $cleanParams['method'] ?? null;
-            if ($method && $method !== 'show' && is_callable([$this, $method])
+            if (is_string($method) && $method !== '' && $method !== 'show' && is_callable([$this, $method])
                 && MadComponentHandler::isUrlAction(static::class, $method)) {
                 // "Salvar" pela URL da ação (`Mad.exec('Tela@onSave')`): a
                 // mesma decisão do canal reativo — com a tela montada, salvar
@@ -1694,7 +1686,7 @@ abstract class MadComponent
     {
         // Restaura forward params internos (não são props públicas)
         if (isset($state['_forwardParams']) && is_array($state['_forwardParams'])) {
-            $this->_forwardParams = $state['_forwardParams'];
+            $this->_forwardParams = static::_withoutServerOnly($state['_forwardParams']);
             unset($state['_forwardParams']);
         }
 
@@ -2791,6 +2783,26 @@ abstract class MadComponent
     public function _viewOnlyAllows(string $method): bool
     {
         return in_array($method, static::$viewActions, true);
+    }
+
+    /**
+     * Parâmetros do `mount()` que só o servidor define (a configuração que a
+     * tag monta). Nem o pedido nem os parâmetros repassados os preenchem.
+     *
+     * @return list<string>
+     */
+    protected static function _serverOnlyParams(): array
+    {
+        return [];
+    }
+
+    /**
+     * @param  array<int|string, mixed> $params
+     * @return array<int|string, mixed>
+     */
+    private static function _withoutServerOnly(array $params): array
+    {
+        return array_diff_key($params, array_flip(static::_serverOnlyParams()));
     }
 
     /** O request atual carrega o header X-Mad-Row-Attach? */

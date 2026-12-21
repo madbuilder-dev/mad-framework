@@ -44,6 +44,43 @@ class MadComponentHandler
     private const URL_BASE_METHODS = ['show', 'onShow'];
 
     /**
+     * Ações que as telas prontas do framework (listagem, painel, calendário,
+     * kanban, agenda, PDV…) e os serviços de busca oferecem pelo endereço.
+     *
+     * Método do framework fora desta lista não abre por URL: os demais públicos
+     * existem para o Blade e para o PHP da tela. Ação nova que precise de
+     * endereço entra aqui. Método escrito na tela do app não depende da lista.
+     */
+    private const URL_FRAMEWORK_ACTIONS = [
+        // filtros, período e recarga
+        'onFiltrar', 'onAtualizar', 'onRefresh', 'onReload', 'onLimpar', 'refresh',
+        'setMesAno', 'setProp', 'clearFilter', 'onToggleWidget',
+        // listagem
+        'onSearch', 'onSearchTerm', 'onPage', 'onPerPage', 'onSort',
+        'onFilter', 'onClearFilter', 'onClearAllFilters', 'onColFilter', 'onClearColFilter',
+        'onExportCSV', 'onExportXLSX', 'onExportPDF',
+        'onMadGridDelete', 'onMadGridDuplicate', 'onMadGridTotals', 'onInlineSave', 'onReorder', 'onGridWindow',
+        'onBulkOpen', 'onBulkRun', 'onBulkStep', 'onBulkSelectAll', 'onSelect',
+        'onCustomFilterApply', 'onCustomFilterRemove', 'onCustomFilterClear', 'onCustomFilterMatch', 'onCustomFilterCount',
+        'onSavedFilterSave', 'onSavedFilterApply', 'onSavedFilterDelete', 'onSavedFilterDefault', 'onSavedFilterRename',
+        'onGridViewSave', 'onGridViewApply', 'onGridViewReset', 'onGridViewDelete', 'onGridViewDefault',
+        'onGridViewRename', 'onGridViewSync',
+        // calendário, gantt, kanban, agenda, organograma
+        'getEvents', 'onAddEvent', 'onDayClick', 'onSlotClick', 'onEventClick', 'onEventUpdate', 'onTaskUpdate',
+        'onCardMove', 'onStageMove', 'onLoadMore',
+        'onAgendaLoad', 'onAgendaMove', 'onAgendaResize',
+        'onLoadChildren', 'onReparent',
+        // PDV, planilha, conciliação, grade da semana, mural
+        'onProductLookup', 'onComposeItem', 'onItemOptions', 'onFinalizeSale',
+        'onValidateBatch', 'onSaveBatch',
+        'onAutoMatch', 'onManualMatch', 'onConfirmGroup', 'onConfirmAll', 'onRejectGroup', 'onUnmatch',
+        'onWeekGo', 'onWeekCell', 'onWeekNote', 'onWeekCopy',
+        'onNoteMove', 'onNoteText', 'onNoteColor', 'onNoteAdd', 'onNoteDelete',
+        // serviços de busca (/app/services/…)
+        'load', 'tree', 'resolve', 'onRun',
+    ];
+
+    /**
      * Ponto de entrada HTTP.
      * Deve ser chamado antes de qualquer saída HTML.
      */
@@ -1412,19 +1449,26 @@ class MadComponentHandler
      * Regra única das duas portas: a do controller (antes de instanciar a tela)
      * e a do {@see MadComponent::show()} (que recebe `method` também de quem não
      * passa pelo controller, via `$_REQUEST`). Não é a regra do canal reativo:
-     * aqui `public static` e `public` com `_` no nome valem, porque a URL sempre
-     * os aceitou.
+     * aqui `public static` vale.
      *
+     *  - nome que começa com `_`: interno, recusado (como no canal reativo);
      *  - nome que não existe na classe: decidem `__call`/`__callStatic`;
      *  - método que existe e não é `public`: recusado, mesmo com `__call`;
      *  - método declarado na própria {@see MadComponent}: recusado (como no canal
      *    reativo), salvo {@see URL_BASE_METHODS} e as ações içadas para a base;
+     *  - método escrito em outra classe ou trait do framework: só os de
+     *    {@see URL_FRAMEWORK_ACTIONS};
      *  - `$staticRoute`: o pedido é da rota `?static=1`. Método `public static` da
-     *    base segue valendo ali — quem decide se é endpoint é o controller;
+     *    base segue valendo ali, menos o `wire` (o canal reativo tem rota
+     *    própria) — quem decide se é endpoint é o controller;
      *  - nome em grafia diferente da declarada: recusado ({@see _declaredMethod()}).
      */
     public static function isUrlAction(string $class, string $method, bool $staticRoute = false): bool
     {
+        if ($method === '' || $method[0] === '_') {
+            return false;
+        }
+
         if (!method_exists($class, $method)) {
             return method_exists($class, '__call') || method_exists($class, '__callStatic');
         }
@@ -1434,16 +1478,24 @@ class MadComponentHandler
             return false;
         }
 
-        if ($ref->getDeclaringClass()->getName() !== MadComponent::class) {
+        if (in_array($method, self::URL_BASE_METHODS, true) || self::_isBaseAction($method)) {
             return true;
         }
 
-        if ($staticRoute && $ref->isStatic()) {
-            return true;
+        if ($ref->getDeclaringClass()->getName() === MadComponent::class) {
+            return $staticRoute && $ref->isStatic() && $method !== 'wire';
         }
 
-        return in_array($ref->getName(), self::URL_BASE_METHODS, true)
-            || self::_isBaseAction($ref->getName());
+        return !self::_isFrameworkCode($ref) || in_array($method, self::URL_FRAMEWORK_ACTIONS, true);
+    }
+
+    /**
+     * O corpo do método está no pacote do framework? Pelo arquivo, e não pela
+     * classe: método de trait conta como declarado na tela que usa o trait.
+     */
+    private static function _isFrameworkCode(\ReflectionMethod $ref): bool
+    {
+        return str_starts_with((string) $ref->getFileName(), dirname(__DIR__) . DIRECTORY_SEPARATOR);
     }
 
     /**

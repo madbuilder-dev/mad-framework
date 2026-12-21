@@ -293,6 +293,7 @@ abstract class MadKanban extends MadComponent implements MadFilterable
     protected function _renderInlineCustomCard(object $item): string
     {
         $template = base64_decode((string) $this->_inlineConfig['card']['template']);
+        \Mad\View\MadBlade::assertDeclared($template);
         $id       = $this->cardId($item);
         $attrs    = $this->cardAttrs($item);
 
@@ -421,6 +422,7 @@ abstract class MadKanban extends MadComponent implements MadFilterable
         if (!empty($this->_inlineConfig['card']['template'])) {
             $template = base64_decode((string) $this->_inlineConfig['card']['template']);
             if (trim($template) !== '') {
+                \Mad\View\MadBlade::assertDeclared($template);
                 $customHtml = \Mad\View\MadBlade::renderString($template, [
                     'item'   => $item,
                     'id'     => $id,
@@ -2357,6 +2359,7 @@ abstract class MadKanban extends MadComponent implements MadFilterable
         if ($b64 === '') return '';
         $tpl = base64_decode((string) $b64);
         if (trim($tpl) === '') return '';
+        \Mad\View\MadBlade::assertDeclared($tpl);
         return \Mad\View\MadBlade::renderString($tpl, ['kanban' => $this]);
     }
 

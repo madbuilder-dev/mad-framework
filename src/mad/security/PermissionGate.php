@@ -378,15 +378,7 @@ class PermissionGate
             }
         }
 
-        $forward = [];
-        $clean = [];
-        foreach ($params as $key => $value) {
-            if (str_starts_with((string) $key, '_forward_param_')) {
-                $forward[substr((string) $key, strlen('_forward_param_'))] = $value;
-            } else {
-                $clean[$key] = $value;
-            }
-        }
+        [$forward, $clean] = \Mad\Http\RequestParams::split($params);
 
         return array_merge($forward, $clean);
     }
