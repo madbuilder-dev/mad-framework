@@ -1560,6 +1560,52 @@ const MadWire = (() => {
         return true;
     }
 
+    // Aviso "Sessão expirada" aberto: um só por vez — o Salvar e um mad:change
+    // que estavam no ar voltam com a mesma recusa.
+    let _sessionExpiredBox = null;
+
+    /**
+     * Sessão vencida numa ação da tela (fórum #630): a ação NÃO rodou. Antes o
+     * navegador ia direto ao login, o clique sumia sem aviso e um Salvar
+     * parecia gravado. Agora o aviso diz que é preciso entrar de novo, e o
+     * botão leva ao login que o servidor mandou (ele volta para esta tela).
+     * Fechar o aviso deixa a pessoa na tela (para copiar o que digitou); o
+     * próximo clique avisa de novo. Sem o diálogo (página sem o mad.js):
+     * false, e segue o desvio direto de antes.
+     */
+    function _sessionExpired(data) {
+        if (typeof MadDialog === 'undefined' || typeof MadDialog.show !== 'function') return false;
+        if (_sessionExpiredBox && _sessionExpiredBox.isConnected) return true;
+        const target = _appPath(data.redirect);
+        _sessionExpiredBox = MadDialog.show({
+            type: 'warning',
+            title: madT('session_expired_title', 'Sessão expirada'),
+            message: _madTE('session_expired', 'Sua sessão não é mais válida. Faça login novamente para continuar.'),
+            buttons: [{
+                label: madT('session_expired_login', 'Entrar novamente'),
+                type: 'primary',
+                callback: function () {
+                    // Endereço que não é caminho do app: recarrega, e a tela
+                    // pede o login como na abertura (com a volta para ela).
+                    if (target === null) { window.location.reload(); return; }
+                    window.location.href = (typeof window.MadWebRoute === 'function')
+                        ? window.MadWebRoute(target) : target;
+                },
+            }],
+        }) || null;
+        return true;
+    }
+
+    /**
+     * Caminho do próprio app (`/app/login?previous_class=…`), ou null: começa
+     * com UMA barra (sem `//` nem `/\`, que o navegador leva para outro
+     * domínio), sem esquema, espaço nem barra invertida.
+     */
+    function _appPath(url) {
+        const s = typeof url === 'string' ? url : '';
+        return /^\/(?![\/\\])[^\s\\]*$/.test(s) ? s : null;
+    }
+
     function _request(wrapper, action = '', params = [], extraModels = {}, sourceForm = null, opts = {}) {
         const madId = wrapper.getAttribute('mad-id');
         wrapper.setAttribute('data-mad-busy', '1');
@@ -1927,9 +1973,14 @@ const MadWire = (() => {
                     });
                     return { ok: false, reason: 'error' };
                 }
-                // Sessão expirada / acesso negado no modo web: o servidor pode
-                // mandar uma URL de redirect (ex.: login). Navega em vez de
-                // deixar o usuário preso num popup de erro.
+                // Sessão vencida (fórum #630): a ação não rodou. Aviso com o
+                // botão "Entrar novamente", em vez de ir ao login calado.
+                if (data.session_expired && _sessionExpired(data)) {
+                    return { ok: false, reason: 'session_expired' };
+                }
+                // Acesso negado no modo web (porta de tela pública): o servidor
+                // manda para onde ir. Navega em vez de deixar o usuário preso
+                // num popup de erro.
                 if (data.redirect) {
                     window.location.href = (typeof window.MadWebRoute === 'function')
                         ? window.MadWebRoute(data.redirect) : data.redirect;

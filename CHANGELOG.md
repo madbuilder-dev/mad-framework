@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.430.0] — 2026-12-21
+
+### Novidades
+
+- **Autenticação:** com a sessão vencida, um clique num botão da tela aberta (Salvar, Buscar) levava direto ao login, sem aviso. Agora aparece "Sessão expirada", e "Entrar novamente" leva ao login e de volta à mesma tela.
+- **Autenticação:** a ação clicada com a sessão vencida continua sem rodar, e nada é gravado: entre de novo e repita. Abrir uma tela pelo menu ou pelo endereço segue como antes.
+
 ## [5.429.3] — 2026-12-21
 
 ### Correções

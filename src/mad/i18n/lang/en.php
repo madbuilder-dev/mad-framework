@@ -1324,6 +1324,9 @@ return [
             'select_placeholder'        => 'Select...',
             'server_error'              => 'Server error',
             'server_unreachable'        => 'Could not reach the server.',
+            'session_expired'           => 'Your session is no longer valid. Sign in again to continue.', // forum #630
+            'session_expired_login'     => 'Sign in again',
+            'session_expired_title'     => 'Session expired',
             'signature_too_big'         => 'The signature exceeds the limit for this field (:max) and was not saved.',
             'type_and_enter'            => 'Type and press Enter...',
             'type_to_search'            => 'Type to search...',

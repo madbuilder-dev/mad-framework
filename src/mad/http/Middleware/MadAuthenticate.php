@@ -26,8 +26,9 @@ use Illuminate\Support\Facades\Auth;
  * Permissão de PROGRAMA/AÇÃO é dos próximos estágios (MadProgramPermission
  * nas rotas de conteúdo; PermissionGate::canAccessWire no endpoint reativo).
  *
- * Ao negar: wire/XHR → JSON 401 com redirect; conteúdo → fragmento que
- * redireciona o browser pro login.
+ * Ao negar: wire/XHR → JSON 401 de sessão expirada (o aviso com o botão para
+ * entrar de novo, fórum #630); conteúdo → fragmento que redireciona o browser
+ * pro login, com a volta para a tela pedida.
  */
 class MadAuthenticate
 {
@@ -319,7 +320,12 @@ class MadAuthenticate
         $loginUrl = $target !== null && $target !== '' ? MadRoutes::urlFor($target) : MadRoutes::loginUrl();
 
         if ($this->isWire($request)) {
-            return new JsonResponse(['error' => 'Permission denied', 'redirect' => $loginUrl], 401);
+            // Porta de tela pública com destino próprio: o desvio de sempre.
+            if ($target !== null && $target !== '') {
+                return new JsonResponse(['error' => 'Permission denied', 'redirect' => $loginUrl], 401);
+            }
+
+            return $this->sessionExpired($request);
         }
 
         // Navegação até uma tela: o login leva o destino e devolve a pessoa a
@@ -338,6 +344,50 @@ class MadAuthenticate
             401,
             ['Content-Type' => 'text/html; charset=utf-8']
         );
+    }
+
+    /**
+     * Ação de uma tela aberta com a sessão que não vale mais (venceu, o usuário
+     * foi inativado, a senha venceu no meio dela). Fórum #630: o navegador ia
+     * direto ao login, o clique se perdia sem aviso e, depois de entrar, a
+     * pessoa caía no Início — um Salvar nessa hora parecia gravado.
+     *
+     * A ação continua sem rodar (a resposta sai daqui, antes do controller). O
+     * corpo diz ao `mad-livewire.js` que é sessão vencida (`session_expired`):
+     * ele mostra o aviso, e o botão leva a `redirect`, o login que volta para a
+     * tela da página ({@see LoginDestination::loginUrlFromPage()}). `error` e
+     * `redirect` continuam: o JS de antes (em cache) segue indo ao login.
+     * Nenhum dado da sessão ou do pedido vai na resposta.
+     */
+    private function sessionExpired(Request $request): JsonResponse
+    {
+        return new JsonResponse(
+            [
+                'error'           => self::text('session_expired', 'Sua sessão não é mais válida. Faça login novamente para continuar.'),
+                'title'           => self::text('session_expired_title', 'Sessão expirada'),
+                'login_label'     => self::text('session_expired_login', 'Entrar novamente'),
+                'session_expired' => true,
+                'redirect'        => LoginDestination::loginUrlFromPage($request),
+            ],
+            401,
+            ['Cache-Control' => 'no-store, private'],
+            JsonResponse::DEFAULT_ENCODING_OPTIONS | JSON_UNESCAPED_UNICODE
+        );
+    }
+
+    /** Texto do grupo `mad.js` do catálogo do framework, com a reserva em pt-BR. */
+    private static function text(string $key, string $fallback): string
+    {
+        try {
+            $t = \Mad\I18n\MadLang::t('mad.js.' . $key);
+            if (is_string($t) && $t !== '' && $t !== 'mad.js.' . $key) {
+                return $t;
+            }
+        } catch (\Throwable) {
+            // cai na reserva
+        }
+
+        return $fallback;
     }
 
     private function isWire(Request $request): bool

@@ -1316,6 +1316,9 @@ return [
             'select_placeholder'        => 'Selecione...',
             'server_error'              => 'Erro do servidor',
             'server_unreachable'        => 'Falha na comunicação com o servidor.',
+            'session_expired'           => 'Sua sessão não é mais válida. Faça login novamente para continuar.', // fórum #630
+            'session_expired_login'     => 'Entrar novamente',
+            'session_expired_title'     => 'Sessão expirada',
             'signature_too_big'         => 'A assinatura passa do limite deste campo (:max) e não foi gravada.',
             'type_and_enter'            => 'Digite e pressione Enter...',
             'type_to_search'            => 'Digite para buscar...',
