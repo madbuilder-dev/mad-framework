@@ -164,9 +164,14 @@ class MadDocRepeaterCompiler
         $out .= $body;
 
         $out .= "\n@empty\n";
-        if ($emptyHtml !== null) {
+        if ($emptyHtml !== null && ($attrs['__bound__']['empty'] ?? false)) {
             // `:empty` expression evaluated at runtime (Blade will echo it)
             $out .= "{!! {$emptyHtml} !!}\n";
+        } elseif ($emptyHtml !== null && $emptyHtml !== '') {
+            // `empty="Sem itens"` (sem `:`) é TEXTO (fórum #629): ia para o
+            // `{!! !!}` como expressão — `empty="Sem itens"` derrubava o
+            // documento e um texto com código rodava.
+            $out .= \Mad\View\PhpLiteral::bladeText(html_entity_decode($emptyHtml, ENT_QUOTES | ENT_HTML5)) . "\n";
         }
         $out .= "@endforelse\n";
 

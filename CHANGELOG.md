@@ -12,6 +12,42 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.430.4] — 2026-12-22
+
+### Correções
+
+- **Segurança:** Correção de segurança; atualize todos os aplicativos. Inclui as da 5.430.1, da 5.430.2 e da 5.430.3.
+- **Lista de itens (`<mad-field-list>`):** uma opção de lista ou de rádio com apóstrofo no valor não aparecia marcada na linha. Agora aparece, como as outras.
+- **Campo de faixa (`<mad-range-field>`):** um valor que não é número quebrava o campo. Agora o campo abre no padrão (50). Um sufixo com apóstrofo também aparece inteiro.
+- **Campo de cor (`<mad-color-field>`) e coluna de cor editável da listagem:** a amostra ao lado do campo mostra a cor gravada. Um valor que não é cor continua no campo, a amostra fica vazia e o seletor abre no preto.
+
+## [5.430.3] — 2026-12-22
+
+### Correções
+
+- **Segurança:** Correção de segurança; atualize todos os aplicativos. Inclui as da 5.430.1 e da 5.430.2.
+- **Árvore (`<mad-tree-view>`):** nomes com acento e sinais aparecem e chegam às ações do menu de botão direito como foram gravados.
+- **Árvore (`<mad-tree-view>`):** a opção do menu de botão direito que abre outra tela com o item (`navigate="Tela::metodo({id})"`) passou a funcionar também quando o id é texto, como UUID ou um código com `&` ou `#`.
+
+### Melhorias
+
+- **Árvore (`<mad-tree-view>`):** no menu de botão direito de um item incluído depois pela tela, os campos do item (`{campo}`) agora são preenchidos como nos outros itens. Antes, só `{id}`, `{name}` e `{label}`.
+
+## [5.430.2] — 2026-12-22
+
+### Correções
+
+- **Segurança:** Correção de segurança; atualize todos os aplicativos. Inclui as da 5.430.1.
+- **Textos das propriedades das telas:** aparecem como foram digitados, inclusive com aspas, barras e quebra de linha. Antes, alguns derrubavam a tela.
+- **Botão:** abrir ou fechar gaveta e modal (`open-drawer`, `open-modal`) com aspa ou barra no nome quebrava o clique. Agora o nome vai inteiro.
+- **Detail Form:** um nome com espaço ou hífen derrubava a tela. Agora a tela abre e a lista começa vazia.
+- **Documento (PDF):** o texto de "sem itens" do repetidor, como `empty="Nenhum item"`, derrubava o documento. Agora aparece como texto.
+
+### Atenção
+
+- **Textos das propriedades das telas:** duas barras seguidas (`\\`) num texto agora aparecem como duas. Antes viravam uma só.
+- **Documento (PDF):** `empty` sem `:` no repetidor passa a ser sempre texto. Para HTML ou expressão, use `:empty`.
+
 ## [5.430.1] — 2026-12-21
 
 ### Correções

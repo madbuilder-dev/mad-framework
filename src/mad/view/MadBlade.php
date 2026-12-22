@@ -1173,8 +1173,10 @@ class MadBladeCompiler extends BladeCompiler
                     }
 
                     // Gera código PHP runtime: MadAction::to('Class','method', $params)->auto()
-                    $navMethodExpr = "'" . addslashes($navMethod) . "'";
-                    $navPermExpr   = '"' . ($navMethodExplicito ? addslashes($navMethod) : '@open') . '"';
+                    $navMethodExpr = PhpLiteral::sq($navMethod);
+                    // Aspas duplas com o cifrão escapado: com addslashes,
+                    // `method="on{${f()}}"` chamava f() (fórum #629).
+                    $navPermExpr   = PhpLiteral::dq($navMethodExplicito ? $navMethod : '@open');
                     if ($navClassExpr !== null) {
                         // `:navigate="'Tela::onEdit(' . $id . ')'"`: classe, método e
                         // argumento só existem depois de avaliar — separa em
@@ -1190,7 +1192,7 @@ class MadBladeCompiler extends BladeCompiler
                             $navParamsExpr = $navSplit . "['params']";
                         }
                     }
-                    $navClassExpr ??= "'" . addslashes($navClass) . "'";
+                    $navClassExpr ??= PhpLiteral::sq($navClass);
                     // Botão que abre OUTRA tela: quem manda na permissão é a tela
                     // de DESTINO (é ela que o perfil marca), não a que contém o
                     // botão. Sem método nomeado, `@open`: a tela de destino decide
@@ -1217,7 +1219,10 @@ class MadBladeCompiler extends BladeCompiler
                         continue;
                     }
                     $method = $om[1] . ucfirst($om[2]);
-                    $extraAttrs[] = "onclick=\"Mad.{$method}('{$val}')\"";
+                    // O nome entra como texto JS (fórum #629): cru, uma aspa
+                    // fechava a string e o resto virava código no clique.
+                    $extraAttrs[] = 'onclick="Mad.' . $method . '('
+                        . PhpLiteral::jsInAttr(html_entity_decode($val, ENT_QUOTES | ENT_HTML5)) . ')"';
                     continue;
                 }
 

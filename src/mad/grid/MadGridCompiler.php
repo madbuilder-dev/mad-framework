@@ -845,7 +845,7 @@ class MadGridCompiler
             $parts[] = ':defaults="' . static::emit($parentAttrs['defaults']) . '"';
         }
 
-        $propsStr = !empty($parts) ? ' ' . implode(' ', $parts) : '';
+        $propsStr = '';
 
         $phpOpen  = '<' . '?php';
         $phpClose = '?' . '>';
@@ -867,6 +867,8 @@ class MadGridCompiler
             $prefix .= $phpOpen . ' $_mad_db_blocks_row_slot = ' . var_export(static::unmask($rowSlot), true) . '; ' . $phpClose;
             $propsStr .= ' :rowSlot="$_mad_db_blocks_row_slot"';
         }
+
+        $propsStr = static::boundProps($parts, $prefix) . $propsStr;
 
         return $prefix . '<x-db-blocks' . $propsStr . ' />';
     }
@@ -1623,7 +1625,11 @@ class MadGridCompiler
         $colsStr = empty($colConfigs) ? '[]' : "[\n        " . implode(",\n        ", $colConfigs) . "\n    ]";
         $actsStr = empty($actConfigs) ? '[]' : "[\n        " . implode(",\n        ", $actConfigs) . "\n    ]";
 
-        $rowsExpr = '$' . $name . ' ?? []';
+        // O `name` vira NOME de variável em dois pontos (as linhas e o slot):
+        // fora de identificador PHP ele virava código (fórum #629). Nome que
+        // não é identificador não tem variável de linhas — a lista começa vazia.
+        $rowsExpr = \Mad\View\PhpLiteral::isIdent($name) ? '$' . $name . ' ?? []' : '[]';
+        $slotVar  = '$_df_' . \Mad\View\PhpLiteral::ident($name) . '_fs';
 
         // O slot vai em base64 (opaco para o strtr do fim do compile): restaura
         // AQUI o que o compile mascarou. Sem isto o `{{-- --}}` do slot virava o
@@ -1631,7 +1637,7 @@ class MadGridCompiler
         // slot sumia (as variáveis dele não existiam no render dos campos).
         $fieldSlotB64 = base64_encode(static::unmask($fieldSlot));
 
-        return $hlDiag . "<?php \$_df_{$name}_fs = base64_decode('{$fieldSlotB64}'); "
+        return $hlDiag . "<?php {$slotVar} = base64_decode('{$fieldSlotB64}'); "
              . "\$__env->startComponent('components.detail-form', ["
              . "'name' => " . static::qs($name) . ", "
              . "'mode' => " . static::qs($mode) . ", "
@@ -1658,7 +1664,7 @@ class MadGridCompiler
              . ($actionSide === 'left' ? "'actionSide' => 'left', " : '')
              . ($editAudience !== null ? "'editVisibleFor' => {$editAudience}, " : '')
              . ($removeAudience !== null ? "'removeVisibleFor' => {$removeAudience}, " : '')
-             . "'fieldSlot' => \$_df_{$name}_fs, "
+             . "'fieldSlot' => {$slotVar}, "
              . "'colConfigs' => {$colsStr}, "
              . "'actConfigs' => {$actsStr}, "
              // Só com regras: sem destaque, a tela compila como antes.
@@ -1852,13 +1858,14 @@ class MadGridCompiler
     /**
      * Texto que entra num array montado como CÓDIGO PHP dentro de um atributo
      * bind (`:steps="[...]"`, `:items="[...]"`, config do grupo de ações):
-     * literal vira string PHP (addslashes, igual ao que já se emitia);
+     * literal vira string PHP (entidades decodificadas, como no emit());
      * `:attr="expr"` entra como expressão — é o que deixa
      * `:label="__('grupo.chave')"` traduzível. Antes esses pontos liam só a
      * forma literal (`str()`) e a expressão virava rótulo vazio.
      *
-     * null = ausente, literal vazio ou expressão inutilizável (aspas duplas
-     * fechariam o atributo que envolve o array) — o chamador decide o default.
+     * null = ausente, literal vazio ou expressão vazia — o chamador decide o
+     * default. Aspa dupla na expressão vale: a prop que leva o array passa
+     * pelo boundProps().
      */
     protected static function textPhp(array $attrs, string $key): ?string
     {
@@ -1868,10 +1875,10 @@ class MadGridCompiler
         $a = $attrs[$key];
         if ($a['type'] === 'php') {
             $expr = trim(html_entity_decode((string) $a['value'], ENT_QUOTES | ENT_HTML5));
-            return ($expr === '' || str_contains($expr, '"')) ? null : '(' . $expr . ')';
+            return $expr === '' ? null : '(' . $expr . ')';
         }
         if ($a['type'] === 'string' && $a['value'] !== '') {
-            return "'" . addslashes($a['value']) . "'";
+            return \Mad\View\PhpLiteral::sq(html_entity_decode((string) $a['value'], ENT_QUOTES | ENT_HTML5));
         }
         return null;
     }
@@ -1940,7 +1947,7 @@ class MadGridCompiler
             // (técnica recomendada em blade-attribute-quotes-rules.md).
             'php'  => html_entity_decode((string)$attr['value'], ENT_QUOTES | ENT_HTML5),
             'bool' => 'true',
-            default => "'" . str_replace("'", "\\'", html_entity_decode((string)$attr['value'], ENT_QUOTES | ENT_HTML5)) . "'",
+            default => \Mad\View\PhpLiteral::sq(html_entity_decode((string) $attr['value'], ENT_QUOTES | ENT_HTML5)),
         };
     }
 
@@ -1953,7 +1960,7 @@ class MadGridCompiler
     /** Emite uma string literal PHP escapada. */
     protected static function qs(string $s): string
     {
-        return "'" . str_replace("'", "\\'", $s) . "'";
+        return \Mad\View\PhpLiteral::sq($s);
     }
 
     // ── Filtro tipado (filter-type=) ─────────────────────────────────────────
@@ -4288,7 +4295,8 @@ class MadGridCompiler
         $tag .= static::xAttr('name', $name);
         $tag .= " :columns=\"\$_field_list_{$safeName}_cols\"";
         $tag .= " :actions=\"\$_field_list_{$safeName}_actions\"";
-        $tag .= " :rows=\"{$rowsExpr}\"";
+        $hoist = '';
+        $tag .= ' :rows="' . static::hoistExpr($rowsExpr, $hoist) . '"';
 
         // Flags booleanas: nu ou verdadeiro liga; "false"/"0" desliga;
         // :flag="expr" vale o que a expressão der. Antes bastava a PRESENÇA —
@@ -4300,7 +4308,7 @@ class MadGridCompiler
             }
             $a = $attrs[$flag];
             if ($a['type'] === 'php') {
-                $tag .= " :{$flag}=\"(bool) (" . static::emit($a) . ")\"";
+                $tag .= ' :' . $flag . '="' . static::hoistExpr('(bool) (' . static::emit($a) . ')', $hoist) . '"';
             } elseif ($a['type'] === 'bool'
                 || !in_array(strtolower(trim((string) $a['value'])), ['false', '0'], true)) {
                 $tag .= " {$flag}=\"1\"";
@@ -4358,7 +4366,7 @@ class MadGridCompiler
             $diag .= static::warn('<mad-field-list name="' . $name . '"> ' . $w);
         }
 
-        return $diag . $php . $tag;
+        return $diag . $php . $hoist . $tag;
     }
 
     /**
@@ -4369,6 +4377,41 @@ class MadGridCompiler
      * como `App\\Models\\X` e a lista abria vazia (fw#155); um apóstrofo no
      * rótulo aparecia como `\'`. As aspas do valor escolhem o delimitador.
      */
+    /**
+     * Props `:nome="EXPR"` da tag `<x-…>`: o MadBlade lê a tag de novo e o
+     * valor vai até a próxima aspa dupla. Uma aspa dupla na expressão (texto
+     * da tela, ou `&quot;` que o emit() já decodificou) fecharia o atributo e o
+     * resto viraria outro atributo. A expressão com aspa dupla vai para uma
+     * variável num bloco PHP antes da tag, como o menu da árvore; sem aspa,
+     * fica como está. Os outros atributos passam iguais.
+     *
+     * @param list<string> $parts
+     */
+    protected static function boundProps(array $parts, string &$prefix): string
+    {
+        $out = '';
+        foreach ($parts as $p) {
+            if (preg_match('/^(:[\w.:-]+)="(.*)"$/s', $p, $m) === 1) {
+                $p = $m[1] . '="' . static::hoistExpr($m[2], $prefix) . '"';
+            }
+            $out .= ' ' . $p;
+        }
+
+        return $out;
+    }
+
+    /** Expressão com aspa dupla → variável atribuída no fim de $prefix. */
+    protected static function hoistExpr(string $expr, string &$prefix): string
+    {
+        if (!str_contains($expr, '"')) {
+            return $expr;
+        }
+        $var = '$_mad_p_' . substr(md5($expr), 0, 12);
+        $prefix .= '<' . '?php ' . $var . ' = ' . $expr . '; ?' . '>';
+
+        return $var;
+    }
+
     protected static function xAttr(string $name, string $value): string
     {
         if (!str_contains($value, '"')) {
@@ -5135,6 +5178,10 @@ class MadGridCompiler
                 ? $parentAttrs['current']['value']
                 : var_export(static::str($parentAttrs, 'current'), true);
         }
+        // Vai no :current do <x-steps> e no @if dos painéis: com aspa dupla,
+        // uma variável só (ver boundProps()).
+        $hoist       = '';
+        $currentExpr = static::hoistExpr($currentExpr, $hoist);
 
         // Extrai steps preservando o corpo. Attr-block quote-aware — valores
         // de atributo podem conter '>' (chains {a->b}); [^>]* truncaria.
@@ -5164,10 +5211,10 @@ class MadGridCompiler
             : "'numbers'";
         $metaPhp = '[' . implode(', ', array_map(function ($s, $i) {
             $pairs = [
-                "'key' => '" . addslashes($s['key'] !== '' ? $s['key'] : (string) ($i + 1)) . "'",
+                "'key' => " . \Mad\View\PhpLiteral::sq($s['key'] !== '' ? $s['key'] : (string) ($i + 1)),
                 "'label' => " . $s['label'],
             ];
-            if ($s['icon'] !== '')          $pairs[] = "'icon' => '" . addslashes($s['icon']) . "'";
+            if ($s['icon'] !== '')          $pairs[] = "'icon' => " . \Mad\View\PhpLiteral::sq($s['icon']);
             if ($s['description'] !== null) $pairs[] = "'description' => " . $s['description'];
             return '[' . implode(', ', $pairs) . ']';
         }, $steps, array_keys($steps))) . ']';
@@ -5195,8 +5242,10 @@ class MadGridCompiler
                 . '</div>';
         }
 
-        return '<div class="mad-wizard">'
-            . "\n" . '<x-steps ' . implode(' ', $indicatorParts) . ' />'
+        $indicator = static::boundProps($indicatorParts, $hoist);
+
+        return $hoist . '<div class="mad-wizard">'
+            . "\n" . '<x-steps' . $indicator . ' />'
             . "\n" . '<div class="mad-wizard-panels">' . $panels . "\n" . '</div>'
             . "\n" . '</div>';
     }
@@ -5221,7 +5270,7 @@ class MadGridCompiler
                 $a = static::parseAttrs($m[1]);
                 // Valores já como CÓDIGO PHP: label/description aceitam
                 // `:attr="__('g.k')"` (textPhp); o resto segue literal.
-                $lit  = fn (string $k) => "'" . addslashes(static::str($a, $k)) . "'";
+                $lit  = fn (string $k) => \Mad\View\PhpLiteral::sq(static::str($a, $k));
                 $step = [];
                 if (isset($a['key']))         $step['key']         = $lit('key');
                 if (isset($a['label']))       $step['label']       = static::textPhp($a, 'label') ?? "''";
@@ -5282,8 +5331,10 @@ class MadGridCompiler
             $parts[] = ':steps="' . $stepsPhp . '"';
         }
 
-        $propsStr = !empty($parts) ? ' ' . implode(' ', $parts) : '';
-        return '<x-steps' . $propsStr . ' />';
+        $prefix   = '';
+        $propsStr = static::boundProps($parts, $prefix);
+
+        return $prefix . '<x-steps' . $propsStr . ' />';
     }
 
     // ── Timeline compiler ────────────────────────────────────────────────────
@@ -5307,7 +5358,7 @@ class MadGridCompiler
                 $a = static::parseAttrs($m[1]);
                 // Valores já como CÓDIGO PHP: title aceita `:title="__('g.k')"`
                 // (textPhp); o resto segue literal.
-                $lit  = fn (string $v) => "'" . addslashes($v) . "'";
+                $lit  = fn (string $v) => \Mad\View\PhpLiteral::sq($v);
                 $item = [];
                 if (isset($a['date']))  $item['date']  = $lit(static::str($a, 'date'));
                 if (isset($a['title'])) $item['title'] = static::textPhp($a, 'title') ?? "''";
@@ -5378,8 +5429,10 @@ class MadGridCompiler
             $parts[] = ':items="' . $itemsPhp . '"';
         }
 
-        $propsStr = !empty($parts) ? ' ' . implode(' ', $parts) : '';
-        return '<x-timeline' . $propsStr . ' />';
+        $prefix   = '';
+        $propsStr = static::boundProps($parts, $prefix);
+
+        return $prefix . '<x-timeline' . $propsStr . ' />';
     }
 
     // ── Pivot Table compiler ─────────────────────────────────────────────────
@@ -5670,12 +5723,12 @@ class MadGridCompiler
                     if ($isList) {
                         $parts[] = $emitPhpValue($vv);
                     } else {
-                        $parts[] = "'" . addslashes((string)$k) . "' => " . $emitPhpValue($vv);
+                        $parts[] = \Mad\View\PhpLiteral::sq((string) $k) . " => " . $emitPhpValue($vv);
                     }
                 }
                 return '[' . implode(', ', $parts) . ']';
             }
-            return "'" . addslashes((string)$v) . "'";
+            return \Mad\View\PhpLiteral::sq((string) $v);
         };
 
         // Pivot fields array
@@ -5688,8 +5741,10 @@ class MadGridCompiler
             $parts[] = ':presets="' . $emitPhpValue($presetsArr) . '"';
         }
 
-        $propsStr = !empty($parts) ? ' ' . implode(' ', $parts) : '';
-        return '<x-pivot-table' . $propsStr . ' />';
+        $prefix   = '';
+        $propsStr = static::boundProps($parts, $prefix);
+
+        return $prefix . '<x-pivot-table' . $propsStr . ' />';
     }
 
     // ── Tree View compiler ───────────────────────────────────────────────────
@@ -5783,7 +5838,9 @@ class MadGridCompiler
         if ($clickAttr) {
             // Ensure it emits as a quoted string, not a PHP expression
             if ($clickAttr['type'] === 'php') {
-                $parts[] = ':click="\'' . str_replace("'", "\\'", $clickAttr['value']) . '\'"';
+                // Texto PHP com barra e aspa escapadas (fórum #629); aspa
+                // dupla, como nas outras props: boundProps().
+                $parts[] = ':click="' . \Mad\View\PhpLiteral::sq((string) $clickAttr['value']) . '"';
             } else {
                 $parts[] = ':click="' . static::emit($clickAttr) . '"';
             }
@@ -5796,7 +5853,7 @@ class MadGridCompiler
             }
         }
 
-        $propsStr = !empty($parts) ? ' ' . implode(' ', $parts) : '';
+        $propsStr = '';
 
         // Actions top/bottom: output via ob_start so BladeOne compiles any components inside.
         // Concatenate PHP open/close tags to avoid parser confusion.
@@ -5822,6 +5879,8 @@ class MadGridCompiler
             $prefix .= $phpOpen . ' $_mad_tree_ctx_menu = ' . $compiledMenu . '; ' . $phpClose;
             $propsStr .= ' :context_menu="$_mad_tree_ctx_menu"';
         }
+
+        $propsStr = static::boundProps($parts, $prefix) . $propsStr;
 
         return $prefix . '<x-tree-view' . $propsStr . ' />';
     }
@@ -5913,14 +5972,19 @@ class MadGridCompiler
                         $isOverlay = ($w === \Mad\Component\MadComponent::DRAWER || $w === \Mad\Component\MadComponent::MODAL);
                     }
 
+                    // Classe, método e URL entram como texto JS dentro do
+                    // onclick (fórum #629): `navigate` fora do formato
+                    // Classe::método ia cru e uma aspa fechava a string do JS.
+                    // `params` continua sendo o objeto JS que o autor escreve.
+                    $js = static fn (string $s): string => \Mad\View\PhpLiteral::jsInAttr($s);
                     if ($hasMethodArgs || $isOverlay) {
                         // Overlay (drawer/modal) ou Class::method(args) → Mad.get()
-                        $urlArg = $navFriendly !== null ? ",null,'" . addslashes($navFriendly) . "'" : '';
-                        $actionAttr = "onclick=\"Mad.get('" . $navClass . "@" . $navMethod . "'," . $jsParams . $urlArg . ")\"";
+                        $urlArg = $navFriendly !== null ? ',null,' . static::treeUrlJs($navFriendly) : '';
+                        $actionAttr = 'onclick="Mad.get(' . $js($navClass . '@' . $navMethod) . ',' . $jsParams . $urlArg . ')"';
                     } else {
                         // Class or Class::method → Mad.go() for page navigation
-                        $urlArg = $navFriendly !== null ? ",'" . addslashes($navFriendly) . "'" : '';
-                        $actionAttr = "onclick=\"Mad.go('" . $navClass . "','" . $navMethod . "'," . $jsParams . $urlArg . ")\"";
+                        $urlArg = $navFriendly !== null ? ',' . static::treeUrlJs($navFriendly) : '';
+                        $actionAttr = 'onclick="Mad.go(' . $js($navClass) . ',' . $js($navMethod) . ',' . $jsParams . $urlArg . ')"';
                     }
                 }
 
@@ -5940,7 +6004,7 @@ class MadGridCompiler
                 }
 
                 $iconHtml = $icon
-                    ? '<i data-lucide="' . $icon . '" class="mad-context-item-icon"></i>'
+                    ? '<i data-lucide="' . htmlspecialchars($icon, ENT_QUOTES) . '" class="mad-context-item-icon"></i>'
                     : '';
 
                 return '<button type="button" class="mad-context-item' . $variantClass . '" role="menuitem"'
@@ -6012,14 +6076,32 @@ class MadGridCompiler
     }
 
     /**
+     * URL amigável do item do menu como expressão JS do onclick: o valor de
+     * cada {campo} entra por encodeURIComponent (um `&`, `#` ou `=` no dado
+     * não acrescenta parâmetro); o resto, texto JS.
+     */
+    protected static function treeUrlJs(string $url): string
+    {
+        $parts = preg_split('/(\{\w+\})/', $url, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) ?: [''];
+        $js    = [];
+        foreach ($parts as $part) {
+            $lit  = \Mad\View\PhpLiteral::jsInAttr($part);
+            $js[] = preg_match('/^\{\w+\}$/', $part) === 1 ? 'encodeURIComponent(' . $lit . ')' : $lit;
+        }
+
+        return implode('+', $js);
+    }
+
+    /**
      * Builds a JS params object string from navigate(params) format.
      * E.g. "{id}" → "{id}" (kept as literal for tree placeholder replacement).
      */
     /**
      * Builds a JS params object from navigate(params) format.
      * Examples:
-     *   "{id}"           → "{id: {id}}"  (single placeholder → wrap as {id: value})
-     *   "{id},{tipo}"    → "{id: {id}, tipo: {tipo}}"
+     *   "{id}"           → "{id: '{id}'}"  (single placeholder → wrap as {id: value})
+     *   "{id},{tipo}"    → "{id: '{id}', tipo: '{tipo}'}"
+     * O valor do nó vai entre aspas (texto do JS): id UUID ou com letra funciona.
      *   "{parent_id: 5}" → "{parent_id: 5}" (already an object → pass through)
      */
     protected static function buildTreeNavParams(string $raw): string
@@ -6033,7 +6115,7 @@ class MadGridCompiler
         foreach ($values as $v) {
             // Extract param name from {name} placeholder
             if (preg_match('/^\{(\w+)\}$/', $v, $m)) {
-                $pairs[] = $m[1] . ': ' . $v;
+                $pairs[] = $m[1] . ": '" . $v . "'";
             } else {
                 $pairs[] = 'id: ' . $v;
             }

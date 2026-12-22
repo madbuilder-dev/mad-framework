@@ -7959,7 +7959,7 @@ document.addEventListener('alpine:init', () => {
                 container: this.$el,
                 useAsButton: true,
                 theme: 'classic',
-                default: this.color || '#000000',
+                default: this._hex(this.color) || '#000000',
                 swatches: [
                     '#F44336','#E91E63','#9C27B0','#673AB7','#3F51B5','#2196F3',
                     '#03A9F4','#00BCD4','#009688','#4CAF50','#8BC34A','#CDDC39',
@@ -8000,6 +8000,17 @@ document.addEventListener('alpine:init', () => {
                 const hex = v.startsWith('#') ? v : '#' + v;
                 try { this.pickr.setColor(hex, true); } catch (e) {}
             }
+        },
+        // Cor hexadecimal (#rgb, #rgba, #rrggbb, #rrggbbaa) ou ''.
+        _hex(v) {
+            const s = String(v == null ? '' : v).trim();
+            return /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(s) ? s : '';
+        },
+        // Fundo da amostra: só cor hexadecimal entra no style; outro texto,
+        // gravado ou digitado, deixa a amostra sem cor.
+        swatchStyle() {
+            const hex = this._hex(this.color);
+            return hex ? 'background:' + hex : '';
         },
         destroy() {
             if (this.pickr) { try { this.pickr.destroyAndRemove(); } catch(e){} }
@@ -20985,7 +20996,7 @@ document.addEventListener("alpine:init", function () {
 
             _refreshIcon: function(id) {
                 if (!this._activeIcon && !this._expandedIcon) return;
-                var node = this.$el.querySelector('[data-tree-id="' + id + '"]');
+                var node = this.$el.querySelector(this._sel(id));
                 if (!node) return;
                 var iconEl = node.querySelector(':scope > .mad-context, :scope > .mad-tree-node-content');
                 if (!iconEl) return;
@@ -21035,12 +21046,13 @@ document.addEventListener("alpine:init", function () {
                 var nid = String(node.id);
                 var label = node.label || node.name || '';
                 var nodeIcon = node.icon || 'file';
-                var count = node.count || 0;
+                var count = parseInt(node.count, 10) || 0;
+                var self = this;
 
                 // Calculate depth
                 var depth = 0;
                 if (parentId) {
-                    var parentEl = tree.querySelector('[data-tree-id="' + parentId + '"]');
+                    var parentEl = tree.querySelector(this._sel(parentId));
                     if (parentEl) {
                         var parentContent = parentEl.querySelector('.mad-tree-node-content');
                         if (parentContent) {
@@ -21051,27 +21063,54 @@ document.addEventListener("alpine:init", function () {
 
                 var pad = 4 + (depth * 16);
 
-                // Build node HTML
-                var menuTpl = document.querySelector('script[data-tree-menu="' + this.name + '"]');
+                // Build node HTML. O dado do nó vem do servidor (banco): cada
+                // valor sai com o escape do lugar onde cai, como no
+                // tree-view.blade.php. O modelo do menu já vem marcado pelo
+                // servidor: {js:campo} em posição de JS, {campo} no HTML.
+                var menuTpl = document.querySelector('script[data-tree-menu="' + this._cssStr(this.name) + '"]');
                 var menuHtml = '';
                 if (menuTpl) {
-                    menuHtml = menuTpl.textContent
-                        .replace(/\{id\}/g, nid)
-                        .replace(/\{name\}/g, this._escHtml(label))
-                        .replace(/\{label\}/g, this._escHtml(label));
+                    var vals = {};
+                    Object.keys(node).forEach(function (k) {
+                        var v = node[k];
+                        if (typeof v === 'string' || typeof v === 'number') vals[k] = String(v);
+                        else if (typeof v === 'boolean') vals[k] = v ? '1' : '';
+                    });
+                    vals.id = nid;
+                    vals.name = String(label);
+                    vals.label = String(label);
+                    // Mesma troca do TreeMenuTemplate::fill(), numa passada só
+                    // sobre o modelo: {html2:campo} é texto dentro do documento
+                    // de um srcdoc; {:url2}/{:src2} (aspas duplas) e
+                    // {:url1}/{:src1} (simples) abrem um trecho de endereço do
+                    // modelo, preenchido e conferido. Nenhum valor preenchido
+                    // é lido de novo.
+                    var campo = function (m, kind, k) {
+                        if (!Object.prototype.hasOwnProperty.call(vals, k)) return '{' + k + '}';
+                        if (kind === 'js:') return self._jsText(vals[k]);
+                        var h = self._escHtml(vals[k]);
+                        return kind === 'html2:' ? self._escHtml(h) : h;
+                    };
+                    menuHtml = menuTpl.textContent.replace(/\{:(url|src)2\}([^"]*)|\{:(url|src)1\}([^']*)|\{(js:|html2:)?(\w+)\}/g, function (m, t2, v2, t1, v1, kind, k) {
+                        if (!t2 && !t1) return campo(m, kind, k);
+                        var tipo = t2 || t1;
+                        var valor = (t2 ? v2 : v1).replace(/\{(js:|html2:)?(\w+)\}/g, campo);
+                        return self._safeUrl(valor) ? valor : (tipo === 'src' ? 'about:blank' : '#');
+                    });
                 }
 
-                var html = '<div class="mad-tree-node mad-tree-node-highlight" data-tree-id="' + nid + '" data-tree-parent="' + parentId + '">';
+                var jid = this._jsInAttr(nid);
+                var html = '<div class="mad-tree-node mad-tree-node-highlight" data-tree-id="' + this._escHtml(nid) + '" data-tree-parent="' + this._escHtml(parentId) + '">';
 
                 if (menuHtml) {
                     html += '<div class="mad-context" x-data="madContextMenu()" @contextmenu.prevent="openAt($event)" @click.outside="close()" @keydown.escape.window="close()">';
                 }
 
                 html += '<div class="mad-tree-node-content" style="padding-left:' + pad + 'px;"';
-                html += " @click=\"select('" + nid + "')\"";
-                html += " :class=\"isActive('" + nid + "') ? 'active' : ''\">";
+                html += ' @click="select(' + jid + ')"';
+                html += ' :class="isActive(' + jid + ") ? 'active' : ''\">";
                 html += '<span class="mad-tree-toggle-spacer"></span>';
-                html += '<i data-lucide="' + nodeIcon + '" class="mad-tree-icon" style="width:14px;height:14px;flex-shrink:0;"></i>';
+                html += '<i data-lucide="' + this._escHtml(nodeIcon) + '" class="mad-tree-icon" style="width:14px;height:14px;flex-shrink:0;"></i>';
                 html += '<span class="mad-tree-label">' + this._escHtml(label) + '</span>';
                 if (count > 0) {
                     html += '<span class="mad-tree-badge">' + count + '</span>';
@@ -21096,7 +21135,7 @@ document.addEventListener("alpine:init", function () {
                 // Insert into DOM
                 var container;
                 if (parentId) {
-                    var parentNode = tree.querySelector('[data-tree-id="' + parentId + '"]');
+                    var parentNode = tree.querySelector(this._sel(parentId));
                     if (parentNode) {
                         container = parentNode.querySelector(':scope > .mad-tree-children');
                         if (!container) {
@@ -21112,8 +21151,10 @@ document.addEventListener("alpine:init", function () {
                                 var btn = document.createElement('button');
                                 btn.type = 'button';
                                 btn.className = 'mad-tree-toggle';
-                                btn.setAttribute('@click.stop', "toggle('" + parentId + "')");
-                                btn.innerHTML = '<i data-lucide="chevron-right" style="width:12px;height:12px;transition:transform 0.15s ease;" :style="isExpanded(\'' + parentId + '\') ? \'transform:rotate(90deg)\' : \'\'"></i>';
+                                // setAttribute não desfaz entidade: aqui vai a
+                                // string de JS pura (JSON.stringify).
+                                btn.setAttribute('@click.stop', 'toggle(' + JSON.stringify(parentId) + ')');
+                                btn.innerHTML = '<i data-lucide="chevron-right" style="width:12px;height:12px;transition:transform 0.15s ease;" :style="isExpanded(' + this._jsInAttr(parentId) + ') ? \'transform:rotate(90deg)\' : \'\'"></i>';
                                 spacer.replaceWith(btn);
                             }
                         }
@@ -21128,7 +21169,7 @@ document.addEventListener("alpine:init", function () {
 
                 if (container) {
                     container.insertAdjacentHTML('beforeend', html);
-                    var newNode = container.querySelector('[data-tree-id="' + nid + '"]');
+                    var newNode = container.querySelector(this._sel(nid));
                     if (newNode) {
                         if (window.lucide) lucide.createIcons({ nodes: [newNode] });
                         if (typeof _madRewriteAlpineAttrs === 'function') _madRewriteAlpineAttrs(newNode);
@@ -21145,7 +21186,7 @@ document.addEventListener("alpine:init", function () {
             removeNode: function(id) {
                 id = String(id);
                 var tree = this.$el;
-                var node = tree.querySelector('[data-tree-id="' + id + '"]');
+                var node = tree.querySelector(this._sel(id));
                 if (!node) return;
 
                 var parentId = node.dataset.treeParent;
@@ -21164,7 +21205,7 @@ document.addEventListener("alpine:init", function () {
 
                         // Check if parent now has no children
                         if (parentId) {
-                            var parentNode = tree.querySelector('[data-tree-id="' + parentId + '"]');
+                            var parentNode = tree.querySelector(self._sel(parentId));
                             if (parentNode) {
                                 var childContainer = parentNode.querySelector(':scope > .mad-tree-children');
                                 if (childContainer && childContainer.children.length === 0) {
@@ -21191,7 +21232,7 @@ document.addEventListener("alpine:init", function () {
             updateNode: function(id, data) {
                 id = String(id);
                 var tree = this.$el;
-                var node = tree.querySelector('[data-tree-id="' + id + '"]');
+                var node = tree.querySelector(this._sel(id));
                 if (!node) return;
 
                 var content = node.querySelector('.mad-tree-node-content');
@@ -21240,7 +21281,7 @@ document.addEventListener("alpine:init", function () {
 
                 // Auto-expand ancestors
                 var tree = this.$el;
-                var node = tree.querySelector('[data-tree-id="' + id + '"]');
+                var node = tree.querySelector(this._sel(id));
                 if (node) {
                     var parent = node.parentElement;
                     while (parent && !parent.classList.contains('mad-tree')) {
@@ -21255,7 +21296,68 @@ document.addEventListener("alpine:init", function () {
             },
 
             _escHtml: function(str) {
-                return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+            },
+
+            // `'texto'` de JS dentro de atributo HTML — mesmo escape do
+            // PhpLiteral::jsInAttr(): primeiro o do JS, depois o do HTML.
+            _jsInAttr: function(str) {
+                var js = String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+                    .replace(/\n/g, '\\n').replace(/\r/g, '\\r')
+                    .replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+                return "'" + this._escHtml(js) + "'";
+            },
+
+            // Endereço (valor de atributo, com entidades) é caminho, âncora,
+            // http, https, mailto ou tel? Mesma regra do
+            // TreeMenuTemplate::safeUrl(): entidades decodificadas como o
+            // navegador, sem espaço, tabulação, quebra de linha e caractere de
+            // controle em qualquer lugar, sem diferença de maiúsculas.
+            _safeUrl: function(attrValue) {
+                var plain = String(attrValue).replace(/&#(?:[xX]([0-9a-fA-F]+)|([0-9]+));?/g, function (m, hex, dec) {
+                    var cp = hex ? parseInt(hex, 16) : parseInt(dec, 10);
+                    return (cp > 0 && cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF)) ? String.fromCodePoint(cp) : '\uFFFD';
+                });
+                if (plain.indexOf('&') !== -1) {
+                    var ta = document.createElement('textarea');
+                    ta.innerHTML = plain.replace(/</g, '&lt;');
+                    plain = typeof ta.value === 'string' ? ta.value : plain.replace(/&(amp|lt|gt|quot|apos|colon|Tab|NewLine);/g, function (m, n) {
+                        return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", colon: ':', Tab: '\t', NewLine: '\n' }[n];
+                    });
+                }
+                var probe = plain.replace(/[\x00-\x20\x7f]+/g, '').toLowerCase();
+                return probe === ''
+                    || /^(?:[\/?#.\\]|https?:|mailto:|tel:)/.test(probe)
+                    || !/^[^\/?#\\]*:/.test(probe);
+            },
+
+            // Texto em JS sem saber a posição — mesmo escape do
+            // PhpLiteral::jsText(): número e [A-Za-z0-9_] como estão, o resto
+            // em \uHHHH, que vale no JS e no JSON do data-mad-click (dentro de
+            // string é o texto; fora, erro de sintaxe).
+            _jsText: function(str) {
+                str = String(str);
+                if (/^-?\d+(\.\d+)?$/.test(str)) return str;
+                var out = '';
+                for (var i = 0; i < str.length; i++) {
+                    var c = str.charCodeAt(i);
+                    if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95) {
+                        out += str.charAt(i);
+                    } else {
+                        out += '\\u' + ('000' + c.toString(16)).slice(-4);
+                    }
+                }
+                return out;
+            },
+
+            // Texto dentro de "…" num seletor CSS.
+            _cssStr: function(str) {
+                return String(str).replace(/["\\]/g, '\\$&')
+                    .replace(/\n/g, '\\a ').replace(/\r/g, '\\d ').replace(/\f/g, '\\c ');
+            },
+
+            _sel: function(id) {
+                return '[data-tree-id="' + this._cssStr(id) + '"]';
             },
         };
     });

@@ -178,7 +178,7 @@
                @keydown.enter="commitEdit()" @keydown.escape="cancelEdit()"
                placeholder="#000000" autocomplete="off">
         <button type="button" class="mad-colorfield-swatch"
-                x-ref="swatch" :style="'background:' + color"
+                x-ref="swatch" :style="swatchStyle()"
                 @click.prevent="pickr && pickr.show()"></button>
     </div>
 @elseif($col->editType === 'textarea')

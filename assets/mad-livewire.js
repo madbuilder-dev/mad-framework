@@ -903,8 +903,11 @@ const MadWire = (() => {
             if (t === '') return '';
             try { return JSON.parse(t); } catch { /* não é JSON */ }
             try { return JSON.parse(t.replace(/'/g, '"')); } catch { /* nem com aspas duplas */ }
-            // Token nu (UUID, ULID, código): string literal.
-            return t.replace(/^['"]/, '').replace(/['"]$/, '');
+            // Token nu (UUID, ULID, código): string literal. O dado que o
+            // tree-view põe fora de aspas vem com o resto em \uHHHH (um token
+            // só, sem vírgula nem parêntese crus): volta ao texto original.
+            return t.replace(/^['"]/, '').replace(/['"]$/, '')
+                .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
         });
     }
 

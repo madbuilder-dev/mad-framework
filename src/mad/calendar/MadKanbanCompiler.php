@@ -326,7 +326,7 @@ class MadKanbanCompiler
     /** Emite string literal PHP escapada. */
     protected static function qs(string $s): string
     {
-        return "'" . str_replace("'", "\\'", $s) . "'";
+        return \Mad\View\PhpLiteral::sq($s);
     }
 
     /**
@@ -512,7 +512,7 @@ class MadKanbanCompiler
         return match ($attr['type']) {
             'php'  => html_entity_decode((string) $attr['value'], ENT_QUOTES | ENT_HTML5),
             'bool' => 'true',
-            default => "'" . str_replace("'", "\\'", html_entity_decode((string) $attr['value'], ENT_QUOTES | ENT_HTML5)) . "'",
+            default => \Mad\View\PhpLiteral::sq(html_entity_decode((string) $attr['value'], ENT_QUOTES | ENT_HTML5)),
         };
     }
 

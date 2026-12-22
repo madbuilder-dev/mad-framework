@@ -156,7 +156,7 @@ class MadReconcileCompiler
         return match ($attr['type']) {
             'php'  => html_entity_decode((string) $attr['value'], ENT_QUOTES | ENT_HTML5),
             'bool' => 'true',
-            default => "'" . str_replace("'", "\\'", html_entity_decode((string) $attr['value'], ENT_QUOTES | ENT_HTML5)) . "'",
+            default => \Mad\View\PhpLiteral::sq(html_entity_decode((string) $attr['value'], ENT_QUOTES | ENT_HTML5)),
         };
     }
 }

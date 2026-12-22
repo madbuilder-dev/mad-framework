@@ -204,14 +204,14 @@
         <button type="button" class="mad-spinner-btn" @click="increment()" :disabled="isAtMax()"><i data-lucide="plus" style="width:12px;height:12px;"></i></button>
     </div>
 @elseif($col->editType === 'color')
-    <div class="mad-colorfield-wrap" x-data="madColorField('{{ $cellVal ?: '#000000' }}')" x-init="init()">
+    <div class="mad-colorfield-wrap" x-data="madColorField({!! \Mad\View\PhpLiteral::jsInAttr((string) ($cellVal ?: '#000000')) !!})" x-init="init()">
         <input type="text" class="mad-input mad-colorfield-input mad-dg-inline-input"
                x-model="color"
                @input="syncFromInput()"
                @blur="commitInline({{ $rowIdJs }},'{{ $col->field }}',color)"
                placeholder="#000000" autocomplete="off">
         <button type="button" class="mad-colorfield-swatch"
-                x-ref="swatch" :style="'background:' + color"
+                x-ref="swatch" :style="swatchStyle()"
                 @click.prevent="pickr && pickr.show()"></button>
     </div>
 @elseif($col->editType === 'textarea')

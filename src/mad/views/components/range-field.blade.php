@@ -10,10 +10,14 @@
         $attrs = 'mad:model.live="' . $name . '" ' . $attrs;
     }
     $value    = $value !== '' ? $value : 50;
+    // O x-data é código JS: o valor entra só como número (inteiro, decimal,
+    // negativo, como sempre); texto que não é número fica no padrão 50.
+    $_num     = is_numeric(trim((string) $value)) ? trim((string) $value) + 0 : 50;
+    $_jsValue = is_finite((float) $_num) ? json_encode($_num) : '50';
     $id = 'mad_' . $name . '_' . mt_rand(1000, 9999);
     $hasError = !empty($error);
     $alpineId = 'rv_' . preg_replace('/[^a-zA-Z0-9]/', '_', $id);
-    $sfx      = addslashes($suffix);
+    $sfx      = \Mad\View\PhpLiteral::jsInAttr((string) $suffix);
     \Mad\Form\MadFormRegistry::register($name, 'range', [
         'label' => strip_tags($label),
         'emptyAs' => $emptyAs !== 'null' ? $emptyAs : '',
@@ -28,12 +32,12 @@
 @if($__rm !== '')
 {!! \Mad\Form\ReadMode::field($__rm, ['name' => $name, 'label' => $label, 'raw' => (string) $value, 'text' => trim((string) $value) === '' ? '' : trim(\Mad\Form\ReadMode::decimal((string) $value) . ' ' . $suffix), 'style' => $_dimStyle]) !!}
 @else
-<div class="mad-field" x-data="{ {{ $alpineId }}: {{ $value }} }" @if($_dimStyle) style="{{ $_dimStyle }}"@endif>
+<div class="mad-field" x-data="{ {{ $alpineId }}: {{ $_jsValue }} }" @if($_dimStyle) style="{{ $_dimStyle }}"@endif>
     @if($label)
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px;">
             <label class="mad-label" for="{{ $id }}" style="margin:0;">{!! $label !!}{!! \Mad\Support\FieldHint::icon($__hintTip) !!}</label>
             <span style="font-size:13px;font-weight:700;color:var(--mad-text);"
-                  x-text="{{ $alpineId }} + '{{ $suffix }}'"></span>
+                  x-text="{{ $alpineId }} + {!! $sfx !!}"></span>
         </div>
     @else
         {!! \Mad\Support\FieldHint::iconLine($__hintTip) !!}

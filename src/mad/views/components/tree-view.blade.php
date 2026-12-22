@@ -118,48 +118,42 @@
     ], JSON_UNESCAPED_UNICODE);
 
     // ── Recursive render function ──────────────────────────────────────────
+    // O id e os campos do nó vêm do banco: cada um sai com o escape do lugar
+    // onde cai — HTML no texto e nos atributos, string de JS dentro dos
+    // atributos que o Alpine executa (select/toggle/isActive/isExpanded), e no
+    // menu de contexto o escape de cada marcador (TreeMenuTemplate). Só
+    // htmlspecialchars não basta em JS: o navegador desfaz a entidade do
+    // atributo antes de entregar o código ao Alpine.
+    $context_menu = $context_menu !== '' ? \Mad\View\TreeMenuTemplate::classify((string) $context_menu) : '';
+    $esc = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
     $renderNode = null;
-    $renderNode = function ($node, $depth) use (&$renderNode, $icon, $active_icon, $expanded_icon, $count_field, $context_menu, $name, $display) {
-        $nid    = htmlspecialchars($node['id']);
+    $renderNode = function ($node, $depth) use (&$renderNode, $icon, $count_field, $context_menu, $display, $esc) {
+        $rawId  = (string) ($node['id'] ?? '');
+        $nid    = $esc($rawId);
+        $jid    = \Mad\View\PhpLiteral::jsInAttr($rawId);
         // Nó de `:items` sem `label`: `display` é a chave do item ou a mesma
         // máscara do caminho de model (`{nome}`, `{codigo} - {nome}`), fw#485.
         $nlabel = $node['label'] ?? null;
         if ($nlabel === null && strpos($display, '{') !== false) {
             $nlabel = preg_replace_callback('/\{(\w+)\}/', fn ($m) => (string) ($node[$m[1]] ?? ''), $display);
         }
-        $nlabel = htmlspecialchars((string) ($nlabel ?? $node[$display] ?? $node['name'] ?? ''));
-        $nicon  = htmlspecialchars($node['icon'] ?? $icon);
+        $labelText = (string) ($nlabel ?? $node[$display] ?? $node['name'] ?? '');
+        $nlabel = $esc($labelText);
+        $nicon  = $esc($node['icon'] ?? $icon);
         $hasChildren = !empty($node['children']);
         $pad    = 4 + ($depth * 16);
         $count  = isset($node['count']) ? (int) $node['count'] : null;
 
-        // Replace context menu placeholders
-        $nodeMenu = '';
-        if ($context_menu) {
-            $nodeMenu = str_replace(
-                ['{id}', '{name}', '{label}'],
-                [$nid, $nlabel, $nlabel],
-                $context_menu
-            );
-            // Replace any other {field} from node data
-            foreach ($node as $k => $v) {
-                if (is_scalar($v)) {
-                    $nodeMenu = str_replace('{' . $k . '}', htmlspecialchars((string) $v), $nodeMenu);
-                }
-            }
-        }
-
-        $iconExpr = $nicon;
-        if ($active_icon) {
-            $iconExpr = "' + (isActive('{$nid}') ? '{$active_icon}' : " . ($expanded_icon && $hasChildren ? "(isExpanded('{$nid}') ? '{$expanded_icon}' : '{$nicon}')" : "'{$nicon}'") . ") + '";
-        } elseif ($expanded_icon && $hasChildren) {
-            $iconExpr = "' + (isExpanded('{$nid}') ? '{$expanded_icon}' : '{$nicon}') + '";
-        }
+        // Marcadores do menu de contexto ({id}, {name}, {label}, {campo})
+        $nodeMenu = $context_menu !== ''
+            ? \Mad\View\TreeMenuTemplate::fill($context_menu, \Mad\View\TreeMenuTemplate::nodeValues($node, $labelText))
+            : '';
 
         $html = '';
 
         // Node wrapper
-        $html .= '<div class="mad-tree-node" data-tree-id="' . $nid . '" data-tree-parent="' . htmlspecialchars($node['parent_id'] ?? '') . '">';
+        $html .= '<div class="mad-tree-node" data-tree-id="' . $nid . '" data-tree-parent="' . $esc($node['parent_id'] ?? '') . '">';
 
         // Context menu wrapper — output final HTML directly (not Blade component tag,
         // because BladeOne would try to compile it even inside a PHP string).
@@ -169,17 +163,17 @@
 
         // Node content line
         $html .= '<div class="mad-tree-node-content" style="padding-left:' . $pad . 'px;"';
-        $html .= ' @click="select(\'' . $nid . '\')"';
-        $html .= ' :class="isActive(\'' . $nid . '\') ? \'active\' : \'\'">';
+        $html .= ' @click="select(' . $jid . ')"';
+        $html .= ' :class="isActive(' . $jid . ') ? \'active\' : \'\'">';
 
         // Toggle chevron
         if ($hasChildren) {
-            $html .= '<button type="button" class="mad-tree-toggle" @click.stop="toggle(\'' . $nid . '\')">';
+            $html .= '<button type="button" class="mad-tree-toggle" @click.stop="toggle(' . $jid . ')">';
             $html .= '<i data-lucide="chevron-right" style="width:12px;height:12px;transition:transform 0.15s ease;"';
             // typeof-guard: no boot/observer o :style pode ser avaliado 1x antes do
             // x-data madTreeView ancestral montar (estrutura aninhada tab-bar>tabs>
             // tree) — sem o guard isso jogava "isExpanded is not defined" no console.
-            $html .= ' :style="(typeof isExpanded===\'function\' && isExpanded(\'' . $nid . '\')) ? \'transform:rotate(90deg)\' : \'\'"></i>';
+            $html .= ' :style="(typeof isExpanded===\'function\' && isExpanded(' . $jid . ')) ? \'transform:rotate(90deg)\' : \'\'"></i>';
             $html .= '</button>';
         } else {
             $html .= '<span class="mad-tree-toggle-spacer"></span>';
@@ -210,7 +204,7 @@
 
         // Children
         if ($hasChildren) {
-            $html .= '<div class="mad-tree-children" x-show="typeof isExpanded===\'function\' && isExpanded(\'' . $nid . '\')">';
+            $html .= '<div class="mad-tree-children" x-show="typeof isExpanded===\'function\' && isExpanded(' . $jid . ')">';
             foreach ($node['children'] as $child) {
                 $html .= $renderNode($child, $depth + 1);
             }

@@ -809,7 +809,7 @@
                                 <option value="">{{ $col->placeholder !== '' ? $col->placeholder : mad_t('mad.ui.select_placeholder') }}</option>
                                 @foreach($col->options as $optVal => $optLabel)
                                     <option value="{{ $optVal }}"
-                                            :selected="row['{{ $fld }}'] == '{{ $optVal }}'">{{ is_scalar($optLabel) ? $optLabel : $optVal }}</option>
+                                            :selected="row['{{ $fld }}'] == {!! \Mad\View\PhpLiteral::jsInAttr((string) $optVal) !!}">{{ is_scalar($optLabel) ? $optLabel : $optVal }}</option>
                                 @endforeach
                                 @if($__flOutCond !== '')
                                     <template x-if="{{ $__flOutCond }}">
@@ -1154,8 +1154,8 @@
                                            class="mad-radio"
                                            :name="'{{ $fld }}_' + row.__id"
                                            value="{{ $optVal }}"
-                                           :checked="row['{{ $fld }}'] == '{{ $optVal }}'"
-                                           @change="row['{{ $fld }}'] = '{{ $optVal }}'{{ $col->onChange && !$ocIsMethod ? '; ' . $col->onChange : '' }}"
+                                           :checked="row['{{ $fld }}'] == {!! \Mad\View\PhpLiteral::jsInAttr((string) $optVal) !!}"
+                                           @change="row['{{ $fld }}'] = {!! \Mad\View\PhpLiteral::jsInAttr((string) $optVal) !!}{{ $col->onChange && !$ocIsMethod ? '; ' . $col->onChange : '' }}"
                                            @if($col->onChange && $ocIsMethod) data-mad-fl-change="{{ $col->onChange }}" @endif
                                            @if($col->disabled) disabled @endif
                                            @if($dw !== '') :disabled="{{ $dw }}" @endif>

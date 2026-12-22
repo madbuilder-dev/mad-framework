@@ -289,7 +289,7 @@ class MadQuickFormCompiler
                 } elseif (is_bool($v)) {
                     $kv[] = "'{$k}' => " . ($v ? 'true' : 'false');
                 } else {
-                    $kv[] = "'{$k}' => '" . str_replace("'", "\\'", (string) $v) . "'";
+                    $kv[] = "'{$k}' => " . \Mad\View\PhpLiteral::sq((string) $v);
                 }
             }
             $items[] = '[' . implode(', ', $kv) . ']';

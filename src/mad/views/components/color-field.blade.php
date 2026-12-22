@@ -34,7 +34,7 @@
         {!! \Mad\Support\FieldHint::iconLine($__hintTip, $reqStar) !!}
     @endif
     <div class="mad-colorfield-wrap"
-         x-data="madColorField('{{ $value }}')"
+         x-data="madColorField({!! \Mad\View\PhpLiteral::jsInAttr((string) $value) !!})"
          x-init="init()">
         <input
             id="{{ $id }}"
@@ -52,7 +52,7 @@
         <button type="button"
                 class="mad-colorfield-swatch"
                 x-ref="swatch"
-                :style="'background:' + color"
+                :style="swatchStyle()"
                 @click.prevent="pickr && pickr.show()"
                 @if($disabled) disabled @endif
                 aria-label="{{ mad_t('mad.ui.open_color_picker') }}"></button>
