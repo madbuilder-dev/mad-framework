@@ -21643,39 +21643,67 @@ document.addEventListener("alpine:init", function () {
         return (isImg ? ['http', 'https'] : ['http', 'https', 'mailto', 'tel', 'ftp']).indexOf(scheme) !== -1 ? u : null;
     }
 
+    // Leitura e escrita dos nós da dica pelos acessores do próprio DOM.
+    var tipDom = null;
+    function dom() {
+        if (tipDom) return tipDom;
+        var N = Node.prototype, E = Element.prototype;
+        function get(proto, prop) {
+            var fn = Object.getOwnPropertyDescriptor(proto, prop).get;
+            return function (n) { return fn.call(n); };
+        }
+        function run(proto, method) {
+            var fn = proto[method];
+            return function (n, a, b) { return fn.call(n, a, b); };
+        }
+        tipDom = {
+            type: get(N, 'nodeType'), name: get(N, 'nodeName'), kids: get(N, 'childNodes'), first: get(N, 'firstChild'),
+            attrs: get(E, 'attributes'), attr: run(E, 'getAttribute'), setAttr: run(E, 'setAttribute'),
+            dropAttr: run(E, 'removeAttribute'), insert: run(N, 'insertBefore'), drop: run(N, 'removeChild'), remove: run(E, 'remove')
+        };
+        return tipDom;
+    }
+
+    // Campo e formulário não entram na dica: saem antes da limpeza.
+    function dropFields(root) {
+        var list = root.querySelectorAll('form, input, button, select, textarea, object, embed, iframe');
+        for (var i = 0; i < list.length; i++) dom().remove(list[i]);
+    }
+
     function cleanHintNode(node) {
-        var kids = Array.prototype.slice.call(node.childNodes);
+        var d = dom();
+        var kids = Array.prototype.slice.call(d.kids(node));
         for (var i = 0; i < kids.length; i++) {
             var k = kids[i];
-            if (k.nodeType === 8) { node.removeChild(k); continue; }       // comentário
-            if (k.nodeType !== 1) continue;                                  // texto fica
-            var tag = k.nodeName.toLowerCase();
+            if (d.type(k) === 3) continue;                                   // texto fica
+            if (d.type(k) !== 1) { d.drop(node, k); continue; }              // comentário e afins saem
+            var tag = d.name(k).toLowerCase();
             if (!HINT_TAGS[tag]) {
-                if (HINT_DROP[tag]) { node.removeChild(k); continue; }
+                if (HINT_DROP[tag]) { d.drop(node, k); continue; }
                 cleanHintNode(k);                                            // tag desconhecida: fica o texto
-                while (k.firstChild) node.insertBefore(k.firstChild, k);
-                node.removeChild(k);
+                while (d.first(k)) d.insert(node, d.first(k), k);
+                d.drop(node, k);
                 continue;
             }
             var ok = HINT_ATTRS['*'].concat(HINT_ATTRS[tag] || []);
-            var names = [];
-            for (var j = 0; j < k.attributes.length; j++) names.push(k.attributes[j].name);
+            var names = [], attrs = d.attrs(k);
+            for (var j = 0; j < attrs.length; j++) names.push(attrs[j].name);
             for (var n = 0; n < names.length; n++) {
                 var name = names[n].toLowerCase();
-                var val = k.getAttribute(names[n]);
-                if (ok.indexOf(name) === -1) { k.removeAttribute(names[n]); continue; }
+                var val = d.attr(k, names[n]);
+                if (ok.indexOf(name) === -1) { d.dropAttr(k, names[n]); continue; }
                 if (name === 'style') {
                     var css = cleanHintStyle(val);
-                    if (css) k.setAttribute(names[n], css); else k.removeAttribute(names[n]);
+                    if (css) d.setAttr(k, names[n], css); else d.dropAttr(k, names[n]);
                     continue;
                 }
-                if (HINT_SIMPLE[name] && !/^[#A-Za-z0-9%.]{1,40}$/.test(String(val).trim())) { k.removeAttribute(names[n]); continue; }
+                if (HINT_SIMPLE[name] && !/^[#A-Za-z0-9%.]{1,40}$/.test(String(val).trim())) { d.dropAttr(k, names[n]); continue; }
                 if (name === 'href' || name === 'src') {
                     var safe = safeHintUrl(val, tag === 'img');
-                    if (safe === null) k.removeAttribute(names[n]); else if (safe !== val) k.setAttribute(names[n], safe);
+                    if (safe === null) d.dropAttr(k, names[n]); else if (safe !== val) d.setAttr(k, names[n], safe);
                 }
             }
-            if (tag === 'a' && String(k.getAttribute('target') || '').toLowerCase() === '_blank') k.setAttribute('rel', 'noopener noreferrer');
+            if (tag === 'a' && String(d.attr(k, 'target') || '').toLowerCase() === '_blank') d.setAttr(k, 'rel', 'noopener noreferrer');
             cleanHintNode(k);
         }
     }
@@ -21691,6 +21719,7 @@ document.addEventListener("alpine:init", function () {
         // enquanto é limpo.
         var tpl = document.createElement('template');
         tpl.innerHTML = t;
+        dropFields(tpl.content);
         cleanHintNode(tpl.content);
         return tpl.innerHTML;
     }
@@ -21702,19 +21731,21 @@ document.addEventListener("alpine:init", function () {
     var TIP_TAGS = { b: 1, strong: 1, i: 1, em: 1, br: 1, ul: 1, ol: 1, li: 1 };
 
     function cleanTipNode(node) {
-        var kids = Array.prototype.slice.call(node.childNodes);
+        var d = dom();
+        var kids = Array.prototype.slice.call(d.kids(node));
         for (var i = 0; i < kids.length; i++) {
             var k = kids[i];
-            if (k.nodeType === 3) continue;
-            var tag = k.nodeType === 1 ? k.nodeName.toLowerCase() : '';
-            if (!tag || HINT_DROP[tag]) { node.removeChild(k); continue; }
+            if (d.type(k) === 3) continue;
+            var tag = d.type(k) === 1 ? d.name(k).toLowerCase() : '';
+            if (!tag || HINT_DROP[tag]) { d.drop(node, k); continue; }
             cleanTipNode(k);
             if (TIP_TAGS[tag]) {
-                while (k.attributes.length) k.removeAttribute(k.attributes[0].name);
+                var attrs = d.attrs(k);
+                while (attrs.length) d.dropAttr(k, attrs[0].name);
                 continue;
             }
-            while (k.firstChild) node.insertBefore(k.firstChild, k);
-            node.removeChild(k);
+            while (d.first(k)) d.insert(node, d.first(k), k);
+            d.drop(node, k);
         }
     }
 
@@ -21723,6 +21754,7 @@ document.addEventListener("alpine:init", function () {
         if (!html || el.hasAttribute('data-mad-deny')) return '';
         var tpl = document.createElement('template');
         tpl.innerHTML = html;
+        dropFields(tpl.content);
         cleanTipNode(tpl.content);
         return tpl.innerHTML;
     }

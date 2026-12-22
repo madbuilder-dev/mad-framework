@@ -12,6 +12,12 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.430.8] — 2026-12-22
+
+### Correções
+
+- Correção de segurança; atualize todos os aplicativos.
+
 ## [5.430.7] — 2026-12-22
 
 ### Correções
