@@ -12,6 +12,18 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.430.5] — 2026-12-22
+
+### Correções
+
+- **Detail Form:** a opção escolhida num Radio (`<mad-radio-field>` ou `<mad-dbradio-field>`) dentro do item não era gravada. O item novo ficava sem a escolha, ou com a opção padrão, e trocar a opção de um item existente mantinha a antiga. Agora grava a opção escolhida.
+- **Detail Form:** ao editar um item, o Radio mostrava a escolha de outro item ou nenhuma. Agora mostra a que está gravada, e o item novo abre limpo ou com a opção padrão.
+- **Detail Form:** com um Radio de mesmo nome no formulário principal ou em outro Detail Form da tela, escolher a opção do item mudava a de lá. Agora cada um guarda a sua.
+
+### Atenção
+
+- **Detail Form:** para receber a correção, atualize o framework do projeto. Itens gravados antes podem estar sem a escolha do Radio, ou com a opção padrão no lugar dela. A atualização não recupera essas escolhas: confira os itens e marque de novo.
+
 ## [5.430.4] — 2026-12-22
 
 ### Correções

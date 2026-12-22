@@ -16037,6 +16037,8 @@ document.addEventListener('alpine:init', () => {
             // editor. Ao editar, a opção entra com o texto antes do valor
             // (fórum #273: o campo mostrava só a chave).
             labels:    cfg.labels || {},
+            // Rádio do editor cujo valor da linha não está entre as opções ({campo: valor}).
+            _radioOff: {},
             // "Repetir no próximo item" (fórum #564): campos do editor com
             // `keep-value`. Depois de INCLUIR uma linha, o item novo abre com o
             // valor que eles tinham nela (`_kept`), por cima do padrão da tag.
@@ -16317,8 +16319,13 @@ document.addEventListener('alpine:init', () => {
 
                     // Listener bidirecional: input → formData
                     const multi = /\[\]$/.test(field) ? field.slice(0, -2) : null;
-                    const sync = () => {
-                        if (multi) {
+                    const sync = (e) => {
+                        if (inp.type === 'radio') {
+                            // A linha acabou de entrar no editor: formData já a tem.
+                            if (e && e.madDfSync) return;
+                            delete this._radioOff[field];
+                            this.formData[field] = this._radioValue(container, field);
+                        } else if (multi) {
                             this.formData[multi] = this._dfMultiValue(container, field);
                         } else if (inp.type === 'checkbox') {
                             this.formData[field] = inp.checked ? (inp.value || '1') : '';
@@ -16329,6 +16336,73 @@ document.addEventListener('alpine:init', () => {
                     inp.addEventListener('input', sync);
                     inp.addEventListener('change', sync);
                 });
+            },
+
+            // ── Rádio no editor ─────────────────────────────────────────
+            // Um campo, vários controles de mesmo `name`: o valor é o da opção
+            // MARCADA, e o `value` de cada opção nunca muda (como no op `val` do
+            // servidor, fw#385). O editor escrevia o valor da linha em todas as
+            // opções, e a escolha da tela não chegava à linha.
+
+            _radios(container, field) {
+                return Array.from(container.querySelectorAll('[name]')).filter(el => el.type === 'radio'
+                    && el.getAttribute('name') === field && !el.closest('[data-mad-fl-nested]'));
+            },
+
+            /** Valor do rádio: a opção marcada; sem marca, o da linha que não está entre as opções. */
+            _radioValue(container, field) {
+                const on = this._radios(container, field).find(el => el.checked);
+                return on ? on.value : (this._radioOff[field] ?? '');
+            },
+
+            /** Marca a opção com o valor da linha e avisa a tela uma vez. */
+            _syncRadio(container, field, val) {
+                const want  = val === true ? '1' : (val === false ? '0' : String(val));
+                const group = this._radios(container, field);
+                this._isolateRadios(container, group);
+                group.forEach(el => {
+                    el.checked = el.value === want;
+                    const lbl = el.closest('.mad-radio-btn');
+                    if (lbl) lbl.classList.toggle('is-active', el.checked);
+                });
+                const on = group.find(el => el.checked);
+                // Valor gravado que não é mais uma opção: editar sem escolher outra não o apaga.
+                if (on || want === '') delete this._radioOff[field]; else this._radioOff[field] = val;
+                const ev = new Event('input', { bubbles: true });
+                ev.madDfSync = true;
+                (on || group[0]).dispatchEvent(ev);
+            },
+
+            // O navegador só deixa UM rádio marcado por `name` em cada <form>, e
+            // o clique no rótulo vai ao primeiro `id` da página. Com um rádio de
+            // mesmo nome no formulário principal ou em outro detalhe, escolher a
+            // opção do item mudava a de lá, e o Salvar gravava o registro errado.
+            // Só nesse caso os rádios do editor passam a um <form> vazio, só
+            // deles (o Enter nele não envia nada), e ganham `id` próprio.
+            _isolateRadios(container, group) {
+                const first = group[0];
+                let own = container.querySelector('form[data-mad-df-radios]');
+                if (own && first.getAttribute('form') === own.id) return;
+                const twins = Array.from(document.querySelectorAll('input[type="radio"]'))
+                    .filter(el => el.name === first.name && !group.includes(el));
+                if (!twins.length) return;
+                if (!own) {
+                    own = document.createElement('form');
+                    own.id = 'mad_df_radios_' + _uuid();
+                    own.hidden = true;
+                    own.setAttribute('data-mad-df-radios', '');
+                    own.addEventListener('submit', (e) => { e.preventDefault(); e.stopPropagation(); });
+                    container.appendChild(own);
+                }
+                const rivals = twins.filter(el => el.form === first.form);
+                group.forEach(el => {
+                    el.setAttribute('form', own.id);
+                    const lbl = el.closest('label');
+                    el.id = own.id + '_' + el.id;
+                    if (lbl) lbl.setAttribute('for', el.id);
+                });
+                // A opção padrão do editor já tinha desmarcado a de fora ao carregar a tela.
+                if (!rivals.some(el => el.checked)) rivals.forEach(el => { if (el.defaultChecked) el.checked = true; });
             },
 
             _getFieldsContainer() {
@@ -16398,6 +16472,14 @@ document.addEventListener('alpine:init', () => {
                                 if (ad && 'file' in ad) { ad.file = null; ad.removed = false; }
                             } catch(e) {}
                         }
+                        return;
+                    }
+
+                    // ── Rádio: o grupo de uma vez, pela marca
+                    if (inp.type === 'radio') {
+                        if (doneGroups.has(field)) return;
+                        doneGroups.add(field);
+                        this._syncRadio(container, field, val);
                         return;
                     }
 
@@ -16751,6 +16833,8 @@ document.addEventListener('alpine:init', () => {
                         // (`data-value-off`, 0 por padrão) — como no formulário
                         // principal. Checkbox comum segue chegando vazio.
                         this.formData[field] = inp.checked ? (inp.value || '1') : (inp.getAttribute('data-value-off') ?? '');
+                    } else if (inp.type === 'radio') {
+                        this.formData[field] = this._radioValue(container, field);
                     } else if (inp._madSelect) {
                         this.formData[field] = inp._madSelect.getValue();
                         remember(field);
