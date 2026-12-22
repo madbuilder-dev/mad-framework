@@ -132,6 +132,8 @@ abstract class MadCalendarComponent extends MadComponent implements MadFilterabl
      * eles, o título do evento — o bloco estreito da Semana corta o texto.
      */
     protected string $tooltipField   = '';
+    /** Quais das máscaras acima foram escritas na tag (preenchido pelo compilador). */
+    protected string $tipMasks       = '';
 
     // ── Resource timeline ────────────────────────────────────────────────
 
@@ -191,7 +193,7 @@ abstract class MadCalendarComponent extends MadComponent implements MadFilterabl
         'editable', 'noDragging', 'noResizing', 'autoUpdate', 'confirmUpdate',
         'clickTarget', 'clickTargetMode', 'dayClickTarget', 'slotClickTarget', 'eventForm',
         'eventUpdateMethod', 'dayClickMethod', 'eventClickMethod', 'slotClickMethod',
-        'popoverTitle', 'popoverContent', 'popoverTrigger', 'tooltipField',
+        'popoverTitle', 'popoverContent', 'popoverTrigger', 'tooltipField', 'tipMasks',
         'resourceModel', 'resourceDatabase', 'resourceIdField', 'resourceTitleField',
         'resourceColorField', 'resourceLabel', 'resourceOrderBy',
         'periodType', 'dateField', 'periodFields', 'rememberFilters',
@@ -428,6 +430,9 @@ abstract class MadCalendarComponent extends MadComponent implements MadFilterabl
         if ($this->popoverContent !== '') {
             $event['popoverContent'] = (string) $this->_resolveFieldOrTemplate($r, $this->popoverContent);
         }
+        if (($tipHtml = $this->_eventTipHtml($r, $event)) !== '') {
+            $event['madTipHtml'] = $tipHtml;
+        }
 
         // Cor: colorField > colorMap > fallback $color
         $color = '';
@@ -484,11 +489,48 @@ abstract class MadCalendarComponent extends MadComponent implements MadFilterabl
             foreach (array_map('trim', explode(',', $this->extraFields)) as $path) {
                 if ($path === '') continue;
                 $key = str_replace('.', '_', $path);
-                $event[$key] = $this->_resolvePath($r, $path);
+                // A dica formatada só sai da máscara escrita na tela.
+                if ($key === 'madTipHtml' || $key === 'extendedProps') continue;
+                $val = $this->_resolvePath($r, $path);
+                // `url` vira o link do evento: caminho do app ou endereço da web.
+                if ($key === 'url' && (!is_scalar($val) || !\Mad\View\TreeMenuTemplate::safeUrl((string) $val))) continue;
+                $event[$key] = $val;
             }
         }
 
         return $event;
+    }
+
+    /**
+     * A dica do evento com a formatação escrita na máscara e os campos como
+     * texto. Vazio quando a máscara não tem tag: vale o texto de `tooltip` ou
+     * do popover, na mesma ordem em que o navegador os lê.
+     */
+    private function _eventTipHtml(object $r, array $event): string
+    {
+        $props = isset($event['tooltip']) ? ['tooltipField' => 'tooltip'] : ['popoverTitle' => 'popoverTitle', 'popoverContent' => 'popoverContent'];
+        $parts = [];
+        $rich  = false;
+        foreach ($props as $prop => $key) {
+            $text = (string) ($event[$key] ?? '');
+            if (trim($text) === '') continue;
+            $html = '';
+            if ($this->_tipMaskIsLiteral($prop)) {
+                $render = $this->_usesModelRender($r, $this->{$prop});
+                $html   = \Mad\Support\MadTip::fromMask($this->{$prop}, fn (string $token): string => $this->_resolveTemplateToken($r, $token, $render));
+            }
+            $rich    = $rich || $html !== '';
+            $parts[] = $html !== '' ? $html : \Mad\Support\MadTip::data($text);
+        }
+
+        return $rich ? trim(implode("\n", $parts)) : '';
+    }
+
+    /** A máscara foi escrita na tag ou é o valor da propriedade na classe? */
+    private function _tipMaskIsLiteral(string $prop): bool
+    {
+        return in_array($prop, explode(',', $this->tipMasks), true)
+            || ((new \ReflectionClass($this))->getDefaultProperties()[$prop] ?? null) === $this->{$prop};
     }
 
     /**
@@ -1009,7 +1051,7 @@ abstract class MadCalendarComponent extends MadComponent implements MadFilterabl
             'confirmUpdate', 'clickTarget', 'clickTargetMode',
             'dayClickTarget', 'slotClickTarget', 'eventForm',
             'eventUpdateMethod', 'dayClickMethod', 'eventClickMethod', 'slotClickMethod',
-            'popoverTitle', 'popoverContent', 'popoverTrigger', 'tooltipField',
+            'popoverTitle', 'popoverContent', 'popoverTrigger', 'tooltipField', 'tipMasks',
             'resourceModel', 'resourceDatabase', 'resourceIdField', 'resourceTitleField',
             'resourceColorField', 'resourceLabel', 'resourceOrderBy',
             'periodType', 'dateField', 'unitField',
@@ -1435,17 +1477,34 @@ abstract class MadCalendarComponent extends MadComponent implements MadFilterabl
             return $v === null ? '' : (string) $v;
         }
         // Template arrow estilo legado — delega ao render() nativo quando existir.
-        if (strpos($expr, '->') !== false && method_exists($r, 'render')) {
+        if ($this->_usesModelRender($r, $expr)) {
             try {
                 return (string) $r->render($expr);
             } catch (\Throwable $e) {
                 // segue pro fallback local abaixo
             }
         }
-        return (string) preg_replace_callback('/\{([^}]+)\}/', function ($m) use ($r) {
-            $v = $this->_resolvePath($r, trim($m[1]));
-            return $v === null ? '' : (string) $v;
-        }, $expr);
+        return (string) preg_replace_callback('/\{([^}]+)\}/', fn ($m) => $this->_resolveTemplateToken($r, $m[0], false), $expr);
+    }
+
+    private function _usesModelRender(object $r, string $expr): bool
+    {
+        return strpos($expr, '->') !== false && method_exists($r, 'render');
+    }
+
+    /** Valor de um `{token}` do template, pelo mesmo caminho do template inteiro. */
+    private function _resolveTemplateToken(object $r, string $token, bool $viaRender): string
+    {
+        if ($viaRender) {
+            try {
+                return (string) $r->render($token);
+            } catch (\Throwable $e) {
+                // mesmo fallback do template inteiro
+            }
+        }
+        $v = $this->_resolvePath($r, trim(substr($token, 1, -1)));
+
+        return $v === null ? '' : (string) $v;
     }
 
     /**

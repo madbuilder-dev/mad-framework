@@ -64,7 +64,7 @@
             foreach ($records as $rec) {
                 $step = [
                     'key'         => (string) $rec->{$keyField},
-                    'label'       => (string) $rec->{$display},
+                    'label'       => htmlspecialchars((string) $rec->{$display}, ENT_QUOTES),   // valor do banco: texto
                     'description' => '',
                     'icon'        => '',
                     'status'      => '',

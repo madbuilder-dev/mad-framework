@@ -120,7 +120,7 @@
 
         el.dataset.echartInited = '1';
         var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-        var __brand = window.__madChartTheme(el, {!! json_encode($theme) !!}, isDark);
+        var __brand = window.__madChartTheme(el, {!! \Mad\Chart\Engine\JsCode::json($theme) !!}, isDark);
         const chart = echarts.init(el, __brand || (isDark ? 'dark' : null), { renderer: 'svg' });
         if (isDark) { OPTIONS.backgroundColor = 'transparent'; }
         const __opt = {!! $cfg->themeTokens ? 'window.__madChartTokens(OPTIONS, el)' : 'OPTIONS' !!};

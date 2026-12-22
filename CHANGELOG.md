@@ -12,6 +12,23 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.430.7] — 2026-12-22
+
+### Correções
+
+- **Segurança:** recomendamos atualizar; esta versão traz correções de segurança.
+- **Etapas (`<mad-db-steps>`):** o nome da etapa que vem do banco aparece como foi gravado, como texto.
+
+## [5.430.6] — 2026-12-22
+
+### Correções
+
+- **Segurança:** recomendamos atualizar; esta versão traz correções de segurança.
+
+### Melhorias
+
+- **Dica (`title`):** negrito, itálico, quebra de linha e lista escritos na própria dica valem também com dado no meio, por exemplo `title="Cliente: <b>{{ $nome }}</b><br>Contrato ativo"` ou `title="<ul><li>Pago</li><li>Entregue</li></ul>"`. A dica que chega pronta numa variável aparece como texto: se ela tinha formatação, escreva a formatação direto no `title`.
+
 ## [5.430.5] — 2026-12-22
 
 ### Correções

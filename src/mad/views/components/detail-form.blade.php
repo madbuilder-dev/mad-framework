@@ -199,7 +199,7 @@
     // MadFormRegistry::resolveDetailFormat) — até a resposta, o valor cru.
     $_dfFmtCols = array_filter(
         $columns,
-        fn($c) => $c->audienceAllows() && ($c->hasTransform || $c->mediaFormat !== '' || $c->iconFormat !== '' || $c->colorFormat !== '')
+        fn($c) => $c->audienceAllows() && $c->rendersOnServer()
     );
     // Config das colunas acima, só o que pinta a célula: vai no estado cifrado
     // para o pedido da linha nova refazer a MESMA formatação.
@@ -948,7 +948,7 @@
                                 // O valor da linha NUNCA é tocado: `row[chave]`
                                 // segue cru, que é o que vai no POST.
                                 $_cFmtKey = \Mad\Grid\GridRenderHelpers::fieldKeyJs($col->field);
-                                $_cSrvFmt = $col->hasTransform || $col->mediaFormat !== '' || $col->iconFormat !== '' || $col->colorFormat !== '';
+                                $_cSrvFmt = $col->rendersOnServer();
                                 // Casas do campo do sub-form (fórum #330) — null = as da coluna.
                                 $_cDec    = $_dfInheritDec($col);
                                 // Dinheiro do <mad-money-field> de mesmo nome (fórum #570) — null = como antes.
@@ -1031,9 +1031,20 @@
                                      Linha do navegador não tem `__fmt` → span cru ao lado. --}}
                                 <span x-html="{!! $_cHasFmt !!} ? row.__fmt[{!! $_cFmtKey !!}] : ''"
                                       x-show="!!{!! $_cHasFmt !!}"></span>
+@if($col->isHtml && !$col->hasTransform)
+                                {{-- Coluna html antes da resposta: só o texto, sem as tags. --}}
+                                <span x-text="(v => v == null ? '' : new DOMParser().parseFromString(String(v), 'text/html').body.textContent)({!! $_cv !!})" x-show="!{!! $_cHasFmt !!}"></span>
+@else
                                 <span x-text="{!! $_cv !!}" x-show="!{!! $_cHasFmt !!}"></span>
+@endif
                                 @elseif($col->isBadge && !empty($col->badgeMap))
-                                @php $badgeJson = json_encode($col->badgeMap); @endphp
+                                @php
+                                    // O rótulo do mapa pode ter formatação; o valor da linha é sempre texto.
+                                    $badgeJson = json_encode(array_map(
+                                        static fn ($e) => is_string($e) && str_contains($e, '<') ? \Mad\Util\MadHtmlSanitizer::sanitize(\Mad\Util\MadHtmlSanitizer::escapeLooseLt($e)) : $e,
+                                        $col->badgeMap
+                                    ));
+                                @endphp
                                 <span x-html="(() => {
                                     let raw = {!! $_cv !!};
                                     let v = raw === true ? '1' : (raw === false ? '0' : (raw == null ? '' : String(raw)));
@@ -1041,12 +1052,15 @@
                                     let lv = v.trim().toLowerCase();
                                     let alias = ['1','t','true'].includes(lv) ? ['1','true'] : (['0','f','false'].includes(lv) ? ['0','false'] : []);
                                     let entry = map[v] ?? map[alias[0]] ?? map[alias[1]];
-                                    if (!entry) return v;
-                                    let variant = 'secondary', lbl = v;
+                                    let el = document.createElement('span');
+                                    el.textContent = v;
+                                    if (!entry) return el.innerHTML;
+                                    let variant = 'secondary';
                                     if (typeof entry === 'string' && entry.includes(':')) {
-                                        let parts = entry.split(':'); variant = parts[0]; lbl = parts[1] || v;
+                                        let parts = entry.split(':'); variant = parts[0]; if (parts[1]) el.innerHTML = parts[1];
                                     } else if (typeof entry === 'string') { variant = entry; }
-                                    return '<span class=&quot;mad-badge mad-badge-' + variant + '&quot;>' + lbl + '</span>';
+                                    el.className = 'mad-badge mad-badge-' + variant;
+                                    return el.outerHTML;
                                 })()"></span>
                                 @elseif($_cMoney !== null)
                                 {{-- Coluna sem formato, campo <mad-money-field>: o prefixo dele (fórum #570). --}}
@@ -1073,8 +1087,6 @@
                                      propósito — os attrs de render-type acima vencem, igual
                                      ao GridColumn::renderValue. --}}
                                 <span x-text="{!! $_cFmtJs !!}"></span>
-                                @elseif($col->isHtml)
-                                <span x-html="{!! $_cv !!}"></span>
                                 @else
                                 <span x-text="{!! $_cv !!}"></span>
                                 @endif

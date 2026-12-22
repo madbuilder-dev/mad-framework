@@ -175,7 +175,8 @@ final class CssUnits
     /**
      * Cor autorada que vai para um atributo `style`.
      *
-     * Aceita hex, `rgb()/rgba()`, `hsl()/hsla()`, `var(--token)` ou nome CSS
+     * Aceita hex, as funções de cor (`rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`,
+     * `oklab()`, `oklch()`), `var(--token)` com ou sem cor reserva, ou nome CSS
      * (`red`, `transparent`). Qualquer outra coisa — `;`, aspas, `url(`,
      * `expression(`, `<` — devolve `''`, e o caller OMITE a declaração. Mesma
      * allow-list do `color` do `<mad-btn>`.
@@ -191,10 +192,9 @@ final class CssUnits
             return '';
         }
 
-        return preg_match(
-            '/^(#[0-9a-f]{3,8}|(?:rgb|hsl)a?\([\d\s.,%\/]+\)|var\(--[a-z0-9-]+\)|[a-z]+)$/i',
-            $v
-        ) ? $v : '';
+        $cor = '#[0-9a-f]{3,8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\([\w\s.,%\/+-]+\)|[a-z]+';
+
+        return preg_match('/^(?:' . $cor . '|var\(--[\w-]+(?:\s*,\s*(?:' . $cor . '))?\s*\))$/iD', $v) ? $v : '';
     }
 
     /**

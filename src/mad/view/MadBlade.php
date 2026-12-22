@@ -311,6 +311,10 @@ class MadBladeCompiler extends BladeCompiler
         //      casar tags que abrem e fecham em segmentos diferentes.
         $value = $this->compileComponents($value);
 
+        // 3.6. Dica com formatação escrita na tela (`title="<b>{{ $x }}</b>"`)
+        //      numa tag comum: a formatação fica, o dado entra como texto.
+        $value = \Mad\Support\MadTip::compileTags($value);
+
         // 4. BladeOne compila o resto
         $compiled = parent::compileString($value);
 
@@ -694,6 +698,9 @@ class MadBladeCompiler extends BladeCompiler
      */
     private const PERM_TAGS = ['btn'];
 
+    /** Tags em que o `title` é a dica do elemento (nas outras é um título na tela). */
+    private const TIP_TAGS = ['btn', 'dropdown', 'tab', 'image', 'sidebar-nav-btn'];
+
     /**
      * Campos em que `compute="{a} * {b}"` vira cálculo no navegador (diretiva
      * `x-mad-compute`, mad-ui.js). Só os numéricos do formulário e o Display
@@ -887,6 +894,28 @@ class MadBladeCompiler extends BladeCompiler
         $_dateFormula = null;
         // "Valor padrão" do Studio nos campos que leem `value` — ver DEFAULT_IS_VALUE_TAGS.
         $_defaultTo   = self::defaultTarget($tag, (string) $params);
+        // Dica com formatação escrita na tag: o HTML vai à parte e o `title`
+        // segue como texto. Com `hint-icon` a dica é a do ⓘ (FieldHint), que
+        // tem a limpeza dela.
+        if (in_array($tag, self::TIP_TAGS, true) && str_contains((string) $params, 'title')
+            && !self::hasParamAttr((string) $params, 'hint-icon')) {
+            $params = (string) preg_replace_callback(
+                '/(?<![\w:.@-])title\s*=\s*(?|"([^"]*)"|\'([^\']*)\')/s',
+                static function (array $m) use (&$compiled): string {
+                    $text = html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                    if (!\Mad\Support\MadTip::hasTag($text)) {
+                        return $m[0];
+                    }
+                    $html       = \Mad\Support\MadTip::clean($text);
+                    $compiled[] = '"title"=>' . self::phpString(\Mad\Support\MadTip::plain($html));
+                    $compiled[] = '"madTipHtml"=>' . self::phpString($html);
+
+                    return '';
+                },
+                (string) $params,
+                1
+            );
+        }
         $pos        = 0;
         $len        = strlen($params);
 

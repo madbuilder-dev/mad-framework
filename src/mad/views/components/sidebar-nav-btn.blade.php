@@ -13,7 +13,7 @@
         :class="activePanel === '{{ $name }}' ? 'active' : ''"
         @click="activePanel = (activePanel === '{{ $name }}') ? '' : '{{ $name }}'"
     @endif
-    @if($title) title="{{ $title }}" @endif
+    @if($title) title="{{ $title }}"{!! \Mad\Support\MadTip::attr($madTipHtml ?? '') !!} @endif
     {!! $attrs !!}
 >
     @if($icon)

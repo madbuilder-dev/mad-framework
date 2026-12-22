@@ -8904,6 +8904,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         // perguntar no popover executava direto, sem perguntar.
         if (!empty($a['confirmPopover'])) $act->confirmPopover = (string) $a['confirmPopover'];
         if (!empty($a['title']))   $act->title((string) $a['title']);
+        if (!empty($a['tipHtml'])) $act->tipHtml = (string) $a['tipHtml'];
         if (!empty($a['color']))   $act->color((string) $a['color']);
         if (!empty($a['showLabel'])) $act->showLabel();
         if (!empty($a['danger']))  $act->danger();
@@ -13637,7 +13638,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             // Botão recusado pelo perfil explica o porquê no lugar do rótulo —
             // .mad-dg-action-btn:disabled não tem pointer-events:none, o title
             // do próprio botão aparece. Idem o motivo da deny-condition (fw#636).
-            $ttl = ' title="' . htmlspecialchars($act->tooltip($row), ENT_QUOTES) . '"';
+            $ttl = ' title="' . htmlspecialchars($act->tooltip($row), ENT_QUOTES) . '"' . $act->tipAttr($row);
             $ico = $act->icon
                 ? '<i data-lucide="' . htmlspecialchars($act->icon, ENT_QUOTES) . '" style="width:14px;height:14px;"></i>'
                 : '';

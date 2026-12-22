@@ -543,7 +543,7 @@
                     @if($col->hint !== '')
                         {{-- title no WRAPPER, não no <i>: o lucide troca o <i> por
                              um <svg> e nem sempre copia os atributos. --}}
-                        <span class="mad-fl-hint-icon" title="{{ $col->hint }}">
+                        <span class="mad-fl-hint-icon" title="{{ $col->tipHtml !== '' ? \Mad\Support\MadTip::plain($col->tipHtml) : $col->hint }}"{!! \Mad\Support\MadTip::attr($col->tipHtml) !!}>
                             <i data-lucide="help-circle" style="width:12px;height:12px;"></i>
                         </span>
                     @endif
@@ -627,7 +627,7 @@
                          celular, display:none). Com x-show (display:none) as
                          células da direita andavam uma casa (fw#316). --}}
                     <div class="mad-fl-cell mad-fl-c{{ $loop->index }}" data-label="{{ $col->label }}"
-                         @if($col->hint !== '') title="{{ $col->hint }}" @endif
+                         @if($col->hint !== '') title="{{ $col->tipHtml !== '' ? \Mad\Support\MadTip::plain($col->tipHtml) : $col->hint }}"{!! \Mad\Support\MadTip::attr($col->tipHtml) !!} @endif
                          @if($vw !== '') :class="{ 'mad-fl-cell-off': !({{ $vw }}) }" :aria-hidden="!({{ $vw }}) ? 'true' : null" @endif>
 
                         @if($col->type === 'select' || $col->type === 'dbcombo')
@@ -1479,12 +1479,13 @@
                                     $actJson  = json_encode($act->toArray(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                                     $btnCls   = $act->btnClass();
                                     $btnStyle = $act->btnStyle();
-                                    $btnTitle = $act->title !== '' ? $act->title : $act->label;
+                                    $btnTitle = $act->tipHtml !== '' ? \Mad\Support\MadTip::plain($act->tipHtml)
+                                        : ($act->title !== '' ? $act->title : $act->label);
                                 @endphp
                                 <button type="button"
                                         class="{{ $btnCls }}"
                                         @if($btnStyle !== '') style="{{ $btnStyle }}" @endif
-                                        @if($btnTitle !== '') title="{{ $btnTitle }}" @endif
+                                        @if($btnTitle !== '') title="{{ $btnTitle }}"{!! \Mad\Support\MadTip::attr($act->tipHtml) !!} @endif
                                         @click="_runAction({{ $actJson }}, row, rowIndex, $event)">
                                     @if($act->icon)
                                         <i data-lucide="{{ $act->icon }}" style="width:13px;height:13px;"></i>

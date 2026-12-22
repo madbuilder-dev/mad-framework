@@ -20,6 +20,8 @@ class FieldListColumn
     public string $type         = 'text';   // text|number|numeric|money|spinner|discount|combo_input|date|datetime|time|email|tel|select|dbcombo|hidden|textarea|file|multifile|files|checkbox|toggle|radio
     public string $width        = '';       // CSS: '200px', '30%', '1fr'
     public string $placeholder  = '';
+    /** `hint` com formatação escrita na tag, já limpo pelo compilador. */
+    public string $tipHtml      = '';
     public string $hint         = '';       // dica: tooltip no header + title na célula
     public string $default      = '';
     public array  $options      = [];       // ['val' => 'Label'] para type='select'
@@ -200,6 +202,7 @@ class FieldListColumn
     public function readonlyWhen(string $v): self  { $this->readonlyWhen = $v;                 return $this; }
     public function requiredWhen(string $v): self  { $this->requiredWhen = $v;                 return $this; }
     public function visibleWhen(string $v): self   { $this->visibleWhen = $v;                  return $this; }
+    public function tipHtml(string $v): self       { $this->tipHtml = $v;                      return $this; }
     public function hint(string $v): self          { $this->hint = $v;                         return $this; }
     public function group(string $v): self         { $this->group = $v;                        return $this; }
     public function groupKey(string $v): self      { $this->groupKey = $v;                     return $this; }

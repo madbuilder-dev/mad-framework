@@ -1883,6 +1883,18 @@ class MadGridCompiler
         return null;
     }
 
+    /**
+     * textPhp() do rótulo e da descrição de uma etapa: o HTML escrito na própria
+     * tag vai marcado como HTML da tela; a expressão (`:label`) segue sem marca.
+     */
+    protected static function stepText(array $attrs, string $key): ?string
+    {
+        $php = static::textPhp($attrs, $key);
+        return $php !== null && $attrs[$key]['type'] === 'string' && str_contains($attrs[$key]['value'], '<')
+            ? 'new \Illuminate\Support\HtmlString(' . $php . ')'
+            : $php;
+    }
+
     /** `<mad-col not-hideable>` / `hideable="false"` / `:hideable="false"`. */
     protected static function isNotHideable(array $a): bool
     {
@@ -1949,6 +1961,14 @@ class MadGridCompiler
             'bool' => 'true',
             default => \Mad\View\PhpLiteral::sq(html_entity_decode((string) $attr['value'], ENT_QUOTES | ENT_HTML5)),
         };
+    }
+
+    /** Dica com formatação escrita no atributo, limpa; vazio quando é só texto. */
+    protected static function tipHtml(array $attrs, string $key): string
+    {
+        $text = html_entity_decode(static::str($attrs, $key), ENT_QUOTES | ENT_HTML5);
+
+        return \Mad\Support\MadTip::hasTag($text) ? \Mad\Support\MadTip::clean($text) : '';
     }
 
     /** Emite um par chave => valor para o array PHP. */
@@ -3726,6 +3746,9 @@ class MadGridCompiler
     {
         $c = [];
         if (isset($a['title']) && static::str($a, 'title') !== '') $c[] = static::kv('title', static::strExpr($a, 'title'));
+        // Sem `title` a dica é o rótulo.
+        $tip = static::tipHtml($a, isset($a['title']) ? 'title' : 'label');
+        if ($tip !== '') $c[] = static::kv('tipHtml', static::qs($tip));
         if (isset($a['color']) && static::str($a, 'color') !== '') $c[] = static::kv('color', static::strExpr($a, 'color'));
         // show-label: o rótulo aparece ao lado do ícone (ação principal da
         // linha, fw#494). Sem ícone o rótulo já aparece sozinho.
@@ -4443,6 +4466,9 @@ class MadGridCompiler
                 $chain .= "->{$prop}(" . static::emit($attrs[$prop]) . ")";
             }
         }
+        if (($tip = static::tipHtml($attrs, 'hint')) !== '') {
+            $chain .= '->tipHtml(' . static::qs($tip) . ')';
+        }
 
         // Kebab-case → camelCase
         $kebabMap = [
@@ -4696,6 +4722,9 @@ class MadGridCompiler
             if (isset($attrs[$prop])) {
                 $chain .= "->{$prop}(" . static::emit($attrs[$prop]) . ")";
             }
+        }
+        if (($tip = static::tipHtml($attrs, isset($attrs['title']) ? 'title' : 'label')) !== '') {
+            $chain .= '->tipHtml(' . static::qs($tip) . ')';
         }
 
         // Flags shorthand (variants como atributos booleanos)
@@ -5192,8 +5221,8 @@ class MadGridCompiler
                 $a = static::parseAttrs($m[1]);
                 $steps[] = [
                     'key'         => static::str($a, 'key'),
-                    'label'       => static::textPhp($a, 'title') ?? static::textPhp($a, 'label') ?? "''",
-                    'description' => static::textPhp($a, 'description'),
+                    'label'       => static::stepText($a, 'title') ?? static::stepText($a, 'label') ?? "''",
+                    'description' => static::stepText($a, 'description'),
                     'icon'        => static::str($a, 'icon'),
                     'body'        => $m[2],
                 ];
@@ -5273,8 +5302,8 @@ class MadGridCompiler
                 $lit  = fn (string $k) => \Mad\View\PhpLiteral::sq(static::str($a, $k));
                 $step = [];
                 if (isset($a['key']))         $step['key']         = $lit('key');
-                if (isset($a['label']))       $step['label']       = static::textPhp($a, 'label') ?? "''";
-                if (isset($a['description'])) $step['description'] = static::textPhp($a, 'description') ?? "''";
+                if (isset($a['label']))       $step['label']       = static::stepText($a, 'label') ?? "''";
+                if (isset($a['description'])) $step['description'] = static::stepText($a, 'description') ?? "''";
                 if (isset($a['icon']))        $step['icon']        = $lit('icon');
                 if (isset($a['status']))      $step['status']      = $lit('status');
                 $steps[] = $step;

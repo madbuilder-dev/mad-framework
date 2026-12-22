@@ -38,6 +38,8 @@ class FieldListAction
     public array  $navParams = [];
 
     // ── Visual ──────────────────────────────────────────────
+    /** Dica com a formatação escrita na tag, já limpa pelo compilador; o texto fica no `title`. */
+    public string $tipHtml = '';
     public string $icon    = '';
     public string $label   = '';
     public string $title   = '';
@@ -71,6 +73,7 @@ class FieldListAction
     public function icon(string $v): self    { $this->icon    = $v; return $this; }
     public function label(string $v): self   { $this->label   = $v; return $this; }
     public function title(string $v): self   { $this->title   = $v; return $this; }
+    public function tipHtml(string $v): self { $this->tipHtml = $v; return $this; }
     public function variant(string $v): self { $this->variant = $v; return $this; }
     public function color(string $v): self   { $this->color   = $v; return $this; }
     public function confirm(string $v): self { $this->confirm = $v; return $this; }

@@ -9,7 +9,7 @@
     // Resolve master GedTag from pivot (Eloquent lookup)
     $tag   = null;
     try { $tag = $item->tag_id ? GedTag::find($item->tag_id) : null; } catch (\Throwable $e) { $tag = null; }
-    $color = $tag->color ?? '#888';
+    $color = \Mad\Support\CssUnits::color($tag->color ?? '') ?: '#888';
     $label = $tag->name ?? '';
     $id    = (int) ($item->id ?? 0);
 @endphp

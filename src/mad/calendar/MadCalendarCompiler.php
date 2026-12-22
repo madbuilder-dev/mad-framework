@@ -232,6 +232,17 @@ class MadCalendarCompiler
                 $c[] = "'{$camel}' => " . self::emit($a[$kebab]);
             }
         }
+        // Máscaras da dica escritas na tag: nelas a formatação é do
+        // desenvolvedor e o `{campo}` é dado. A que vem de uma expressão
+        // (`:popover-content`) já pode trazer dado no meio: é texto.
+        $masks = array_filter(
+            ['tooltip-field' => 'tooltipField', 'popover-title' => 'popoverTitle', 'popover-content' => 'popoverContent'],
+            static fn (string $kebab): bool => ($a[$kebab]['type'] ?? '') === 'string',
+            ARRAY_FILTER_USE_KEY
+        );
+        if ($masks) {
+            $c[] = "'tipMasks' => " . self::qs(implode(',', $masks));
+        }
         foreach ($boolMap as $kebab => $camel) {
             if (isset($a[$kebab])) {
                 $attr = $a[$kebab];

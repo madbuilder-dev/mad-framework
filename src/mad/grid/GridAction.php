@@ -33,6 +33,11 @@ class GridAction
     public string  $idField   = 'id';
     /** Dica do botão (o "Tooltip" do painel); vazio = o rótulo. */
     public string  $title     = '';
+    /**
+     * A dica com a formatação escrita na tag (`title="Ver <b>tudo</b>"`), já
+     * limpa pelo compilador da grade. Vazio = a dica é texto.
+     */
+    public string  $tipHtml   = '';
     /** Cor livre do botão (o "Cor custom" do painel), no lugar da variante. */
     public string  $color     = '';
     /**
@@ -85,7 +90,8 @@ class GridAction
 
     public function label(string $label): self
     {
-        $this->label = $label;
+        $this->label   = $label;
+        $this->tipHtml = $this->title === '' ? '' : $this->tipHtml;
         return $this;
     }
 
@@ -382,10 +388,10 @@ class GridAction
             return $this;
         }
         $clone = clone $this;
-        if (array_key_exists('label',   $override)) $clone->label    = (string)$override['label'];
+        if (array_key_exists('label',   $override)) $clone->label((string)$override['label']);
         if (array_key_exists('icon',    $override)) $clone->icon     = (string)$override['icon'];
         if (array_key_exists('confirm', $override)) $clone->confirm  = (string)$override['confirm'];
-        if (array_key_exists('title',   $override)) $clone->title    = (string)$override['title'];
+        if (array_key_exists('title',   $override)) $clone->title((string)$override['title']);
         if (array_key_exists('danger',  $override)) $clone->isDanger  = (bool)$override['danger'];
         if (array_key_exists('primary', $override)) $clone->isPrimary = (bool)$override['primary'];
         if (array_key_exists('variant', $override)) $clone->variant((string)$override['variant']);
@@ -434,7 +440,8 @@ class GridAction
     /** Dica do botão quando o rótulo não basta (painel: Tooltip). */
     public function title(string $title): self
     {
-        $this->title = $title;
+        $this->title   = $title;
+        $this->tipHtml = '';
         return $this;
     }
 
@@ -461,7 +468,15 @@ class GridAction
     {
         return $this->denyTitle()
             ?: ($row !== null ? $this->denyReason($row) : '')
-            ?: ($this->title !== '' ? $this->title : $this->label);
+            ?: ($this->tipHtml !== '' ? \Mad\Support\MadTip::plain($this->tipHtml)
+                : ($this->title !== '' ? $this->title : $this->label));
+    }
+
+    /** A dica formatada, para pôr ao lado do `title`. O motivo da recusa é sempre texto. */
+    public function tipAttr(?array $row = null): string
+    {
+        return $this->tipHtml === '' || $this->denyTitle() !== '' || ($row !== null && $this->denyReason($row) !== '')
+            ? '' : \Mad\Support\MadTip::attr($this->tipHtml);
     }
 
     public function idField(string $field): self

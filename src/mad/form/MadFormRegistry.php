@@ -1514,8 +1514,10 @@ class MadFormRegistry
     public static function formatDetailCell(\Mad\Grid\GridColumn $col, array $row): string
     {
         $raw = $row[\Mad\Grid\GridRenderHelpers::rowDataKey($col->field)] ?? ($row[$col->field] ?? '');
+        // "peso <= 10" numa coluna html: o `<` solto é texto, não some na limpeza.
+        $value = is_string($raw) && $col->showsStoredHtml() ? \Mad\Util\MadHtmlSanitizer::escapeLooseLt($raw) : $raw;
         try {
-            return $col->renderValue($raw, $row);
+            return $col->renderValue($value, $row);
         } catch (\Throwable $e) {
             error_log('[mad-detail-form] transform da coluna "' . $col->field . '" lançou '
                 . get_class($e) . ' em ' . basename($e->getFile()) . ':' . $e->getLine()
@@ -1560,7 +1562,7 @@ class MadFormRegistry
             } catch (\Throwable $e) {
                 continue;
             }
-            if (!$col->hasTransform && $col->mediaFormat === '' && $col->iconFormat === '' && $col->colorFormat === '') {
+            if (!$col->rendersOnServer()) {
                 continue;
             }
             $out[$col->field] = self::formatDetailCell($col, $row);

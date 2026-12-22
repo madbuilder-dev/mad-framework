@@ -17,13 +17,23 @@
 
     $totalSteps = count($steps);
 
+    // O texto escrito no <mad-step> chega como HtmlString (o compilador marca) e
+    // sai como está. O que vem de expressão ou de `:steps` mantém a formatação e
+    // passa pela mesma limpeza da coluna html da listagem; o ícone e o
+    // `x-text="campo"` (a régua de cobrança acompanha o que se digita) ficam.
+    $_stepText = static function ($v): string {
+        if ($v instanceof \Illuminate\Contracts\Support\Htmlable) return $v->toHtml();
+        $v = (string) $v;
+        return str_contains($v, '<') ? \Mad\Util\MadHtmlSanitizer::sanitizeLabel($v) : $v;
+    };
+
     // Compute statuses
     foreach ($steps as $i => &$_step) {
         $_step['key']         = $_step['key']         ?? ($i + 1);
-        $_step['label']       = $_step['label']       ?? '';
-        $_step['description'] = $_step['description'] ?? '';
+        $_step['label']       = $_stepText($_step['label']       ?? '');
+        $_step['description'] = $_stepText($_step['description'] ?? '');
         $_step['icon']        = $_step['icon']        ?? '';
-        $_step['color']       = $_step['color']       ?? '';
+        $_step['color']       = \Mad\Support\CssUnits::color(is_scalar($_step['color'] ?? '') ? rtrim((string) ($_step['color'] ?? ''), '; ') : '');
         $_step['status']      = $_step['status']      ?? '';
 
         if (in_array($_step['status'], ['error', 'completed', 'active', 'pending'], true)) {

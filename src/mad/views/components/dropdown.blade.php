@@ -29,7 +29,7 @@
     <div @click="open = !open">
         @if($_autoTrigger)
         <button type="button" class="mad-btn mad-btn-{{ $variant }}" aria-haspopup="menu" :aria-expanded="open ? 'true' : 'false'"
-                @if($title !== '') title="{{ $title }}" @endif
+                @if($title !== '') title="{{ $title }}"{!! \Mad\Support\MadTip::attr($madTipHtml ?? '') !!} @endif
                 @if($label === '') aria-label="{{ $title !== '' ? $title : 'Menu' }}" @endif>
             @if($icon !== '')<i data-lucide="{{ $icon }}" style="width:16px;height:16px;"></i>@endif
             @if($label !== ''){{ $label }}<i data-lucide="chevron-down" style="width:14px;height:14px;"></i>@endif

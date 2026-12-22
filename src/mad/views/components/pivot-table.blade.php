@@ -301,8 +301,9 @@
 
     $hasData   = !empty($pivotData);
     $heightPx  = \Mad\Support\CssUnits::length((string) $height, '600px');   // 600 = default da prop (:64)
-    $dataJson  = json_encode($pivotData, JSON_UNESCAPED_UNICODE);
-    $configJson = json_encode($config, JSON_UNESCAPED_UNICODE);
+    // Vai dentro de um <script>: `<`, `>` e `&` saem como \u003C etc.; o valor lido é o mesmo.
+    $dataJson  = json_encode($pivotData, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
+    $configJson = json_encode($config, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
 @endphp
 
 @if($pivotError)

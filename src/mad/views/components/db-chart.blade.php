@@ -646,7 +646,7 @@
         // Tema da marca (theme="brand" ou o tema do app liga --mad-chart-theme);
         // senão o tema custom do app (echarts.registerTheme) via
         // window.__madEchartsTheme{Light,Dark}; senão o original ('dark' nativo / default).
-        var __brand = window.__madChartTheme(el, {!! json_encode($theme) !!}, isDark);
+        var __brand = window.__madChartTheme(el, {!! \Mad\Chart\Engine\JsCode::json($theme) !!}, isDark);
         var __madTheme = __brand || (isDark ? (window.__madEchartsThemeDark || 'dark') : (window.__madEchartsThemeLight || null));
         const chart = echarts.init(el, __madTheme, { renderer: 'svg' });
         if (isDark) { OPTIONS.backgroundColor = 'transparent'; }
@@ -666,18 +666,18 @@
 
         @if($hasFilter)
         var __FILTER = {
-            mode:           {!! json_encode($filterMode) !!},
-            prop:           {!! json_encode($filterProp) !!},
-            secondary:      {!! json_encode($filterSecondary) !!},
-            model:          {!! json_encode($filterModel) !!},
-            field:          {!! json_encode($filterField ?: 'nome') !!},
+            mode:           {!! \Mad\Chart\Engine\JsCode::json($filterMode) !!},
+            prop:           {!! \Mad\Chart\Engine\JsCode::json($filterProp) !!},
+            secondary:      {!! \Mad\Chart\Engine\JsCode::json($filterSecondary) !!},
+            model:          {!! \Mad\Chart\Engine\JsCode::json($filterModel) !!},
+            field:          {!! \Mad\Chart\Engine\JsCode::json($filterField ?: 'nome') !!},
             toggle:         {!! $filterToggle ? 'true' : 'false' !!},
-            rawCategories:  {!! json_encode($rawCategories) !!},
-            rawSeriesNames: {!! json_encode($rawSeriesNames) !!},
-            activeValue:     {!! json_encode($activeFilterValue !== null ? (string) $activeFilterValue : null) !!},
-            activeSecondary: {!! json_encode($activeFilterSecondary !== null ? (string) $activeFilterSecondary : null) !!},
-            activeMes:       {!! json_encode($activeFilterMes) !!},
-            activeAno:       {!! json_encode($activeFilterAno) !!}
+            rawCategories:  {!! \Mad\Chart\Engine\JsCode::json($rawCategories) !!},
+            rawSeriesNames: {!! \Mad\Chart\Engine\JsCode::json($rawSeriesNames) !!},
+            activeValue:     {!! \Mad\Chart\Engine\JsCode::json($activeFilterValue !== null ? (string) $activeFilterValue : null) !!},
+            activeSecondary: {!! \Mad\Chart\Engine\JsCode::json($activeFilterSecondary !== null ? (string) $activeFilterSecondary : null) !!},
+            activeMes:       {!! \Mad\Chart\Engine\JsCode::json($activeFilterMes) !!},
+            activeAno:       {!! \Mad\Chart\Engine\JsCode::json($activeFilterAno) !!}
         };
 
         function __madRawCategory(p) {

@@ -303,7 +303,8 @@
         if (preg_match('/(^|\s)' . preg_quote($_aName, '/') . '\s*=/i', $attrs)) {
             continue; // o caller já escreveu este atributo em attrs=""
         }
-        $_extraAttrs .= ' ' . $_aName . '="' . htmlspecialchars($_aValue, ENT_QUOTES) . '"';
+        $_extraAttrs .= ' ' . $_aName . '="' . htmlspecialchars($_aValue, ENT_QUOTES) . '"'
+            . ($_aName === 'title' ? \Mad\Support\MadTip::attr($madTipHtml ?? '') : '');
     }
 
     // Link externo: `{campo}` vem do registro e `target` diz onde abrir.

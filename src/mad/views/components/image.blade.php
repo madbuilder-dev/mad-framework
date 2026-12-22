@@ -101,10 +101,10 @@
     }
     $titleAttr = trim((string) $title);
     if ($titleAttr !== '') {
-        $__madImgTail[] = 'title="' . e($titleAttr) . '"';
+        $__madImgTail[] = 'title="' . e($titleAttr) . '"' . \Mad\Support\MadTip::attr($madTipHtml ?? '');
     }
     foreach (get_defined_vars() as $__k => $__v) {
-        if (! preg_match('/^(?:data|aria|x|mad)[A-Z0-9]/', $__k)) {
+        if ($__k === 'madTipHtml' || ! preg_match('/^(?:data|aria|x|mad)[A-Z0-9]/', $__k)) {
             continue;
         }
         if ($__v === false || $__v === null || (! is_scalar($__v) && ! $__v instanceof \Stringable)) {

@@ -708,33 +708,33 @@ trait SeriesExtras
         return ($this->prefix ?? '') . number_format($v, $p, $this->decimalSeparator ?? \Mad\Support\ValueFormatter::separators()[0], $this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1]) . ($this->sufix ?? '');
     }
 
-    private function jsAxisTooltip(bool $hasTransformer): string
+    private function jsAxisTooltip(bool $hasTransformer): JsCode
     {
         $p = $this->displayPrecision();
-        $dec = $this->decimalSeparator ?? \Mad\Support\ValueFormatter::separators()[0];
-        $tho = $this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1];
-        $pre = $this->prefix ?? '';
-        $suf = $this->sufix ?? '';
+        $dec = JsCode::text($this->decimalSeparator ?? \Mad\Support\ValueFormatter::separators()[0]);
+        $tho = JsCode::text($this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1]);
+        $pre = JsCode::text($this->prefix);
+        $suf = JsCode::text($this->sufix);
         $n = $this->name;
         $val = $hasTransformer
             ? "var a = __dv_{$n}[p.seriesName]; var dv = a ? a[p.dataIndex] : null; var t = (dv !== null && dv !== undefined) ? dv : p.value;"
             : "var t = '{$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}';";
 
-        return "::function(params) { if (!params.length) return ''; var r = params[0].axisValueLabel + '<br/>'; params.forEach(function(p) { if (!p.seriesName || p.value === null || p.value === undefined || p.value === '-') return; {$val} r += p.marker + p.seriesName + ': <b>' + t + '</b><br/>'; }); return r; }::";
+        return JsCode::raw("function(params) { if (!params.length) return ''; var r = echarts.format.encodeHTML(params[0].axisValueLabel) + '<br/>'; params.forEach(function(p) { if (!p.seriesName || p.value === null || p.value === undefined || p.value === '-') return; {$val} r += p.marker + echarts.format.encodeHTML(p.seriesName) + ': <b>' + echarts.format.encodeHTML(t) + '</b><br/>'; }); return r; }");
     }
 
-    private function jsValueLabelFormatter(bool $hasTransformer): string
+    private function jsValueLabelFormatter(bool $hasTransformer): JsCode
     {
         $p = $this->displayPrecision();
-        $dec = $this->decimalSeparator ?? \Mad\Support\ValueFormatter::separators()[0];
-        $tho = $this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1];
-        $pre = $this->prefix ?? '';
-        $suf = $this->sufix ?? '';
+        $dec = JsCode::text($this->decimalSeparator ?? \Mad\Support\ValueFormatter::separators()[0]);
+        $tho = JsCode::text($this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1]);
+        $pre = JsCode::text($this->prefix);
+        $suf = JsCode::text($this->sufix);
         $n = $this->name;
         if ($hasTransformer) {
-            return "::function(p) { var a = __dv_{$n}[p.seriesName]; var dv = a ? a[p.dataIndex] : null; return (dv !== null && dv !== undefined) ? dv : p.value; }::";
+            return JsCode::raw("function(p) { var a = __dv_{$n}[p.seriesName]; var dv = a ? a[p.dataIndex] : null; return (dv !== null && dv !== undefined) ? dv : p.value; }");
         }
 
-        return "::function(p) { if (p.value === null || p.value === undefined) return ''; return '{$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }::";
+        return JsCode::raw("function(p) { if (p.value === null || p.value === undefined) return ''; return '{$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }");
     }
 }

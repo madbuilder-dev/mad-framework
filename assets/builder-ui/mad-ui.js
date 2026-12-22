@@ -17708,7 +17708,17 @@ document.addEventListener('alpine:init', () => {
                     const tip = xp.tooltip
                         || [xp.popoverTitle, xp.popoverContent].filter((t) => t && String(t).trim()).join('\n')
                         || (ev && ev.title) || '';
-                    if (tip && info.el && !info.el.hasAttribute('title')) info.el.setAttribute('title', String(tip));
+                    if (tip && info.el && !info.el.hasAttribute('title')) {
+                        // Máscara com formatação (`<b>{nome}</b><br>…`): o servidor
+                        // manda o HTML com os campos já como texto.
+                        if (xp.madTipHtml) {
+                            const doc = new DOMParser().parseFromString(String(xp.madTipHtml).replace(/<br>|<\/li>/g, '$&\n'), 'text/html');
+                            info.el.setAttribute('data-mad-tip-html', String(xp.madTipHtml));
+                            info.el.setAttribute('title', doc.body.textContent.replace(/[ \t]*\n\s*/g, '\n').trim());
+                        } else {
+                            info.el.setAttribute('title', String(tip));
+                        }
+                    }
                     if (typeof _ownDidMount === 'function') return _ownDidMount(info);
                 };
 
@@ -21685,6 +21695,38 @@ document.addEventListener("alpine:init", function () {
         return tpl.innerHTML;
     }
 
+    // Dica com a formatação escrita na tela: o servidor separou o que é
+    // formatação do que é dado e pôs o resultado em `data-mad-tip-html`
+    // (Mad\Support\MadTip). Aqui só passam negrito, itálico, quebra e lista,
+    // sem atributo. O motivo de uma ação recusada é sempre texto.
+    var TIP_TAGS = { b: 1, strong: 1, i: 1, em: 1, br: 1, ul: 1, ol: 1, li: 1 };
+
+    function cleanTipNode(node) {
+        var kids = Array.prototype.slice.call(node.childNodes);
+        for (var i = 0; i < kids.length; i++) {
+            var k = kids[i];
+            if (k.nodeType === 3) continue;
+            var tag = k.nodeType === 1 ? k.nodeName.toLowerCase() : '';
+            if (!tag || HINT_DROP[tag]) { node.removeChild(k); continue; }
+            cleanTipNode(k);
+            if (TIP_TAGS[tag]) {
+                while (k.attributes.length) k.removeAttribute(k.attributes[0].name);
+                continue;
+            }
+            while (k.firstChild) node.insertBefore(k.firstChild, k);
+            node.removeChild(k);
+        }
+    }
+
+    function richTipHtml(el) {
+        var html = el.getAttribute('data-mad-tip-html');
+        if (!html || el.hasAttribute('data-mad-deny')) return '';
+        var tpl = document.createElement('template');
+        tpl.innerHTML = html;
+        cleanTipNode(tpl.content);
+        return tpl.innerHTML;
+    }
+
     function positionTip(el, side) {
         var rect = el.getBoundingClientRect();
         var tip = tipEl;
@@ -21771,9 +21813,13 @@ document.addEventListener("alpine:init", function () {
         var text = getTooltipText(el);
         if (!text) return;
         ensureTipEl();
-        // html:true compat (o front-end legado permitia tags no title).
+        // A dica é texto. HTML só no ⓘ do campo (lista própria, limpa acima) e na
+        // dica que a compilação da tela marcou como formatada.
         var hint = isFieldHint(el);
-        tipEl.innerHTML = hint ? (hasHintTags(text) ? fieldHintHtml(text) : fieldHintText(text)) : text;
+        var rich = hint ? '' : richTipHtml(el);
+        if (hint && hasHintTags(text)) tipEl.innerHTML = fieldHintHtml(text);
+        else if (rich) tipEl.innerHTML = rich;
+        else tipEl.textContent = hint ? fieldHintText(text) : text;
         positionTip(el, placementFor(el));
         currentTarget = el;
         // Imagem na dica: o tamanho só se sabe quando ela carrega — reposiciona

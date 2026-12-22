@@ -1644,6 +1644,23 @@ class GridColumn
         return $obj;
     }
 
+    /**
+     * Célula do Detail Form que só o servidor monta: transformador, mídia,
+     * ícone, cor e coluna `html` (que sai limpa, como na listagem).
+     */
+    public function rendersOnServer(): bool
+    {
+        return $this->hasTransform || $this->mediaFormat !== '' || $this->iconFormat !== '' || $this->colorFormat !== ''
+            || $this->showsStoredHtml();
+    }
+
+    /** Coluna `html` que mostra o próprio valor gravado (sem transformador nem outro formato). */
+    public function showsStoredHtml(): bool
+    {
+        return $this->isHtml && !$this->hasTransform && $this->mediaFormat === '' && $this->iconFormat === '' && $this->colorFormat === ''
+            && !$this->isBadge && !$this->isMoney && !$this->isNumber && !$this->isDate && $this->builtinFormat === '';
+    }
+
     public function renderValue(mixed $value, array $row, ?array $lastRow = null): string
     {
         // Transform configurado que NÃO é chamável: typo no nome da classe/método,
@@ -1713,7 +1730,8 @@ class GridColumn
                 $variant = (string)$entry;
                 $lbl     = $raw;
             }
-            $label = htmlspecialchars($lbl, ENT_QUOTES);
+            $label   = htmlspecialchars($lbl, ENT_QUOTES);
+            $variant = htmlspecialchars((string) $variant, ENT_QUOTES);
             return "<span class=\"mad-badge mad-badge-{$variant}\">{$label}</span>";
         }
 

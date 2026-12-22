@@ -2,7 +2,6 @@
 namespace Mad\Chart\Engine;
 
 use Exception;
-use stdClass;
 
 /**
  * Abstract class BChart
@@ -19,7 +18,6 @@ use stdClass;
 abstract class BaseChart
 {
     private $options;
-    private $formatsTooltip;
 
     protected $type;
     protected $name;
@@ -527,21 +525,6 @@ abstract class BaseChart
     public function setShowMethods($methods = [])
     {
         $this->showMethods = $methods;
-    }
-
-    /**
-     * Retrieves the tooltip formatting function.
-     *
-     * @return array The tooltip function format.
-     */
-    private function getTootipFunction()
-    {
-        if (! $this->tooltipFunction )
-        {
-            return ["format" => ["value" => "::defaultFormatFunction::"]];
-        }
-
-        return ["contents" => "::{$this->tooltipFunction}::"];
     }
 
     /**
@@ -1277,90 +1260,6 @@ abstract class BaseChart
     {
         return $this->lastSqlError;
     }
-
-    /**
-     * Formats the tooltip content for the chart.
-     *
-     * This method defines how tooltips should display values, applying any defined transformations.
-     * It generates JavaScript callback functions for handling tooltip formatting dynamically.
-     */
-    private function formatTooltip()
-    {
-        $simpleCharts = in_array($this->type, ['pie', 'donut']);
-
-        if (! $this->transformerValue)
-        {
-            if ($simpleCharts)
-            {
-                $this->options['tooltip'] = $this->getTootipFunction();
-            }
-        }
-
-        $formats = [];
-        $formatsLabels = [];
-        $formatsTooltip = new stdClass;
-
-        foreach ( $this->options['data']['columns'] as $column)
-        {
-            $newColumns = [];
-            $newColumnsLabels = [];
-
-            foreach($column as $key => $value)
-            {
-                if($key == 0)
-                {
-                    continue;
-                }
-
-                $newColumns[] = $this->transformerValue ? call_user_func($this->transformerValue, $value, $column, $this->options['data']['columns']) : $value;
-                
-                if($this->transformerLabelValue)
-                {
-                    $newColumnsLabels[] = call_user_func($this->transformerLabelValue, $value, $column, $this->options['data']['columns']);
-                }
-                else
-                {
-                    $newColumnsLabels[] = $this->transformerValue ? call_user_func($this->transformerValue, $value, $column, $this->options['data']['columns']) : $value;
-                }
-            }
-
-            $formatsTooltip->{$column[0]} = $newColumns;
-
-            $values = json_encode($newColumns);
-            $valuesLabels = json_encode($newColumnsLabels);
-
-            $key = $simpleCharts ? '0' : 'i';
-
-            $formats[$column[0]] = "::(v, id, i, j, k) => { const values = eval('{$values}'); return values[{$key}]; }::";
-            $formatsLabels[$column[0]] = "::(v, id, i, j, k) => { const values = eval('{$valuesLabels}'); return values[{$key}]; }::";
-        }
-
-        $this->formatsTooltip = json_encode($formatsTooltip);
-
-        $this->options['data']['labels'] = ['format' => $formatsLabels];
-
-        $return = "tooltipFormats[i][x]";
-
-        if ($simpleCharts)
-        {
-            $return = "tooltipFormats[i][0]";
-
-            if ( ! $this->percentage)
-            {
-                $this->options[$this->type]['label']['format'] =  "::(v, id, i, j, k) => {$return}::";;
-            }
-        }
-
-        $this->options['tooltip']['format'] = ['value' => "::(v,r,i,x,z) => {$return}::"];
-    }
-
-    
-
-    
-
-    
-
-    
 
     /**
      * Sets the colors for the chart.

@@ -30,7 +30,7 @@
     @if($name) data-mad-tab="{{ $name }}" @endif
     :id="$id('mad-tab', '{{ $_ariaKey }}')"
     :aria-controls="$id('mad-tab-panel', '{{ $_ariaKey }}')"
-    @if($title) title="{{ $title }}" @endif
+    @if($title) title="{{ $title }}"{!! \Mad\Support\MadTip::attr($madTipHtml ?? '') !!} @endif
     :class="activeTab === '{{ $name }}' ? 'mad-tab-active' : ''"
     @if(!$disabled) @click="activeTab = '{{ $name }}'" @endif
     :aria-selected="activeTab === '{{ $name }}'"

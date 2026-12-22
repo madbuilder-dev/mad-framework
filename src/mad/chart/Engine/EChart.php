@@ -41,19 +41,19 @@ abstract class EChart extends BaseChart
     private $ecDisplayValues = null;
 
     // ─────────────────────────────────────────────────────────────────────────
-    // JS formatter helpers (single-line — newlines would become \n in JSON
-    // and cause SyntaxError when injected as raw JS via the :: trick)
+    // Formatadores JS do motor (JsCode). Na dica do gráfico, que é HTML, todo
+    // texto passa por echarts.format.encodeHTML.
     // ─────────────────────────────────────────────────────────────────────────
 
-    private function jsNumberFormatter(): string
+    private function jsNumberFormatter(): JsCode
     {
         $p   = $this->displayPrecision();
-        $dec = $this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0];
-        $tho = $this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1];
-        $pre = $this->prefix            ?? '';
-        $suf = $this->sufix             ?? '';
+        $dec = JsCode::text($this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0]);
+        $tho = JsCode::text($this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1]);
+        $pre = JsCode::text($this->prefix);
+        $suf = JsCode::text($this->sufix);
 
-        return "::function(v) { if (v === null || v === undefined) return ''; return '{$pre}' + number_format(v, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }::";
+        return JsCode::raw("function(v) { if (v === null || v === undefined) return ''; return '{$pre}' + number_format(v, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }");
     }
 
     /**
@@ -62,17 +62,15 @@ abstract class EChart extends BaseChart
      * quando não é redonda (R$10,7K). Com `toFixed(0)`, R$ 10.659 e R$ 10.507
      * viravam os dois "11K".
      */
-    private function jsAbbreviateFormatter(): string
+    private function jsAbbreviateFormatter(): JsCode
     {
         $p   = $this->displayPrecision();
-        $dec = $this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0];
-        $tho = $this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1];
-        $pre = $this->prefix            ?? '';
-        $suf = $this->sufix             ?? '';
+        $dec = JsCode::text($this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0]);
+        $tho = JsCode::text($this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1]);
+        $pre = JsCode::text($this->prefix);
+        $suf = JsCode::text($this->sufix);
 
-        // Must be a single line — json_encode would escape real newlines to \n,
-        // which is invalid when the string is later used as raw JS source.
-        return "::function(v) { if (v === null || v === undefined) return ''; var s = v < 0 ? '-' : ''; var a = Math.abs(v); var U = [[1e3, 'K'], [1e6, 'M'], [1e9, 'B']]; var i = -1; for (var k = 0; k < 3; k++) { if (a >= U[k][0]) i = k; } if (i < 0) return s + '{$pre}' + number_format(a, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; var x = Math.round(a / U[i][0] * 10) / 10; if (x >= 1000 && i < 2) { i++; x = Math.round(a / U[i][0] * 10) / 10; } var t = x.toFixed(1); if (t.slice(-2) === '.0') t = t.slice(0, -2); return s + '{$pre}' + t.replace('.', '{$dec}') + U[i][1] + '{$suf}'; }::";
+        return JsCode::raw("function(v) { if (v === null || v === undefined) return ''; var s = v < 0 ? '-' : ''; var a = Math.abs(v); var U = [[1e3, 'K'], [1e6, 'M'], [1e9, 'B']]; var i = -1; for (var k = 0; k < 3; k++) { if (a >= U[k][0]) i = k; } if (i < 0) return s + '{$pre}' + number_format(a, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; var x = Math.round(a / U[i][0] * 10) / 10; if (x >= 1000 && i < 2) { i++; x = Math.round(a / U[i][0] * 10) / 10; } var t = x.toFixed(1); if (t.slice(-2) === '.0') t = t.slice(0, -2); return s + '{$pre}' + t.replace('.', '{$dec}') + U[i][1] + '{$suf}'; }");
     }
 
     private function buildValueAxis(): array
@@ -181,21 +179,23 @@ abstract class EChart extends BaseChart
     private function buildPieLikeFormatters(bool $hasTransformer): array
     {
         $p   = $this->displayPrecision();
-        $dec = $this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0];
-        $tho = $this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1];
-        $pre = $this->prefix            ?? '';
-        $suf = $this->sufix             ?? '';
+        $dec = JsCode::text($this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0]);
+        $tho = JsCode::text($this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1]);
+        $pre = JsCode::text($this->prefix);
+        $suf = JsCode::text($this->sufix);
+        $preHtml = JsCode::html($this->prefix);
+        $sufHtml = JsCode::html($this->sufix);
         $n   = $this->name;
 
         if ($this->percentage) {
-            $labelFmt   = "::function(p) { return p.name + ': ' + p.percent.toFixed(1) + '%'; }::";
-            $tooltipFmt = "::function(p) { return p.name + '<br/>' + p.percent.toFixed(1) + '%'; }::";
+            $labelFmt   = JsCode::raw("function(p) { return p.name + ': ' + p.percent.toFixed(1) + '%'; }");
+            $tooltipFmt = JsCode::raw("function(p) { return echarts.format.encodeHTML(p.name) + '<br/>' + p.percent.toFixed(1) + '%'; }");
         } elseif ($hasTransformer) {
-            $labelFmt   = "::function(p) { var dv = __dv_{$n}[p.name]; return p.name + ': ' + (dv !== undefined ? dv : p.value); }::";
-            $tooltipFmt = "::function(p) { var dv = __dv_{$n}[p.name]; return p.name + '<br/>' + (dv !== undefined ? dv : p.value) + ' (' + p.percent.toFixed(1) + '%)'; }::";
+            $labelFmt   = JsCode::raw("function(p) { var dv = __dv_{$n}[p.name]; return p.name + ': ' + (dv !== undefined ? dv : p.value); }");
+            $tooltipFmt = JsCode::raw("function(p) { var dv = __dv_{$n}[p.name]; return echarts.format.encodeHTML(p.name) + '<br/>' + echarts.format.encodeHTML(dv !== undefined ? dv : p.value) + ' (' + p.percent.toFixed(1) + '%)'; }");
         } else {
-            $labelFmt   = "::function(p) { if (!p.value && p.value !== 0) return p.name; return p.name + ': {$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }::";
-            $tooltipFmt = "::function(p) { return p.name + '<br/>{$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf} (' + p.percent.toFixed(1) + '%)'; }::";
+            $labelFmt   = JsCode::raw("function(p) { if (!p.value && p.value !== 0) return p.name; return p.name + ': {$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }");
+            $tooltipFmt = JsCode::raw("function(p) { return echarts.format.encodeHTML(p.name) + '<br/>{$preHtml}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$sufHtml} (' + p.percent.toFixed(1) + '%)'; }");
         }
 
         return [$labelFmt, $tooltipFmt];
@@ -255,10 +255,12 @@ abstract class EChart extends BaseChart
     private function buildBarOptions(): array
     {
         $p   = $this->displayPrecision();
-        $dec = $this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0];
-        $tho = $this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1];
-        $pre = $this->prefix            ?? '';
-        $suf = $this->sufix             ?? '';
+        $dec = JsCode::text($this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0]);
+        $tho = JsCode::text($this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1]);
+        $pre = JsCode::text($this->prefix);
+        $suf = JsCode::text($this->sufix);
+        $preHtml = JsCode::html($this->prefix);
+        $sufHtml = JsCode::html($this->sufix);
 
         $countGroups    = count($this->fieldGroup);
         $strokes        = $this->strokeColors();
@@ -329,9 +331,9 @@ abstract class EChart extends BaseChart
             $yAxis     = $horizontal ? $catAxis   : $valueAxis;
 
             if ($hasTransformer) {
-                $tooltipFmt = "::function(params) { var r = params[0].axisValue + '<br/>'; params.forEach(function(p) { if (p.value === null || p.value === undefined) return; var dvArr = __dv_{$n}[p.seriesName]; var dv = dvArr ? dvArr[p.dataIndex] : null; r += p.marker + p.seriesName + ': ' + (dv !== null ? dv : p.value) + '<br/>'; }); return r; }::";
+                $tooltipFmt = JsCode::raw("function(params) { var r = echarts.format.encodeHTML(params[0].axisValue) + '<br/>'; params.forEach(function(p) { if (p.value === null || p.value === undefined) return; var dvArr = __dv_{$n}[p.seriesName]; var dv = dvArr ? dvArr[p.dataIndex] : null; r += p.marker + echarts.format.encodeHTML(p.seriesName) + ': ' + echarts.format.encodeHTML(dv !== null ? dv : p.value) + '<br/>'; }); return r; }");
             } else {
-                $tooltipFmt = "::function(params) { var r = params[0].axisValue + '<br/>'; params.forEach(function(p) { if (p.value === null || p.value === undefined) return; r += p.marker + p.seriesName + ': {$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}<br/>'; }); return r; }::";
+                $tooltipFmt = JsCode::raw("function(params) { var r = echarts.format.encodeHTML(params[0].axisValue) + '<br/>'; params.forEach(function(p) { if (p.value === null || p.value === undefined) return; r += p.marker + echarts.format.encodeHTML(p.seriesName) + ': {$preHtml}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$sufHtml}<br/>'; }); return r; }");
             }
 
             $option = [
@@ -376,14 +378,14 @@ abstract class EChart extends BaseChart
             // Texto dos rótulos das barras (folga da direita no celular).
             $labelTexts = $hasTransformer
                 ? array_map('strval', $displayValues)
-                : array_map(fn ($d) => $pre . number_format((float) $d['value'], $p, $dec, $tho) . $suf, $seriesData);
+                : array_map(fn ($d) => $this->formatPlain((float) $d['value']), $seriesData);
 
             if ($hasTransformer) {
-                $labelFmt   = "::function(p) { var dv = __dv_{$n}[p.dataIndex]; return dv !== null && dv !== undefined ? dv : p.value; }::";
-                $tooltipFmt = "::function(params) { var p = params[0]; var dv = __dv_{$n}[p.dataIndex]; return p.axisValue + '<br/>' + (dv !== null && dv !== undefined ? dv : p.value); }::";
+                $labelFmt   = JsCode::raw("function(p) { var dv = __dv_{$n}[p.dataIndex]; return dv !== null && dv !== undefined ? dv : p.value; }");
+                $tooltipFmt = JsCode::raw("function(params) { var p = params[0]; var dv = __dv_{$n}[p.dataIndex]; return echarts.format.encodeHTML(p.axisValue) + '<br/>' + echarts.format.encodeHTML(dv !== null && dv !== undefined ? dv : p.value); }");
             } else {
-                $labelFmt   = "::function(p) { return '{$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }::";
-                $tooltipFmt = "::function(params) { var p = params[0]; return p.axisValue + '<br/>{$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }::";
+                $labelFmt   = JsCode::raw("function(p) { return '{$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }");
+                $tooltipFmt = JsCode::raw("function(params) { var p = params[0]; return echarts.format.encodeHTML(p.axisValue) + '<br/>{$preHtml}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$sufHtml}'; }");
             }
 
             $catAxis   = $this->barCategoryAxis($categories, $horizontal);
@@ -473,7 +475,7 @@ abstract class EChart extends BaseChart
                 'data'  => [$value],
                 // color null: o tema da marca não pinta o número de dentro; o
                 // ECharts escolhe claro ou escuro pelo fundo do pedaço.
-                'label' => ['show' => $pct >= 8, 'position' => 'inside', 'color' => null, 'formatter' => "::function(p) { return __dv_{$n}.parts[p.seriesName]; }::"],
+                'label' => ['show' => $pct >= 8, 'position' => 'inside', 'color' => null, 'formatter' => JsCode::raw("function(p) { return __dv_{$n}.parts[p.seriesName]; }")],
             ];
             $style = $d['itemStyle'] ?? null;
             if ($style) {
@@ -488,8 +490,8 @@ abstract class EChart extends BaseChart
         $valueAxis = ['type' => 'value', 'show' => false, 'max' => $total > 0 ? $total : null];
 
         return [
-            'tooltip' => ['trigger' => 'item', 'formatter' => "::function(p) { return p.marker + p.seriesName + ': ' + __dv_{$n}.parts[p.seriesName]; }::"],
-            'legend'  => ['show' => true, 'bottom' => 0, 'formatter' => "::function(name) { var t = __dv_{$n}.parts[name]; return t !== undefined ? name + '  ' + t : name; }::"],
+            'tooltip' => ['trigger' => 'item', 'formatter' => JsCode::raw("function(p) { return p.marker + echarts.format.encodeHTML(p.seriesName) + ': ' + echarts.format.encodeHTML(__dv_{$n}.parts[p.seriesName]); }")],
+            'legend'  => ['show' => true, 'bottom' => 0, 'formatter' => JsCode::raw("function(name) { var t = __dv_{$n}.parts[name]; return t !== undefined ? name + '  ' + t : name; }")],
             'grid'    => ['left' => 8, 'right' => 8, 'top' => 8, 'bottom' => 36, 'containLabel' => false],
             'xAxis'   => $horizontal ? $valueAxis : $catAxis,
             'yAxis'   => $horizontal ? $catAxis : $valueAxis,
@@ -523,10 +525,12 @@ abstract class EChart extends BaseChart
     private function buildLineOptions(): array
     {
         $p   = $this->displayPrecision();
-        $dec = $this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0];
-        $tho = $this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1];
-        $pre = $this->prefix            ?? '';
-        $suf = $this->sufix             ?? '';
+        $dec = JsCode::text($this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0]);
+        $tho = JsCode::text($this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1]);
+        $pre = JsCode::text($this->prefix);
+        $suf = JsCode::text($this->sufix);
+        $preHtml = JsCode::html($this->prefix);
+        $sufHtml = JsCode::html($this->sufix);
 
         $countGroups    = count($this->fieldGroup);
         $strokes        = $this->strokeColors();
@@ -588,7 +592,7 @@ abstract class EChart extends BaseChart
             }
 
             if ($hasTransformer) {
-                $tooltipFmt = "::function(params) { var r = params[0].axisValue + '<br/>'; params.forEach(function(p) { if (p.value === null || p.value === undefined) return; var dvArr = __dv_{$n}[p.seriesName]; var dv = dvArr ? dvArr[p.dataIndex] : null; r += p.marker + p.seriesName + ': ' + (dv !== null ? dv : p.value) + '<br/>'; }); return r; }::";
+                $tooltipFmt = JsCode::raw("function(params) { var r = echarts.format.encodeHTML(params[0].axisValue) + '<br/>'; params.forEach(function(p) { if (p.value === null || p.value === undefined) return; var dvArr = __dv_{$n}[p.seriesName]; var dv = dvArr ? dvArr[p.dataIndex] : null; r += p.marker + echarts.format.encodeHTML(p.seriesName) + ': ' + echarts.format.encodeHTML(dv !== null ? dv : p.value) + '<br/>'; }); return r; }");
                 $option = ['tooltip' => ['trigger' => 'axis', 'formatter' => $tooltipFmt], 'legend' => ['show' => $this->legend], 'xAxis' => ['type' => 'category', 'data' => $catFormatted], 'yAxis' => $this->buildValueAxis(), 'series' => $series];
             } else {
                 $option = ['tooltip' => ['trigger' => 'axis'], 'legend' => ['show' => $this->legend], 'xAxis' => ['type' => 'category', 'data' => $catFormatted], 'yAxis' => $this->buildValueAxis(), 'series' => $series];
@@ -622,9 +626,9 @@ abstract class EChart extends BaseChart
             if ($this->area) { $seriesEntry['areaStyle'] = ['opacity' => 0.2]; }
 
             if ($hasTransformer) {
-                $tooltipFmt = "::function(params) { var p = params[0]; var dv = __dv_{$n}[p.dataIndex]; return p.axisValue + '<br/>' + (dv !== null && dv !== undefined ? dv : p.value); }::";
+                $tooltipFmt = JsCode::raw("function(params) { var p = params[0]; var dv = __dv_{$n}[p.dataIndex]; return echarts.format.encodeHTML(p.axisValue) + '<br/>' + echarts.format.encodeHTML(dv !== null && dv !== undefined ? dv : p.value); }");
             } else {
-                $tooltipFmt = "::function(params) { var p = params[0]; return p.axisValue + '<br/>{$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }::";
+                $tooltipFmt = JsCode::raw("function(params) { var p = params[0]; return echarts.format.encodeHTML(p.axisValue) + '<br/>{$preHtml}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$sufHtml}'; }");
             }
 
             $option = [
@@ -706,10 +710,12 @@ abstract class EChart extends BaseChart
     private function buildFunnelOptions(): array
     {
         $p   = $this->displayPrecision();
-        $dec = $this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0];
-        $tho = $this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1];
-        $pre = $this->prefix            ?? '';
-        $suf = $this->sufix             ?? '';
+        $dec = JsCode::text($this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0]);
+        $tho = JsCode::text($this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1]);
+        $pre = JsCode::text($this->prefix);
+        $suf = JsCode::text($this->sufix);
+        $preHtml = JsCode::html($this->prefix);
+        $sufHtml = JsCode::html($this->sufix);
         $n   = $this->name;
 
         [$seriesData, $hasTransformer] = $this->buildPieLikeData();
@@ -730,11 +736,11 @@ abstract class EChart extends BaseChart
         }
 
         if ($hasTransformer) {
-            $labelFmt   = "::function(p) { var dv = __dv_{$n}[p.name]; return p.name + ': ' + (dv !== undefined ? dv : p.value); }::";
-            $tooltipFmt = "::function(p) { var dv = __dv_{$n}[p.name]; return p.name + '<br/>' + (dv !== undefined ? dv : p.value); }::";
+            $labelFmt   = JsCode::raw("function(p) { var dv = __dv_{$n}[p.name]; return p.name + ': ' + (dv !== undefined ? dv : p.value); }");
+            $tooltipFmt = JsCode::raw("function(p) { var dv = __dv_{$n}[p.name]; return echarts.format.encodeHTML(p.name) + '<br/>' + echarts.format.encodeHTML(dv !== undefined ? dv : p.value); }");
         } else {
-            $labelFmt   = "::function(p) { return p.name + ': {$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }::";
-            $tooltipFmt = "::function(p) { return p.name + '<br/>{$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }::";
+            $labelFmt   = JsCode::raw("function(p) { return p.name + ': {$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }");
+            $tooltipFmt = JsCode::raw("function(p) { return echarts.format.encodeHTML(p.name) + '<br/>{$preHtml}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$sufHtml}'; }");
         }
 
         $option = [
@@ -777,20 +783,22 @@ abstract class EChart extends BaseChart
     private function buildTreemapOptions(): array
     {
         $p   = $this->displayPrecision();
-        $dec = $this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0];
-        $tho = $this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1];
-        $pre = $this->prefix            ?? '';
-        $suf = $this->sufix             ?? '';
+        $dec = JsCode::text($this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0]);
+        $tho = JsCode::text($this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1]);
+        $pre = JsCode::text($this->prefix);
+        $suf = JsCode::text($this->sufix);
+        $preHtml = JsCode::html($this->prefix);
+        $sufHtml = JsCode::html($this->sufix);
         $n   = $this->name;
 
         [$seriesData, $hasTransformer] = $this->buildPieLikeData();
 
         if ($hasTransformer) {
-            $tooltipFmt = "::function(p) { var dv = __dv_{$n}[p.name]; return p.name + '<br/>' + (dv !== undefined ? dv : p.value); }::";
-            $labelFmt   = "::function(p) { var dv = __dv_{$n}[p.name]; return p.name + (dv !== undefined ? '\n' + dv : ''); }::";
+            $tooltipFmt = JsCode::raw("function(p) { var dv = __dv_{$n}[p.name]; return echarts.format.encodeHTML(p.name) + '<br/>' + echarts.format.encodeHTML(dv !== undefined ? dv : p.value); }");
+            $labelFmt   = JsCode::raw("function(p) { var dv = __dv_{$n}[p.name]; return p.name + (dv !== undefined ? '\\n' + dv : ''); }");
         } else {
-            $tooltipFmt = "::function(p) { return p.name + '<br/>{$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }::";
-            $labelFmt   = "::function(p) { return p.name + '\n{$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }::";
+            $tooltipFmt = JsCode::raw("function(p) { return echarts.format.encodeHTML(p.name) + '<br/>{$preHtml}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$sufHtml}'; }");
+            $labelFmt   = JsCode::raw("function(p) { return p.name + '\\n{$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}'; }");
         }
 
         $option = [
@@ -837,10 +845,12 @@ abstract class EChart extends BaseChart
     private function buildRadarOptions(): array
     {
         $p   = $this->displayPrecision();
-        $dec = $this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0];
-        $tho = $this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1];
-        $pre = $this->prefix            ?? '';
-        $suf = $this->sufix             ?? '';
+        $dec = JsCode::text($this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0]);
+        $tho = JsCode::text($this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1]);
+        $pre = JsCode::text($this->prefix);
+        $suf = JsCode::text($this->sufix);
+        $preHtml = JsCode::html($this->prefix);
+        $sufHtml = JsCode::html($this->sufix);
 
         $countGroups    = count($this->fieldGroup);
         $strokes        = $this->strokeColors();
@@ -935,9 +945,9 @@ abstract class EChart extends BaseChart
             + ($hasTransformer ? $displayValuesMap : []);
 
         if ($hasTransformer) {
-            $tooltipFmt = "::function(p) { var L = (__dv_{$n} && __dv_{$n}.__labels) || []; var D = __dv_{$n}[p.name]; var v = p.value || []; var r = p.name + '<br/>'; for (var i = 0; i < v.length; i++) { var dv = (D && D[i] !== null && D[i] !== undefined) ? D[i] : v[i]; r += (L[i] !== undefined ? L[i] : i) + ': ' + dv + '<br/>'; } return r; }::";
+            $tooltipFmt = JsCode::raw("function(p) { var L = (__dv_{$n} && __dv_{$n}.__labels) || []; var D = __dv_{$n}[p.name]; var v = p.value || []; var r = echarts.format.encodeHTML(p.name) + '<br/>'; for (var i = 0; i < v.length; i++) { var dv = (D && D[i] !== null && D[i] !== undefined) ? D[i] : v[i]; r += echarts.format.encodeHTML(L[i] !== undefined ? L[i] : i) + ': ' + echarts.format.encodeHTML(dv) + '<br/>'; } return r; }");
         } else {
-            $tooltipFmt = "::function(p) { var L = (__dv_{$n} && __dv_{$n}.__labels) || []; var v = p.value || []; var r = p.name + '<br/>'; for (var i = 0; i < v.length; i++) { r += (L[i] !== undefined ? L[i] : i) + ': {$pre}' + number_format(v[i], '{$p}', '{$dec}', '{$tho}') + '{$suf}<br/>'; } return r; }::";
+            $tooltipFmt = JsCode::raw("function(p) { var L = (__dv_{$n} && __dv_{$n}.__labels) || []; var v = p.value || []; var r = echarts.format.encodeHTML(p.name) + '<br/>'; for (var i = 0; i < v.length; i++) { r += echarts.format.encodeHTML(L[i] !== undefined ? L[i] : i) + ': {$preHtml}' + number_format(v[i], '{$p}', '{$dec}', '{$tho}') + '{$sufHtml}<br/>'; } return r; }");
         }
 
         $legendPos = ($this->positionLegend === 'right')
@@ -1053,17 +1063,19 @@ abstract class EChart extends BaseChart
 
             // Tooltip do bar single só lê params[0]; com 2 séries usa o multi.
             $p   = $this->displayPrecision();
-            $dec = $this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0];
-            $tho = $this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1];
-            $pre = $this->prefix            ?? '';
-            $suf = $this->sufix             ?? '';
+            $dec = JsCode::text($this->decimalSeparator  ?? \Mad\Support\ValueFormatter::separators()[0]);
+            $tho = JsCode::text($this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1]);
+            $pre = JsCode::text($this->prefix);
+            $suf = JsCode::text($this->sufix);
+            $preHtml = JsCode::html($this->prefix);
+            $sufHtml = JsCode::html($this->sufix);
             $n   = $this->name;
             if ($this->hasDisplayTransformer()) {
                 // __dv é array FLAT (single-series) — vale só pra série 0 (bar);
                 // a linha (2ª métrica) mostra number_format do valor raw.
-                $tooltipFmt = "::function(params) { var r = params[0].axisValue + '<br/>'; params.forEach(function(p) { if (p.value === null || p.value === undefined) return; var val; if (p.seriesIndex === 0) { var dv = __dv_{$n}[p.dataIndex]; val = (dv !== null && dv !== undefined) ? dv : p.value; } else { val = number_format(p.value, '{$p}', '{$dec}', '{$tho}'); } r += p.marker + p.seriesName + ': ' + val + '<br/>'; }); return r; }::";
+                $tooltipFmt = JsCode::raw("function(params) { var r = echarts.format.encodeHTML(params[0].axisValue) + '<br/>'; params.forEach(function(p) { if (p.value === null || p.value === undefined) return; var val; if (p.seriesIndex === 0) { var dv = __dv_{$n}[p.dataIndex]; val = (dv !== null && dv !== undefined) ? dv : p.value; } else { val = number_format(p.value, '{$p}', '{$dec}', '{$tho}'); } r += p.marker + echarts.format.encodeHTML(p.seriesName) + ': ' + echarts.format.encodeHTML(val) + '<br/>'; }); return r; }");
             } else {
-                $tooltipFmt = "::function(params) { var r = params[0].axisValue + '<br/>'; params.forEach(function(p) { if (p.value === null || p.value === undefined) return; r += p.marker + p.seriesName + ': {$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}<br/>'; }); return r; }::";
+                $tooltipFmt = JsCode::raw("function(params) { var r = echarts.format.encodeHTML(params[0].axisValue) + '<br/>'; params.forEach(function(p) { if (p.value === null || p.value === undefined) return; r += p.marker + echarts.format.encodeHTML(p.seriesName) + ': {$preHtml}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$sufHtml}<br/>'; }); return r; }");
             }
             $option['tooltip'] = ['trigger' => 'axis', 'formatter' => $tooltipFmt];
         }
@@ -1235,7 +1247,7 @@ abstract class EChart extends BaseChart
         $option = $this->applyAria($option);
 
         if ($this->customOptions) {
-            $option = array_replace_recursive($option, $this->customOptions);
+            $option = array_replace_recursive($option, JsCode::fromAuthor($this->customOptions));
         }
 
         // Depois do merge de customOptions: options do caller ainda enxergam
@@ -1244,12 +1256,10 @@ abstract class EChart extends BaseChart
             $option = $this->applyNestedBars($option);
         }
 
-        // JSON_UNESCAPED_SLASHES é obrigatório — ver comentário em show()
-        $optJson = json_encode($option, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $optJson = str_replace('"::', '', $optJson);
-        $optJson = str_replace('::"', '', $optJson);
-
-        $dvJson = json_encode($this->ecDisplayValues ?? new stdClass(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        // Só o que é JsCode vira código; rótulo, categoria e valor são texto,
+        // e os dois JSON saem prontos para dentro do <script>.
+        $optJson = JsCode::encode($option);
+        $dvJson  = JsCode::json($this->ecDisplayValues ?? new stdClass());
 
         return new \Mad\Chart\MadChartConfig(
             name:              $this->name,

@@ -184,7 +184,13 @@
 
             case 'url':
                 $safe = htmlspecialchars($rawValue, ENT_QUOTES);
-                $href = (strpos($rawValue, '://') === false) ? 'https://' . $safe : $safe;
+                $temEsquema = strpos($rawValue, '://') !== false;
+                // Só endereço da web vira link; outro esquema aparece como texto.
+                if ($temEsquema && !preg_match('#^\s*https?://#i', $rawValue)) {
+                    $displayHtml = $safe;
+                    break;
+                }
+                $href = $temEsquema ? $safe : 'https://' . $safe;
                 $displayLabel = preg_replace('#^https?://(www\.)?#', '', $rawValue);
                 $displayHtml = '<a href="' . $href . '" target="_blank" rel="noopener">'
                              . htmlspecialchars($displayLabel, ENT_QUOTES) . '</a>';

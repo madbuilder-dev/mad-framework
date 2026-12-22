@@ -121,6 +121,23 @@ class MadHtmlSanitizer
     /** Protocolos seguros em src de img. */
     private const ALLOWED_IMG_PROTOCOLS = ['http', 'https'];
 
+    /**
+     * Atributos que so sanitizeLabel() aceita, em `<i>` e `<span>`: o nome do
+     * icone e o `x-text` de um campo simples (`dias.fim`, sem chamada). O campo
+     * sai pelo LABEL_FIELD: o Alpine chama sozinho um nome que e funcao, e o
+     * rotulo so mostra valor. O que o LABEL_FIELD escreveu tambem e aceito, para
+     * limpar de novo dar o mesmo texto.
+     */
+    private const LABEL_ATTRS = [
+        'data-lucide' => '/^[a-z0-9-]+$/iD',
+        'x-text'      => '/^(?|([a-z_]\w*(?:\.\w+)*)|typeof \(([a-z_]\w*(?:\.\w+)*)\) === \'function\' \? \'\' : \1)$/iD',
+    ];
+
+    private const LABEL_FIELD = "typeof (%1\$s) === 'function' ? '' : %1\$s";
+
+    /** A limpeza em curso e a de sanitizeLabel()? */
+    private static bool $label = false;
+
     /** Quantas coisas a limpeza em curso tirou (tag, atributo, declaracao de estilo, comentario). */
     private static int $removed = 0;
 
@@ -143,6 +160,33 @@ class MadHtmlSanitizer
         } finally {
             self::$removed = $before;
         }
+    }
+
+    /**
+     * sanitize() para rotulo montado em PHP (etapas): alem do conteudo, ficam o
+     * icone (`<i data-lucide="truck">`) e o `<span x-text="campo">`, que so
+     * mostra valor (campo que e funcao fica vazio). O valor e
+     * conferido no proprio atributo; nada volta ao texto depois da limpeza.
+     */
+    public static function sanitizeLabel(string $html): string
+    {
+        self::$label = true;
+        try {
+            return self::sanitize(self::escapeLooseLt($html));
+        } finally {
+            self::$label = false;
+        }
+    }
+
+    /**
+     * O `<` que não abre tag nem comentário ("peso <= 10", "a<1") vira `&lt;`,
+     * que é como o navegador o lê. O leitor do libxml descarta o que vem depois
+     * dele; quem mostra texto digitado pelo usuário chama isto ANTES de
+     * sanitize(), que continua decidindo sozinho o que passa.
+     */
+    public static function escapeLooseLt(string $html): string
+    {
+        return (string) preg_replace('/<(?![A-Za-z\/!?])/', '&lt;', $html);
     }
 
     public static function sanitize(string $html): string
@@ -269,6 +313,13 @@ class MadHtmlSanitizer
             if (str_starts_with($lower, 'on')) {
                 $el->removeAttribute($name);
                 self::$removed++;
+                continue;
+            }
+            if (self::$label && isset(self::LABEL_ATTRS[$lower]) && in_array($tag, ['i', 'span'], true)
+                && preg_match(self::LABEL_ATTRS[$lower], $el->getAttribute($name), $m) === 1) {
+                if ($lower === 'x-text') {
+                    $el->setAttribute($name, sprintf(self::LABEL_FIELD, $m[1]));
+                }
                 continue;
             }
             if (!in_array($lower, $allowed, true)) {
