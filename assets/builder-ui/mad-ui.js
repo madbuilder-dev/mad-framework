@@ -8349,16 +8349,21 @@ document.addEventListener('alpine:init', () => {
         // em massa lê o DOM. Sobe a cada mudança nelas.
         actsTick: 0,
 
+        // As marcas de antes da última mudança: é contra elas que o init() vê
+        // quais linhas foram desmarcadas.
+        _marksBefore: [],
+
         init() {
             // A linha desmarcada perde as ações (fórum #538): ação marcada
             // numa linha que não vai no Salvar sumia calada — e voltava a
             // valer se a linha fosse marcada de novo. Vale para qualquer
             // caminho que tira a marca (clique, "desmarcar todos", código).
-            let antes = new Set(this.checkedIds.map(String));
+            // A recarga (reloadMarks) não é desmarcar: ela já acerta o "antes".
+            this._marksBefore = this.checkedIds.map(String);
             this.$watch('checkedIds', (ids) => {
                 const agora = new Set((ids || []).map(String));
-                const sairam = [...antes].filter((id) => !agora.has(id));
-                antes = agora;
+                const sairam = this._marksBefore.filter((id) => !agora.has(id));
+                this._marksBefore = [...agora];
                 if (sairam.length) this._clearRowActs(sairam);
             });
             // As células de transform entram depois do x-for (x-html) e o
@@ -8452,6 +8457,39 @@ document.addEventListener('alpine:init', () => {
 
         isChecked(id) {
             return this.checkedIds.includes(String(id));
+        },
+
+        // A ação da tela trocou a lista (op `reload_checklist`: `setItems()`,
+        // `reloadChecklist()`, outro registro aberto). Com `selected`, valem
+        // exatamente essas marcas, sem sobra do registro anterior (fórum #650).
+        // Sem ele, a ação não mexeu nas marcas e ficam as da pessoa. A busca e
+        // os filtros da barra continuam como estão: só escondem linha.
+        //
+        // As ações marcadas nas linhas seguem a mesma regra: com `selected`, as
+        // antigas saem e valem as que vêm no HTML da célula nova, só nas linhas
+        // marcadas; sem ele, a linha que continua na lista fica com as que a
+        // pessoa marcou.
+        reloadMarks(items, selected) {
+            const saysMarks = Array.isArray(selected);
+            const kept = new Map();
+            const key = (box) => this._rowIdOf(box) + '|' + box.value;
+            for (const box of this._rowActBoxes()) {
+                if (!saysMarks) kept.set(key(box), box.checked);
+                box.checked = false;
+            }
+            if (saysMarks) {
+                // Antes de trocar: a recarga não é a pessoa desmarcando linhas.
+                this._marksBefore = selected.map(String);
+                this.checkedIds = selected.map(String);
+            }
+            this.items = Array.isArray(items) ? items : [];
+            this.$nextTick(() => {
+                for (const box of this._rowActBoxes()) {
+                    if (kept.has(key(box))) box.checked = kept.get(key(box));
+                    if (saysMarks && !this.isChecked(this._rowIdOf(box))) box.checked = false;
+                }
+                this.actsTick++;
+            });
         },
 
         toggle(id) {

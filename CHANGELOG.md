@@ -12,6 +12,30 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.430.9] — 2026-12-23
+
+### Correções
+
+- **Checklist e DB Checklist:** numa tela em que um botão ou uma ação sua abre um registro na mesma janela, o checklist podia mostrar as marcas do registro anterior, e o Salvar gravava essas marcas no registro aberto. Agora a janela mostra as marcas do registro aberto, e salvar sem mexer não muda nenhuma. Vale para `setItems()`, `reloadChecklist()`, `fill()` e `set()`, sem alterar a tela.
+- **DB Checklist com `mode="table"`:** o mesmo acontecia quando a ação redesenhava a tela com `forceFullRender()`. Agora aparecem as marcas do registro aberto, e o que você marcou e ainda não salvou continua lá enquanto o registro for o mesmo.
+- **Checklist:** com duas telas abertas e um checklist de mesmo nome nas duas, a ação de uma podia trocar a lista da outra. Agora troca só a da própria tela.
+- **Checklist:** a coluna montada com `transform` ou com `{campo}` ficava vazia depois de um `setItems()`. Agora continua preenchida.
+- **Grupo de caixas (`<mad-checkbox-group-field>` e `<mad-dbcheckbox-group-field>`):** numa tela em que um botão ou uma ação sua abre outro registro na mesma janela, o campo podia continuar com a seleção do registro anterior. Agora mostra a do registro aberto, e salvar sem mexer não muda nada. Vale para `setItems()`, `fill()` e `set()`, sem alterar a tela.
+- **Entrada múltipla (`<mad-multi-entry-field>`):** a mesma correção.
+- **Seleção com caixas (`<mad-select-check-field>` e `<mad-dbselect-check-field>`):** a mesma correção.
+- **Multi busca (`<mad-multi-search-field>` e `<mad-dbmulti-search-field>`):** a mesma correção.
+- **Lista ordenável (`<mad-sort-list-field>`):** a mesma correção, com a ordem do registro aberto.
+- **Grupo de caixas, Entrada múltipla e Lista ordenável:** com duas telas abertas e um campo de mesmo nome nas duas, a ação de uma podia trocar a lista da outra. Agora troca só a da própria tela.
+- **Lista ordenável do banco (`<mad-dbsort-list-field>`):** ao editar, a lista abria sempre na ordem padrão, e salvar sem mexer trocava a ordem gravada por essa. Agora abre na ordem gravada no registro, e salvar sem mexer a mantém. Item que não existe mais sai da lista, item novo entra no fim, e registro sem ordem gravada abre na ordem padrão, como antes. A tela que passa a ordem em `:selected` continua igual.
+- **Lista ordenável do banco:** numa tela em que um botão ou uma ação sua abre outro registro na mesma janela, a lista também passa a acompanhar o registro aberto.
+
+### Atenção
+
+- **Checklist e DB Checklist:** se você tem uma tela que abre o registro e recarrega um checklist por código de ação, abra os registros salvos por ela e confira as marcas: as que ficaram trocadas antes desta versão não voltam sozinhas. O cadastro gerado pelo Studio, aberto pela listagem, não tinha esse problema.
+- **`reloadChecklist()`:** sem informar as marcas, a lista troca e as marcas da tela ficam como estão; se a ação abriu outro registro, nenhuma fica marcada. Para deixar sem marca, passe `[]`.
+- **`setItems()`:** sem informar as marcas, continua marcado o item de mesma chave que a pessoa já tinha marcado. Se na sua tela a mesma chave passa a ser outro item (por exemplo, a posição da linha de um arquivo), passe as marcas novas no terceiro parâmetro, ou `[]` para a lista chegar sem nenhuma.
+- **Lista ordenável do banco:** a ordem perdida antes desta versão não volta sozinha. Abra o registro, ordene de novo e salve.
+
 ## [5.430.8] — 2026-12-22
 
 ### Correções

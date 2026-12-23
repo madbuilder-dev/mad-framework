@@ -81,7 +81,7 @@
     $reqStar     = $required ? ' <span class="mad-required">*</span>' : '';
 
     // Auto-resolve selected do MadRenderContext (ou da prop array da tela)
-    if (empty($selected) && $name) {
+    if (empty($selected) && $name && !\Mad\Component\MadRenderContext::valueOfOtherRecord($name, ($mode ?? '') === 'table')) {
         $_ctxValue = \Mad\Component\MadRenderContext::listValue($name);
         if ($_ctxValue !== null) {
             $selected = $_ctxValue;
@@ -91,7 +91,7 @@
     // formulário guarda o que este campo entregou marcado, e o Salvar só
     // desmarca o que consta lá (ver MadForm::pivotLoaded / pivotShown).
     $__pivotNotice = null;
-    if ($mode === 'table' && empty($selected) && $pivotModel && $itemKey) {
+    if ($mode === 'table' && empty($selected) && $pivotModel && $itemKey && !\Mad\Component\MadRenderContext::marksClearedByAction($name)) {
         $selected = \Mad\Component\MadRenderContext::loadPivotSelected($pivotModel, $foreignKey, $itemKey, $database, $name);
         $__pivotNotice = \Mad\Component\MadRenderContext::pivotLoadNotice($name);
     }
@@ -195,6 +195,8 @@
     if ($mode !== 'table' && $mode !== 'manual') {
         \Mad\Component\MadRenderContext::selectionRendered($name, $selected, array_keys($options));
     }
+    // O que uma ação que só muda a seleção leva ao navegador (ver MadForm::choiceMarks).
+    \Mad\Component\MadRenderContext::choiceContent($name, $options, $selected, $mode === 'table');
     $_dimStyle = \Mad\Support\CssUnits::dim($width ?? '', $maxWidth ?? '', $labelGap ?? '') . \Mad\Support\CssUnits::labelStyle($labelColor ?? '', $labelSize ?? '', $labelWeight ?? '', $labelItalic ?? false) . \Mad\Support\CssUnits::inputStyle($inputBg ?? '', $inputColor ?? '', $inputWeight ?? '', $inputItalic ?? false, $inputBorderColor ?? '', $inputBorderWidth ?? '', $inputBorderSides ?? '');
 @endphp
 {{-- Formulário em leitura (fw#498, fórum #394): rótulo e valor no lugar do controle. --}}

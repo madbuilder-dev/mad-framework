@@ -400,15 +400,20 @@ class MadResponse
      * prefira um full re-render via energize/navigate.
      *
      *   $response->reloadChecklist('grupos', $rows, selected: ['1','3']);
+     *
+     * As marcas passam a ser exatamente `$selected` (`[]` = nenhuma). Sem ele,
+     * valem as que a ação pôs no formulário (`set()`, `fill()`); se ela não
+     * mexeu nas marcas, a tela mantém as que tem — ou nenhuma, se a ação
+     * trocou de registro.
      */
-    public function reloadChecklist(string $name, array $items, array $selected = []): static
+    public function reloadChecklist(string $name, array $items, ?array $selected = null): static
     {
         $this->ops[] = [
             'op'       => 'reload_checklist',
             'name'     => $name,
             'items'    => array_values($items),
-            'selected' => array_map('strval', $selected),
-        ];
+            'selected' => array_map('strval', $selected ?? []),
+        ] + ($selected === null ? ['keep_marks' => true] : []);
         return $this;
     }
 

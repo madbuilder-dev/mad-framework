@@ -1416,12 +1416,30 @@ abstract class MadComponent
             return;
         }
 
+        // Checklists que a resposta troca no navegador: primeiro todos dizem o
+        // que a lista nova oferece, depois as marcas que o código da tela leu
+        // nesta ação (loadChecklist) viram a base.
+        $reloads = array_filter($ops, static fn ($op): bool => is_array($op) && ($op['op'] ?? '') === 'reload_checklist');
+        foreach ($reloads ? $forms : [] as $form) {
+            foreach ($reloads as $op) {
+                $form->checklistReloaded((string) ($op['name'] ?? ''), $op['items'] ?? null, empty($op['keep_marks']) ? ($op['selected'] ?? []) : null);
+            }
+            $form->marksDelivered();
+        }
+
         foreach ($ops as $op) {
             if (!is_array($op)) {
                 continue;
             }
             $kind   = (string) ($op['op'] ?? '');
             $target = is_string($op['target'] ?? null) ? $op['target'] : '';
+
+            if (in_array($kind, ['choice_marks', 'reload_checkbox_group', 'reload_multi_entry', 'reload_sort_list'], true)) {
+                foreach ($forms as $form) {
+                    $form->choiceDelivered((string) ($op['name'] ?? ''), $kind === 'choice_marks' ? null : (array) ($op['selected'] ?? []));
+                }
+                continue;
+            }
 
             // As linhas vão para o primeiro formulário — o mesmo que recebe as
             // que voltam (_setFieldListData).
@@ -1436,11 +1454,6 @@ abstract class MadComponent
             if ($kind === 'df_add_many' && is_array($op['rows'] ?? null)) {
                 $forms[0]->rowsSent($target, array_values(array_filter($op['rows'], 'is_array')), false);
                 continue;
-            }
-            // `reloadChecklist()`: as marcas que o código da tela leu nesta
-            // ação (loadChecklist) chegam ao navegador sem redesenho.
-            if ($kind === 'reload_checklist') {
-                $forms[0]->marksDelivered();
             }
 
             array_walk_recursive($op, static function (mixed $value) use ($forms): void {

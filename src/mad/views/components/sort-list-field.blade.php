@@ -39,6 +39,8 @@
             $orderedItems[(string)$k] = $v;
         }
     }
+    // O que uma ação que só muda a seleção leva ao navegador (ver MadForm::choiceMarks).
+    \Mad\Component\MadRenderContext::choiceContent($name, $orderedItems, array_keys($orderedItems));
     \Mad\Form\MadFormRegistry::register($name, 'sort-list', [
         'label'    => strip_tags($label),
         'required' => $required,

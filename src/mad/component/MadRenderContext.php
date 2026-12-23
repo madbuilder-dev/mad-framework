@@ -449,6 +449,60 @@ class MadRenderContext
         }
     }
 
+    /**
+     * O checklist em `mode="table"` tem de esquecer as marcas que o navegador
+     * mandou, porque a ação abriu outro registro? Ver MadForm::dropMarksOfOtherRecord.
+     */
+    public static function dropMarksOfOtherRecord(string $field): bool
+    {
+        return $field !== '' && (self::getForm()?->dropMarksOfOtherRecord($field) ?? false);
+    }
+
+    /** A ação deixou o checklist sem marca nenhuma? Ver MadForm::marksClearedByAction. */
+    public static function marksClearedByAction(string $field): bool
+    {
+        return $field !== '' && (self::getForm()?->marksClearedByAction($field) ?? false);
+    }
+
+    /**
+     * Os itens (com as células prontas) e as marcas com que o checklist ficou:
+     * é o que a recarga por uma ação leva. Ver MadForm::checklistReloads.
+     *
+     * @param list<array<string,mixed>> $items
+     * @param list<string>              $selected
+     */
+    public static function checklistContent(string $field, array $items, array $selected, string $key, bool $table): void
+    {
+        if ($field !== '') {
+            self::getForm()?->checklistContent($field, $items, $selected, $key, $table);
+        }
+    }
+
+    /**
+     * O valor que o formulário guarda para este campo de várias escolhas é do
+     * registro anterior? Na tabela de ligação, as marcas deste vêm do banco
+     * (MadForm::dropMarksOfOtherRecord); na ação por linha do checklist, de
+     * quem desenha a célula.
+     */
+    public static function valueOfOtherRecord(string $field, bool $table = false): bool
+    {
+        return ($table && self::dropMarksOfOtherRecord($field)) || (self::getForm()?->isStaleCell($field) ?? false);
+    }
+
+    /** Ver MadForm::choiceContent. */
+    public static function choiceContent(string $field, mixed $options, array $selected, bool $table = false): void
+    {
+        if ($field !== '') {
+            self::getForm()?->choiceContent($field, (array) $options, $selected, $table);
+        }
+    }
+
+    /** Começa (com o nome do checklist) e termina (null) o desenho das células das linhas dele. */
+    public static function checklistCells(?string $field): void
+    {
+        self::getForm()?->cellsOfOtherRecord($field);
+    }
+
     /** Uma aba (`<mad-tab>`) foi desenhada com o texto `$label` (ver MadForm::tabRendered). */
     public static function tabRendered(string $tab, string $label): void
     {

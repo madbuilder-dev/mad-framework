@@ -33,6 +33,8 @@
     // novo e sem `value` escrito na tag.
     $value  = \Mad\Support\MadFieldValue::withDefaultSelection((string) $name, $value, $default ?? null);
     $create = empty($options); // criação livre se não houver opções fixas
+    // O que uma ação que só muda a seleção leva ao navegador (ver MadForm::choiceMarks).
+    \Mad\Component\MadRenderContext::choiceContent($name, (array) $options + array_combine($value, $value), $value);
     \Mad\Form\MadFormRegistry::register($name, 'multi-entry', [
         'label'    => strip_tags($label),
         'required' => $required,

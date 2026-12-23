@@ -617,6 +617,7 @@ class MadComponentHandler
         $result     = null;
         $action     = $data['mad_action'] ?? '';
         $stateAntes = $component->_getState(); // snapshot antes da action
+        $recordAntes = $component->_recordId();
 
         // APM (MadTrace) — route real da acao reativa: Classe::acao
         if (class_exists('MadTrace')) {
@@ -865,6 +866,15 @@ class MadComponentHandler
             }
         }
 
+        // O formulário anota o que a ação mudou nele: é o que diz se o render
+        // abaixo tem de trazer as marcas de outro registro, e se a resposta
+        // leva a recarga do checklist (fórum #650).
+        foreach (get_object_vars($component) as $_prop => $_propVal) {
+            if ($_propVal instanceof \Mad\Form\MadForm) {
+                $_propVal->actionEnded((array) ($stateAntes[$_prop]['fields'] ?? []), $recordAntes, $component->_recordId());
+            }
+        }
+
         // Render antecipado para popular o VarRegistry
         // (templates registram vars de autocomplete e inputs durante o render)
         // IMPORTANTE: render() chama rendering() que pode popular props (ex: threads,
@@ -972,6 +982,7 @@ class MadComponentHandler
                     if (($antesItems[$field] ?? null) === $fieldItems) continue;
 
                     $type = $schema[$field]['type'] ?? '';
+                    if ($type === 'checklist') continue; // ver checklistReloads(), abaixo
                     $selected = $depois[$field] ?? null;
 
                     // A seleção dos campos de seleção múltipla, como o campo a
@@ -980,16 +991,18 @@ class MadComponentHandler
                     // campo. Com explode(',') o JSON virava `['["1"', '"3"]']`, que
                     // não casa com item nenhum: o campo voltava sem marca nenhuma.
                     $selectedKeys = \Mad\Form\MadForm::selectionKeys($selected, (string) ($schema[$field]['separator'] ?? ''));
+                    // Outro registro e gravação em tabela: as marcas são as que o
+                    // render leu do banco, não as que o navegador mandou.
+                    if (($component->{$prop} ?? null) instanceof \Mad\Form\MadForm) {
+                        $selectedKeys = $component->{$prop}->choiceOfOtherRecord((string) $field) ?? $selectedKeys;
+                    }
 
                     // setItems() com lista de objetos [['value' => …, 'label' => …]]
                     // vira mapa antes (\Mad\Support\MadItems) — senão cada item saía
-                    // como "Array" na op. Checklist fica de fora: lá o item É registro
-                    // (vai inteiro na op, e não vira par valor/texto).
+                    // como "Array" na op.
                     $normalized = [];
-                    if ($type !== 'checklist') {
-                        foreach (\Mad\Support\MadItems::normalize((array) $fieldItems) as $k => $lbl) {
-                            $normalized[] = ['value' => (string) $k, 'label' => (string) $lbl];
-                        }
+                    foreach (\Mad\Support\MadItems::normalize((array) $fieldItems) as $k => $lbl) {
+                        $normalized[] = ['value' => (string) $k, 'label' => (string) $lbl];
                     }
 
                     switch ($type) {
@@ -1039,16 +1052,6 @@ class MadComponentHandler
                                 'op'       => 'reload_sort_list',
                                 'name'     => $field,
                                 'items'    => $normalized,
-                                'selected' => $sel,
-                            ];
-                            break;
-
-                        case 'checklist':
-                            $sel = $selectedKeys;
-                            $bindOps[] = [
-                                'op'       => 'reload_checklist',
-                                'name'     => $field,
-                                'items'    => array_values((array) $fieldItems),
                                 'selected' => $sel,
                             ];
                             break;
@@ -1107,6 +1110,27 @@ class MadComponentHandler
             }
         }
 
+        // Checklists cuja lista, marcas ou registro a ação trocou, e os outros
+        // campos de várias escolhas cuja seleção ela mudou. Com o redesenho
+        // completo o HTML já leva tudo. A troca só de marcas acompanha as outras
+        // ops: sozinha, a resposta continua sendo a tela redesenhada.
+        $marksOps = [];
+        foreach (get_object_vars($component) as $_prop => $_propVal) {
+            if (!$_propVal instanceof \Mad\Form\MadForm) {
+                continue;
+            }
+            $itemsAntes  = (array) ($stateAntes[$_prop]['items'] ?? []);
+            $itemsDepois = (array) ($stateDepois[$_prop]['items'] ?? []);
+            foreach ($_propVal->checklistReloads($itemsAntes, $explicitOps) as $op) {
+                if (($itemsAntes[$op['name']] ?? null) !== ($itemsDepois[$op['name']] ?? null)) {
+                    $bindOps[] = $op;
+                } else {
+                    $marksOps[] = $op;
+                }
+            }
+            array_push($marksOps, ...$_propVal->choiceMarks($itemsAntes, $explicitOps));
+        }
+
         // Mescla ops explícitos (MadResponse) + auto-bind + dump_modal pendente
         $dumpOps = [];
         if (\Mad\Util\MadDumpModal::hasPending()) {
@@ -1136,6 +1160,9 @@ class MadComponentHandler
         );
 
         $allOps = array_merge($clearedErrorOps, $explicitOps, $bindOps, $dumpOps, $pendingFlOps);
+        if (!$precisaRender && $allOps !== []) {
+            $allOps = array_merge($allOps, $marksOps);
+        }
         // Aviso do formulário numa resposta que fecha a tela: não manda atualizá-la (fw#233).
         $allOps = \Mad\Form\MadForm::settleNoticeTails($allOps);
 

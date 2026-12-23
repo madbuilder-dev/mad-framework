@@ -393,6 +393,34 @@ class MadForm
     /** @var array<string,true> campos que o CÓDIGO atribuiu nesta requisição (`set()`, extras do `fill()`) */
     private array $_assignedNow = [];
 
+    /** @var array<string,true> campos cuja seleção o CÓDIGO pôs com `setItems($campo, $itens, $selecao)` nesta requisição */
+    private array $_choiceSetNow = [];
+
+    /**
+     * Cada checklist como o render em curso o desenhou: os itens (com as
+     * células prontas), as marcas, a coluna da chave e se as marcas moram em
+     * tabela de ligação. Ver checklistContent(). Não serializado.
+     *
+     * @var array<string, array{items: list<array<string,mixed>>, selected: list<string>, key: string, table: bool}>
+     */
+    private array $_checklistsDrawn = [];
+
+    /** Os outros campos de várias escolhas deste render: marcas e gravação em tabela (ver choiceMarks). */
+    private array $_choicesDrawn = [];
+
+    /** Desenhando as células de um checklist? E de um registro que a ação acabou de abrir? */
+    private bool $_drawingCells = false;
+    private bool $_cellsOfAnother = false;
+
+    /**
+     * O que a ação desta requisição fez com o formulário: os campos antes dela
+     * (já com o que o navegador mandou) e depois, os que o código pôs, e o
+     * registro aberto antes e depois. Null fora de uma ação. Ver actionEnded().
+     *
+     * @var array{before: array<string,mixed>, after: array<string,mixed>, asked: array<string,true>, from: string, to: string}|null
+     */
+    private ?array $_action = null;
+
     /** @var array<string,true> campos que o CÓDIGO leu com `get()` ou validou nesta requisição */
     private array $_usedNow = [];
 
@@ -1647,6 +1675,356 @@ class MadForm
                 $this->_remember((string) $name, $entry['p'], $entry['k']);
                 unset($this->_rendering[$name]);
             }
+        }
+    }
+
+    // ── Checklist recarregado por uma ação (fórum #650) ──────────────────────
+    //
+    // A resposta de uma ação costuma ir sem o HTML da tela: o checklist só muda
+    // no navegador se ela levar a recarga dele (op `reload_checklist`). Sem a
+    // recarga, a janela aberta com o segundo registro mostrava as marcas do
+    // primeiro, e o Salvar as gravava nele.
+
+    /**
+     * A ação terminou e a tela vai ser desenhada. `$before` são os campos de
+     * antes dela, já com o que o navegador mandou.
+     *
+     * @internal chamado por MadComponentHandler
+     *
+     * @param array<string,mixed> $before
+     */
+    public function actionEnded(array $before, int|string|null $recordBefore, int|string|null $recordNow): void
+    {
+        $this->_action = [
+            'before' => $before,
+            'after'  => $this->fields,
+            'asked'  => $this->_assignedNow + $this->_choiceSetNow,
+            'from'   => (string) $recordBefore,
+            'to'     => (string) $recordNow,
+        ];
+    }
+
+    /**
+     * A ação abriu OUTRO registro na tela? O cadastro novo que o Salvar acabou
+     * de criar é o mesmo: as marcas da tela são dele.
+     */
+    private function _openedOtherRecord(string $field): bool
+    {
+        $now = $this->_action['to'] ?? '';
+        if ($now === '') {
+            return false;
+        }
+        $before = $this->_action['from'] !== '' ? $this->_action['from'] : (string) $this->knownParent($field);
+        if ($before !== '') {
+            return $before !== $now;
+        }
+        if ($this->_sourceRecord !== null) {
+            return empty($this->_sourceRecord->wasRecentlyCreated);
+        }
+
+        // Só o registro mudou, sem fill(): sem marca nenhuma na tela, não há o que preservar.
+        return self::selectionKeys($this->_action['before'][$field] ?? null) === [];
+    }
+
+    /** O código da ação pôs ou mudou as marcas de `$field`? A marca que só a pessoa fez está nos dois lados e não conta. */
+    private function _actionSetMarks(string $field): bool
+    {
+        if (isset($this->_action['asked'][$field])) {
+            return true;
+        }
+        $was = self::selectionKeys($this->_action['before'][$field] ?? null);
+        $now = self::selectionKeys($this->_action['after'][$field] ?? null);
+        sort($was);
+        sort($now);
+
+        return $was !== $now;
+    }
+
+    /**
+     * Checklist em `mode="table"`: as marcas que o formulário guarda são as que
+     * o navegador mandou do registro ANTERIOR. A ação abriu outro e não disse
+     * quais são as dele: saem, e o campo lê as ligações do registro aberto,
+     * como na abertura da tela.
+     *
+     * @internal chamado por MadRenderContext::dropMarksOfOtherRecord()
+     */
+    public function dropMarksOfOtherRecord(string $field): bool
+    {
+        if ($this->_action === null || $this->_actionSetMarks($field) || !$this->_openedOtherRecord($field)
+            || ($this->_sourceRecord !== null && isset($this->_known[self::LOADED]['k'][$field]))) {
+            return false;
+        }
+        unset($this->fields[$field]);
+        $this->_dataCache = null;
+
+        return true;
+    }
+
+    /**
+     * A ação disse, pelo código, que `$field` fica sem marca nenhuma? Em
+     * `mode="table"` o campo vazio lê as ligações do banco: aqui não pode.
+     *
+     * @internal chamado por MadRenderContext::marksClearedByAction()
+     */
+    public function marksClearedByAction(string $field): bool
+    {
+        return isset($this->_action['asked'][$field]) && self::selectionKeys($this->_action['after'][$field] ?? null) === [];
+    }
+
+    /**
+     * O checklist `$field` terminou de montar a tela com estes itens e marcas.
+     *
+     * @internal chamado por MadRenderContext::checklistContent()
+     *
+     * @param list<array<string,mixed>> $items
+     * @param list<string>              $selected
+     */
+    public function checklistContent(string $field, array $items, array $selected, string $key, bool $table): void
+    {
+        $this->_checklistsDrawn[$field] = ['items' => array_values($items), 'selected' => $selected, 'key' => $key, 'table' => $table];
+    }
+
+    /**
+     * As recargas de checklist que a resposta sem redesenho leva — uma por
+     * campo, com os itens e as marcas que o render acabou de desenhar.
+     *
+     * Quando a ação não mudou as marcas nem abriu outro registro, vai
+     * `keep_marks`: a lista troca e as marcas ficam as da pessoa. A que ela fez
+     * e ainda não salvou não é desfeita por uma ação que não tocou nela.
+     *
+     * A recarga que a própria resposta já pede (`reloadChecklist()`) vale no
+     * lugar desta e ganha as marcas da ação se não disse quais são — menos
+     * quando o código também usou `setItems()`: aí vale a lista do formulário.
+     *
+     * @internal chamado por MadComponentHandler
+     *
+     * @param array<string,mixed>        $itemsBefore  listas do formulário antes da ação
+     * @param list<array<string,mixed>>  $responseOps  ops da resposta (alteradas aqui)
+     * @return list<array<string,mixed>>
+     */
+    public function checklistReloads(array $itemsBefore, array &$responseOps): array
+    {
+        if ($this->_action === null) {
+            return [];
+        }
+        $ops = [];
+        foreach ($this->_checklistsDrawn as $field => $drawn) {
+            $field   = (string) $field;
+            $byForm  = isset($this->_choiceSetNow[$field]) || ($itemsBefore[$field] ?? null) !== ($this->items[$field] ?? null);
+            $set     = $this->_actionSetMarks($field);
+            $other   = $this->_openedOtherRecord($field);
+            $asked   = array_keys(array_filter($responseOps, static fn ($op): bool => is_array($op)
+                && ($op['op'] ?? '') === 'reload_checklist' && (string) ($op['name'] ?? '') === $field));
+
+            if ($asked && !$byForm) {
+                foreach ($asked as $i) {
+                    if (empty($responseOps[$i]['keep_marks'])) {
+                        continue; // a resposta disse as marcas
+                    }
+                    if ($set || ($other && $drawn['table'])) {
+                        $responseOps[$i]['selected'] = $drawn['selected'];
+                        unset($responseOps[$i]['keep_marks']);
+                    } elseif ($this->_action['from'] !== $this->_action['to']) {
+                        unset($responseOps[$i]['keep_marks']);
+                    }
+                }
+                continue;
+            }
+            if (!$byForm && !$set && !$other) {
+                continue;
+            }
+            foreach ($asked as $i) {
+                unset($responseOps[$i]);
+            }
+            $ops[] = [
+                'op'       => 'reload_checklist',
+                'name'     => $field,
+                'items'    => $drawn['items'],
+                'selected' => $drawn['selected'],
+            ] + ($set || $other ? [] : ['keep_marks' => true]);
+        }
+        $responseOps = array_values($responseOps);
+
+        return $ops;
+    }
+
+    /**
+     * As marcas com que um campo de várias escolhas (grupo de caixas,
+     * multi-entrada, select-check, multi-busca) ou a ordem da lista ordenável
+     * foi desenhado. É o que uma ação que muda a seleção, sem redesenhar a
+     * tela, leva ao navegador (ver choiceMarks).
+     *
+     * @param array<int|string,mixed> $options  valor => texto do que o campo oferece
+     * @param list<int|string>        $selected na ordem em que o campo as mostra
+     */
+    public function choiceContent(string $field, array $options, array $selected, bool $table = false): void
+    {
+        if ($this->_drawingCells) {
+            return; // ação por linha: vai dentro da recarga do checklist
+        }
+        $items = [];
+        foreach ($selected as $value) {
+            if (array_key_exists($value, $options)) {
+                $label   = is_array($options[$value]) ? reset($options[$value]) : $options[$value];
+                $items[] = ['value' => (string) $value, 'label' => is_scalar($label) || $label instanceof \Stringable ? (string) $label : ''];
+            }
+        }
+        $this->_choicesDrawn[$field] = ['items' => $items, 'table' => $table];
+    }
+
+    /**
+     * Os campos de várias escolhas cuja seleção a ação mudou, ou que são de
+     * outro registro, viram ops `choice_marks` com o que o render desenhou.
+     * Sem isto a resposta parcial deixava na tela as marcas do registro
+     * anterior, e o Salvar as gravava neste (fórum #650).
+     *
+     * Fica de fora o campo cuja LISTA a ação trocou (a op `reload_*` ou o
+     * redesenho já leva tudo) e o que a própria resposta recarrega.
+     *
+     * @param array<string,mixed>       $itemsBefore listas do formulário antes da ação
+     * @param list<array<string,mixed>> $responseOps ops da resposta da ação
+     * @return list<array<string,mixed>>
+     */
+    public function choiceMarks(array $itemsBefore, array $responseOps): array
+    {
+        if ($this->_action === null) {
+            return [];
+        }
+        $reloaded = [];
+        foreach ($responseOps as $op) {
+            if (is_array($op) && str_starts_with((string) ($op['op'] ?? ''), 'reload_') && is_string($op['name'] ?? null)) {
+                $reloaded[$op['name']] = true;
+            }
+        }
+        $ops = [];
+        foreach ($this->_choicesDrawn as $field => $drawn) {
+            $field = (string) $field;
+            if (isset($reloaded[$field]) || ($itemsBefore[$field] ?? null) !== ($this->items[$field] ?? null)) {
+                continue;
+            }
+            $ofRecord = $drawn['table'] || isset($this->_known[self::LOADED]['k'][$field]);
+            if ($this->_actionSetMarks($field) || ($ofRecord && $this->_openedOtherRecord($field))) {
+                $ops[] = ['op' => 'choice_marks', 'name' => $field, 'items' => $drawn['items']];
+            }
+        }
+
+        return $ops;
+    }
+
+    /**
+     * As marcas com que o campo foi desenhado depois de uma ação que abriu
+     * outro registro; null quando as do formulário já são as certas.
+     *
+     * @return list<string>|null
+     */
+    public function choiceOfOtherRecord(string $field): ?array
+    {
+        $drawn = $this->_choicesDrawn[$field] ?? null;
+
+        return $drawn !== null && $drawn['table'] && $this->_action !== null && $this->_openedOtherRecord($field)
+            ? array_column($drawn['items'], 'value') : null;
+    }
+
+    /**
+     * A resposta levou ao navegador as marcas que o render desenhou: viram a
+     * base do Salvar. Numa recarga da lista (`$reloaded`, as marcas dela), só
+     * quando a ação abriu outro registro e as marcas são essas mesmas.
+     */
+    public function choiceDelivered(string $field, ?array $reloaded = null): void
+    {
+        $drawn = $this->_choicesDrawn[$field] ?? null;
+        if ($drawn === null || ($reloaded !== null && ($this->_action === null || !$this->_openedOtherRecord($field)
+            || array_diff(array_column($drawn['items'], 'value'), self::_markKeys($reloaded))
+            || count($drawn['items']) !== count($reloaded)))) {
+            return;
+        }
+        unset($this->_choicesDrawn[$field]);
+        $this->_deliverRendered($field);
+    }
+
+    /**
+     * As células do checklist `$field` estão sendo desenhadas para outro
+     * registro? As ações por linha não têm nome no formulário da tela: o que
+     * ele guarda delas é o que o navegador mandou do registro anterior.
+     *
+     * A tela que guarda o registro aberto em outra propriedade (`$clienteId`)
+     * não diz que ele trocou: nela, a ação que informou as marcas do checklist
+     * recomeça as células também.
+     */
+    public function cellsOfOtherRecord(?string $field): void
+    {
+        $this->_drawingCells   = $field !== null;
+        $this->_cellsOfAnother = $field !== null && $this->_action !== null && ($this->_openedOtherRecord($field)
+            || ($this->_action['to'] === '' && isset($this->_action['asked'][$field])));
+    }
+
+    /** O valor que o formulário guarda para `$field` é de uma linha do registro anterior? */
+    public function isStaleCell(string $field): bool
+    {
+        return $this->_cellsOfAnother && !$this->_actionSetMarks($field);
+    }
+
+    /**
+     * A recarga de `$field` vai para o navegador: o que este render leu do
+     * banco para ele passa a ser a base do Salvar, como no HTML entregue
+     * (renderDelivered). A ligação do registro aberto que a lista da op não
+     * oferece não aparece na tela, não volta marcada no Salvar, e ninguém a
+     * desmarcou (como MARK_NOT_DRAWN): fica fora da base.
+     *
+     * Trocar a lista com o MESMO registro aberto (campo dependente) não relê
+     * nada e não passa por aqui: vale o que a lista nova oferece.
+     *
+     * @internal chamado por MadComponent::_noteResponseOps(), antes do marksDelivered()
+     */
+    public function checklistReloaded(string $field, mixed $items, mixed $selected): void
+    {
+        $key = $this->_checklistsDrawn[$field]['key'] ?? '';
+        unset($this->_checklistsDrawn[$field]);
+        if ($field === '' || $key === '' || !is_array($items)) {
+            return;
+        }
+        if (isset($this->_renderingOffered[$field])) {
+            $this->_openDeclared();
+            $this->_known[self::DECLARED]['q'][$field] = $this->_renderingOffered[$field];
+            unset($this->_renderingOffered[$field]);
+        }
+        $fresh = isset($this->_rendering[$field]) && empty($this->_rendering[$field]['add']);
+        $this->_deliverRendered($field);
+
+        $offered = [];
+        foreach ($items as $item) {
+            $value = is_array($item) ? ($item[$key] ?? null) : (is_object($item) ? ($item->$key ?? null) : null);
+            if ($value === null) {
+                return; // itens sem a chave: não dá para saber o que a lista oferece
+            }
+            $offered[] = $value;
+        }
+        $offered = array_fill_keys(self::_markKeys($offered), true);
+        if ($fresh && isset($this->_known[$field]['k'])) {
+            $this->_known[$field]['k'] = array_intersect_key($this->_known[$field]['k'], $offered);
+        }
+        if ($selected === null) {
+            return;
+        }
+
+        // As marcas que o código leu nesta requisição para esta lista: são as
+        // da op, e nenhuma outra lista lida tem as mesmas.
+        $chosen  = self::_markKeys($selected);
+        $matches = [];
+        foreach ($this->_rendering as $name => $loaded) {
+            if (!str_starts_with((string) $name, self::MARKS) || !is_array($loaded['k'] ?? null)) {
+                continue;
+            }
+            $marks = array_map('strval', array_keys($loaded['k']));
+            if (count($marks) === count($chosen) && !array_diff($marks, $chosen)) {
+                $matches[] = (string) $name;
+            }
+        }
+        if (count($matches) !== 1) {
+            return;
+        }
+        foreach (array_keys($this->_rendering[$matches[0]]['k']) as $mark) {
+            $this->_rendering[$matches[0]]['k'][$mark] = isset($offered[(string) $mark]) ? '' : self::MARK_NOT_DRAWN;
         }
     }
 
@@ -9630,9 +10008,17 @@ class MadForm
      *   // Combo com placeholder
      *   $this->form->setItems('cidade_id', $cidades, null, '— Selecione —');
      *
+     * Checklist e campos de várias escolhas: sem o terceiro parâmetro, só a
+     * lista troca, e continua marcado o que a pessoa marcou, pela CHAVE
+     * do item. Quando a mesma chave passa a ser outro item (a posição da linha,
+     * uma lista montada na hora), diga as marcas novas, ou `[]` para a lista
+     * chegar sem nenhuma:
+     *
+     *   $this->form->setItems('linhas', $linhasDoArquivo, []);
+     *
      * @param string              $field       Nome do campo
      * @param array               $items       Mapa [value => label]
-     * @param string|array|null   $selected    Valor(es) a pré-selecionar
+     * @param string|array|null   $selected    Valor(es) a pré-selecionar (`[]` = nenhum)
      * @param string|null         $placeholder Texto da option vazia (apenas combo)
      */
     public function setItems(string $field, array $items, string|array|null $selected = null, ?string $placeholder = null): void
@@ -9661,6 +10047,7 @@ class MadForm
 
         if ($selected !== null) {
             $this->fields[$field] = $selected;
+            $this->_choiceSetNow[$field] = true;
             $this->_dataCache = null;
         }
     }
@@ -11466,19 +11853,29 @@ class MadForm
             $this->_applyHandBase((string) $name);
         }
 
-        foreach ($this->_rendering as $name => $entry) {
-            $name = (string) $name;
-            if (!empty($entry['add']) && $this->_knownFor($name, $entry['p']) !== null) {
-                // Só acrescenta: as marcas do registro (`u`) ficam como estão.
-                $this->_known[$name]['k'] = $this->_known[$name]['k'] + $entry['k'];
-            } else {
-                $this->_remember($name, $entry['p'], $entry['k']);
-                if (array_key_exists('v', $entry) && isset($this->_known[$name])) {
-                    $this->_known[$name]['v'] = (string) $entry['v'];
-                }
-            }
+        foreach (array_keys($this->_rendering) as $name) {
+            $this->_deliverRendered((string) $name);
         }
         $this->_rendering = [];
+    }
+
+    /** O que este render desenhou para `$name` vira o que o formulário entregou. */
+    private function _deliverRendered(string $name): void
+    {
+        $entry = $this->_rendering[$name] ?? null;
+        unset($this->_rendering[$name]);
+        if ($entry === null) {
+            return;
+        }
+        if (!empty($entry['add']) && $this->_knownFor($name, $entry['p']) !== null) {
+            // Só acrescenta: as marcas do registro (`u`) ficam como estão.
+            $this->_known[$name]['k'] = $this->_known[$name]['k'] + $entry['k'];
+        } else {
+            $this->_remember($name, $entry['p'], $entry['k']);
+            if (array_key_exists('v', $entry) && isset($this->_known[$name])) {
+                $this->_known[$name]['v'] = (string) $entry['v'];
+            }
+        }
     }
 
     // ── Campos gravados na própria coluna: o que o campo entregou ────────────

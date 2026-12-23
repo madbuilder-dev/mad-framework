@@ -52,11 +52,17 @@
     $reqStar     = $required ? ' <span class="mad-required">*</span>' : '';
     $horizontal  = ($orientation === 'horizontal');
 
-    // Normalize selected to array of strings
-    if (is_string($selected)) {
-        $selected = $selected !== '' ? explode(',', $selected) : [];
+    // Sem `selected` na tag, vale a ordem do registro aberto (MadForm fill),
+    // como no <mad-sort-list-field>: a edição abria na ordem da consulta, e o
+    // Salvar gravava essa ordem por cima.
+    if (empty($selected) && $name) {
+        $_ctx = \Mad\Component\MadRenderContext::current();
+        if (array_key_exists($name, $_ctx)) {
+            $selected = $_ctx[$name];
+        }
     }
-    $selected = array_map('strval', (array)$selected);
+    // Lista de strings: por vírgula, JSON ('["c","a"]') ou array.
+    $selected = \Mad\Form\MadForm::selectionKeys($selected, ',');
 
     // :filters (array DSL) → Query Builder interno (100% builder-native) → caminho :query.
     if (!\Mad\Database\QuerySource::isQuery($query) && !empty($filters) && $model) {
@@ -119,6 +125,8 @@
             $orderedItems[(string)$k] = $v;
         }
     }
+    // O que uma ação que só muda a seleção leva ao navegador (ver MadForm::choiceMarks).
+    \Mad\Component\MadRenderContext::choiceContent($name, $orderedItems, array_keys($orderedItems));
 
     \Mad\Form\MadFormRegistry::register($name, 'sort-list', [
         'label'    => strip_tags($label),

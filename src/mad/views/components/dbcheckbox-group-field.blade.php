@@ -93,7 +93,7 @@
     // esvaziava a coluna. Em mode=table é o que mantém, num redesenho completo,
     // o que o usuário marcou e desmarcou e ainda não salvou: só sem seleção no
     // formulário (a tela abrindo) as ligações são lidas do banco, logo abaixo.
-    if (empty($selected) && $name) {
+    if (empty($selected) && $name && !\Mad\Component\MadRenderContext::valueOfOtherRecord($name, ($mode ?? '') === 'table')) {
         $_ctx = \Mad\Component\MadRenderContext::current();
         if (array_key_exists($name, $_ctx)) {
             $selected = $_ctx[$name];
@@ -103,7 +103,7 @@
     // formulário guarda o que este campo entregou marcado, e o Salvar só
     // desmarca o que consta lá (ver MadForm::pivotLoaded / pivotShown).
     $__pivotNotice = null;
-    if ($mode === 'table' && empty($selected) && $pivotModel && $itemKey) {
+    if ($mode === 'table' && empty($selected) && $pivotModel && $itemKey && !\Mad\Component\MadRenderContext::marksClearedByAction($name)) {
         $selected = \Mad\Component\MadRenderContext::loadPivotSelected($pivotModel, $foreignKey, $itemKey, $database, $name);
         $__pivotNotice = \Mad\Component\MadRenderContext::pivotLoadNotice($name);
     }
@@ -206,6 +206,8 @@
     if ($mode !== 'table' && $mode !== 'manual') {
         \Mad\Component\MadRenderContext::selectionRendered($name, $selected, array_keys($options), $separator);
     }
+    // O que uma ação que só muda a seleção leva ao navegador (ver MadForm::choiceMarks).
+    \Mad\Component\MadRenderContext::choiceContent($name, $options, $selected, $mode === 'table');
     $_dimStyle = \Mad\Support\CssUnits::dim($width ?? '', $maxWidth ?? '', $labelGap ?? '') . \Mad\Support\CssUnits::labelStyle($labelColor ?? '', $labelSize ?? '', $labelWeight ?? '', $labelItalic ?? false);
 @endphp
 {{-- Formulário em leitura (fw#498, fórum #394): rótulo e valor no lugar do controle. --}}

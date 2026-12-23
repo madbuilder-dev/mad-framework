@@ -2967,7 +2967,7 @@ const Mad = {
                 }
 
                 case 'reload_checkbox_group': {
-                    const wrap = document.querySelector(`.mad-checkbox-group[data-mad-model="${op.name}"]`);
+                    const wrap = this._opTarget(`.mad-checkbox-group[data-mad-model="${op.name}"]`, scope);
                     if (!wrap) break;
                     const sel = (op.selected || []).map(String);
                     // break-items: os espaçadores de quebra são filhos do container
@@ -3013,7 +3013,7 @@ const Mad = {
                 }
 
                 case 'reload_multi_entry': {
-                    const sel = document.querySelector(`select[name="${op.name}[]"][data-mad-multientry]`);
+                    const sel = this._opTarget(`select[name="${op.name}[]"][data-mad-multientry]`, scope);
                     if (!sel) break;
                     const selected = (op.selected || []).map(String);
 
@@ -3033,7 +3033,7 @@ const Mad = {
                 }
 
                 case 'reload_sort_list': {
-                    const wrap = document.querySelector(`[data-mad-sort-list="${op.name}"]`);
+                    const wrap = this._opTarget(`[data-mad-sort-list="${op.name}"]`, scope);
                     if (!wrap) break;
                     const selected = (op.selected || []).map(String);
                     const itemsMap = new Map();
@@ -3077,15 +3077,49 @@ const Mad = {
                     break;
                 }
 
+                case 'choice_marks': {
+                    // Só a seleção mudou: as opções, o visual e a busca do campo ficam.
+                    const box = this._opTarget(`.mad-checkbox-group[data-mad-model="${op.name}"], select[multiple][name="${op.name}[]"], [data-mad-sort-list="${op.name}"]`, scope);
+                    if (!box) break;
+                    const marks = (op.items || []).map(i => String(i.value));
+                    if (box.tagName === 'SELECT') {
+                        // Busca no servidor: a opção marcada pode ainda não estar no campo.
+                        (op.items || []).forEach(i => {
+                            if (!Array.from(box.options).some(o => o.value === String(i.value))) box.add(new Option(i.label, i.value));
+                        });
+                        Array.from(box.options).forEach(o => { o.selected = marks.includes(o.value); });
+                        if (box._madSelect) box._madSelect.refreshOptions(true);
+                    } else if (box.hasAttribute('data-mad-sort-list')) {
+                        const rows = Array.from(box.children);
+                        marks.forEach(v => { const row = rows.find(r => r.dataset && r.dataset.key === v); if (row) box.appendChild(row); });
+                    } else {
+                        box.querySelectorAll('input[type="checkbox"]').forEach(c => { c.checked = marks.includes(String(c.value)); });
+                    }
+                    // As condições da tela acompanham; o On Change do campo, não:
+                    // ninguém escolheu nada.
+                    const ev = new Event('change', { bubbles: true });
+                    ev.madFromServer = true;
+                    ev.madSameValue = true;
+                    box.dispatchEvent(ev);
+                    break;
+                }
+
                 case 'reload_checklist': {
-                    const wrap = document.querySelector(`[data-mad-checklist="${op.name}"]`);
+                    // Da tela que respondeu: com outra tela aberta atrás e o mesmo
+                    // nome de campo, a primeira da página recebia as marcas dela.
+                    const wrap = this._opTarget(`[data-mad-checklist="${op.name}"]`, scope);
                     if (!wrap) break;
-                    // Acessa o x-data="madChecklist(...)" via Alpine e substitui items/ids
+                    // Os itens e as marcas são estado do x-data="madChecklist(...)".
+                    // Até a 5.430.8 as marcas iam para `data.ids`, que o componente
+                    // não lê: a lista ficava com as marcas do registro anterior e o
+                    // Salvar as gravava neste (fórum #650).
                     if (window.Alpine && typeof Alpine.$data === 'function') {
                         const data = Alpine.$data(wrap);
-                        if (data) {
+                        if (data && typeof data.reloadMarks === 'function') {
+                            data.reloadMarks(op.items, op.keep_marks ? null : op.selected || []);
+                        } else if (data) {
                             data.items = op.items || [];
-                            data.ids   = (op.selected || []).map(String);
+                            if (!op.keep_marks) data.checkedIds = (op.selected || []).map(String);
                         }
                     }
                     break;

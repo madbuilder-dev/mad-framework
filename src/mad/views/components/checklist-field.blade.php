@@ -47,7 +47,10 @@
     // Auto-resolve selected do MadRenderContext (MadForm fill)
     if (empty($selected) && $name) {
         $_ctx = \Mad\Component\MadRenderContext::current();
-        if (array_key_exists($name, $_ctx)) {
+        // Tabela de ligação e a ação abriu outro registro: as marcas que o
+        // formulário guarda são do anterior; as deste vêm do banco, abaixo.
+        $_other = $mode === 'table' && \Mad\Component\MadRenderContext::dropMarksOfOtherRecord($name);
+        if (!$_other && array_key_exists($name, $_ctx)) {
             $selected = $_ctx[$name];
         }
     }
@@ -55,7 +58,7 @@
     // formulário guarda o que este campo entregou marcado, e o Salvar só
     // desmarca o que consta lá (ver MadForm::pivotLoaded / pivotShown).
     $__pivotNotice = null;
-    if ($mode === 'table' && empty($selected) && $pivotModel && $itemKey) {
+    if ($mode === 'table' && empty($selected) && $pivotModel && $itemKey && !\Mad\Component\MadRenderContext::marksClearedByAction($name)) {
         $selected = \Mad\Component\MadRenderContext::loadPivotSelected($pivotModel, $foreignKey, $itemKey, $database, $name);
         $__pivotNotice = \Mad\Component\MadRenderContext::pivotLoadNotice($name);
     }
@@ -102,6 +105,7 @@
     // `_renderedKey` na coluna. O foreach abaixo lê esse campo via x-html.
     // O índice no nome da chave evita conflito quando a `key` contém
     // caracteres como `{`, `}` ou espaços que quebrariam a expressão Alpine.
+    \Mad\Component\MadRenderContext::checklistCells($name);
     foreach ($columns as $_idx => &$_col) {
         $_colKey = $_col['key'] ?? '';
         $_tf     = $_col['transform'] ?? null;
@@ -163,6 +167,7 @@
         }
     }
     unset($_col);
+    \Mad\Component\MadRenderContext::checklistCells(null);
 
     // mode=table: o que vai MARCADO para o navegador é a base do Salvar.
     if ($mode === 'table' && $pivotModel && $itemKey) {
@@ -181,6 +186,8 @@
     if ($mode !== 'table') {
         \Mad\Component\MadRenderContext::checklistRendered($name, $selected, array_column($normalizedItems, $idCol), (string) $label, $optionsSource ?? null);
     }
+    // O que a recarga por uma ação leva (ver MadForm::checklistReloads).
+    \Mad\Component\MadRenderContext::checklistContent($name, $normalizedItems, $selected, (string) $idCol, $mode === 'table');
 
     $itemsJson    = json_encode($normalizedItems, JSON_UNESCAPED_UNICODE);
     $selectedJson = json_encode($selected);
