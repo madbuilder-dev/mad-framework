@@ -9,6 +9,43 @@
 return [
     'mad' => [
 
+        // Primeira entrada com Google ou Microsoft numa conta que já tem senha.
+        'social_link' => [
+            'title'           => 'Ligar sua conta ao :provider',
+            'intro'           => 'Já existe uma conta com o e-mail :email, e ela tem uma senha. Digite essa senha para ligar a conta ao :provider. Só pedimos isto uma vez.',
+            'password'        => 'Senha da conta',
+            'submit'          => 'Ligar e entrar',
+            'forgot'          => 'Não sei a senha ou não criei esta conta',
+            'cancel'          => 'Cancelar',
+            'back'            => 'Voltar',
+            'proceed'         => 'Continuar',
+            'wrong'           => 'Senha incorreta. Tente de novo ou escolha “Não sei a senha”.',
+            'throttled'       => 'Muitas tentativas. Espere :minutes min ou escolha “Não sei a senha”.',
+            'expired'         => 'O tempo para concluir acabou. Entre com o :provider de novo.',
+            'failed'          => 'Não foi possível concluir. Fale com o administrador do sistema.',
+            'reset_title'     => 'Entrar sem a senha antiga',
+            'reset_text'      => 'A senha atual deixa de valer, e os outros aparelhos saem da conta. Aplicativos e integrações que entram com essa senha também param. Você pode criar outra senha depois, em Minha conta.',
+            'mail_title'      => 'Crie uma senha nova',
+            'mail_text'       => 'Vamos mandar um link para :email. Crie a senha por ele e entre com o :provider de novo. Até lá, nada muda na conta. Quando você criar a senha, os outros aparelhos saem da conta.',
+            'mail_send'       => 'Enviar link',
+            'mail_none'       => 'Este sistema não envia e-mails. Peça ao administrador um link para criar a senha.',
+            'mail_sent'       => 'O link chega em :email em alguns minutos. Crie a senha por ele e entre com o :provider de novo.',
+            'mail_done'       => 'Ir para a tela de entrada',
+            'keys_title'      => 'Chaves que abrem esta conta',
+            'keys_text'       => 'Estas chaves continuam ativas. Se você não reconhece alguma, remova. A integração que usa uma chave removida para de funcionar.',
+            'keys_changed'    => 'A lista de chaves mudou. Confira de novo.',
+            'keys_keep'       => 'Manter todas',
+            'keys_remove'     => 'Remover todas',
+            'key_created'     => 'Criada em',
+            'key_used'        => 'Último uso',
+            'key_api'         => 'Chave da API',
+            'key_mcp'         => 'Token MCP',
+            'key_unused'      => 'Nunca usada',
+            'key_untracked'   => 'Uso não registrado',
+            'notice_subject'  => 'A senha da sua conta foi retirada',
+            'notice_text'     => 'Olá. A senha da sua conta em :app foi retirada por segurança. Você continua entrando com o :provider. Para criar outra senha, abra Minha conta ou use “Redefinir senha” na tela de entrada.',
+        ],
+
         'btn' => [
             'refresh'   => 'Atualizar',
             'clear'     => 'Limpar',

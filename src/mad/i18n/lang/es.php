@@ -9,6 +9,43 @@
 return [
     'mad' => [
 
+        // Primeira entrada com Google ou Microsoft numa conta que já tem senha.
+        'social_link' => [
+            'title'           => 'Vincular tu cuenta a :provider',
+            'intro'           => 'Ya existe una cuenta con el correo :email, y tiene una contraseña. Escríbela para vincular la cuenta a :provider. Solo lo pedimos una vez.',
+            'password'        => 'Contraseña de la cuenta',
+            'submit'          => 'Vincular y entrar',
+            'forgot'          => 'No sé la contraseña o no creé esta cuenta',
+            'cancel'          => 'Cancelar',
+            'back'            => 'Volver',
+            'proceed'         => 'Continuar',
+            'wrong'           => 'Contraseña incorrecta. Inténtalo de nuevo o elige “No sé la contraseña”.',
+            'throttled'       => 'Demasiados intentos. Espera :minutes min o elige “No sé la contraseña”.',
+            'expired'         => 'Se acabó el tiempo para terminar. Entra con :provider de nuevo.',
+            'failed'          => 'No se pudo completar. Habla con el administrador del sistema.',
+            'reset_title'     => 'Entrar sin la contraseña antigua',
+            'reset_text'      => 'La contraseña actual deja de servir y los demás dispositivos salen de la cuenta. Las aplicaciones e integraciones que entran con esa contraseña también se detienen. Puedes crear otra contraseña después, en Mi cuenta.',
+            'mail_title'      => 'Crea una contraseña nueva',
+            'mail_text'       => 'Enviaremos un enlace a :email. Crea la contraseña con él y entra con :provider de nuevo. Hasta entonces, nada cambia en la cuenta. Cuando crees la contraseña, los demás dispositivos salen de la cuenta.',
+            'mail_send'       => 'Enviar enlace',
+            'mail_none'       => 'Este sistema no envía correos. Pide al administrador un enlace para crear la contraseña.',
+            'mail_sent'       => 'El enlace llegará a :email en unos minutos. Crea la contraseña con él y entra con :provider de nuevo.',
+            'mail_done'       => 'Ir a la pantalla de entrada',
+            'keys_title'      => 'Claves que abren esta cuenta',
+            'keys_text'       => 'Estas claves siguen activas. Si no reconoces alguna, elimínalas. La integración que usa una clave eliminada deja de funcionar.',
+            'keys_changed'    => 'La lista de claves cambió. Revísala de nuevo.',
+            'keys_keep'       => 'Mantener todas',
+            'keys_remove'     => 'Eliminar todas',
+            'key_created'     => 'Creada el',
+            'key_used'        => 'Último uso',
+            'key_api'         => 'Clave de API',
+            'key_mcp'         => 'Token MCP',
+            'key_unused'      => 'Nunca usada',
+            'key_untracked'   => 'Uso no registrado',
+            'notice_subject'  => 'Se quitó la contraseña de tu cuenta',
+            'notice_text'     => 'Hola. La contraseña de tu cuenta en :app se quitó por seguridad. Sigues entrando con :provider. Para crear otra contraseña, abre Mi cuenta o usa “Restablecer contraseña” en la pantalla de entrada.',
+        ],
+
         'btn' => [
             'refresh'   => 'Actualizar',
             'clear'     => 'Limpiar',

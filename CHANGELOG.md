@@ -12,6 +12,17 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.430.10] — 2026-12-23
+
+### Melhorias
+
+- **Autenticação:** login com Google ou Microsoft mais seguro. Na primeira entrada, a conta que já tem senha pede essa senha uma vez, para ligar as duas formas de entrar.
+- **Autenticação:** quem não souber a senha escolhe "Não sei a senha" e segue pela tela.
+
+### Atenção
+
+- **Autenticação:** a atualização cria três colunas na tabela de usuários. Se o banco não permitir, rode a migração com um usuário que possa criar colunas.
+
 ## [5.430.9] — 2026-12-23
 
 ### Correções

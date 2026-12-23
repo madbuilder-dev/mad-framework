@@ -41,6 +41,11 @@ class MadAuthenticate
                 return $this->deny($request);
             }
 
+            // Senha retirada no login social: as sessões abertas antes caem.
+            if ($this->enforceAccountCut()) {
+                return $this->deny($request);
+            }
+
             $this->bridgeGuard();
             $this->refreshStalePermissions();
 
@@ -284,6 +289,20 @@ class MadAuthenticate
         } catch (\Throwable) {
             return false;
         }
+    }
+
+    /** A leitura é a mesma do enforceSessionUser: não há consulta a mais. */
+    private function enforceAccountCut(): bool
+    {
+        if (! \Mad\Security\SocialAccountLink::sessionEnded()) {
+            return false;
+        }
+        $token = session()->token();
+        session()->flush();
+        session(['_token' => $token]);
+        session()->save();
+
+        return true;
     }
 
     private function resolveClass(Request $request): string

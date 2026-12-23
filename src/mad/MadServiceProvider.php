@@ -254,6 +254,7 @@ class MadServiceProvider extends ServiceProvider
         $this->bootVibePreview();
         $this->bootApiRequestLog();
         $this->bootAppNotFound();
+        $this->bootSocialAccountLink();
         self::applyTrustedProxies(config('mad.trusted_proxies', \Mad\Support\MadEnv::get('TRUSTED_PROXIES')));
     }
 
@@ -268,6 +269,19 @@ class MadServiceProvider extends ServiceProvider
         $router = $this->app->make(\Illuminate\Routing\Router::class);
         if (! in_array(\Mad\Http\Middleware\LogApiRequest::class, $router->getMiddlewareGroups()['api'] ?? [], true)) {
             $router->pushMiddlewareToGroup('api', \Mad\Http\Middleware\LogApiRequest::class);
+        }
+    }
+
+    /**
+     * Primeira entrada com Google ou Microsoft numa conta que já tem senha. No
+     * fim do grupo `web`, depois da sessão e do CSRF, e registrado aqui: vale
+     * para o app que só atualizou o framework.
+     */
+    private function bootSocialAccountLink(): void
+    {
+        $router = $this->app->make(\Illuminate\Routing\Router::class);
+        if (! in_array(\Mad\Http\Middleware\LinkSocialAccount::class, $router->getMiddlewareGroups()['web'] ?? [], true)) {
+            $router->pushMiddlewareToGroup('web', \Mad\Http\Middleware\LinkSocialAccount::class);
         }
     }
 

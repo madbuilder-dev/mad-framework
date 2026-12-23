@@ -12,6 +12,43 @@
 return [
     'mad' => [
 
+        // Primeira entrada com Google ou Microsoft numa conta que já tem senha.
+        'social_link' => [
+            'title'           => 'Link your account to :provider',
+            'intro'           => 'There is already an account with the email :email, and it has a password. Enter that password to link the account to :provider. We only ask this once.',
+            'password'        => 'Account password',
+            'submit'          => 'Link and sign in',
+            'forgot'          => 'I don\'t know the password or didn\'t create this account',
+            'cancel'          => 'Cancel',
+            'back'            => 'Back',
+            'proceed'         => 'Continue',
+            'wrong'           => 'Incorrect password. Try again or choose “I don\'t know the password”.',
+            'throttled'       => 'Too many attempts. Wait :minutes min or choose “I don\'t know the password”.',
+            'expired'         => 'The time to finish has run out. Sign in with :provider again.',
+            'failed'          => 'This could not be completed. Contact the system administrator.',
+            'reset_title'     => 'Sign in without the old password',
+            'reset_text'      => 'The current password stops working, and other devices are signed out. Apps and integrations that sign in with that password also stop. You can create another password later, in My account.',
+            'mail_title'      => 'Create a new password',
+            'mail_text'       => 'We will send a link to :email. Use it to create the password, then sign in with :provider again. Until then, nothing changes in the account. When you create the password, other devices are signed out.',
+            'mail_send'       => 'Send link',
+            'mail_none'       => 'This system does not send emails. Ask the administrator for a link to create the password.',
+            'mail_sent'       => 'The link will reach :email in a few minutes. Use it to create the password, then sign in with :provider again.',
+            'mail_done'       => 'Go to the sign-in screen',
+            'keys_title'      => 'Keys that open this account',
+            'keys_text'       => 'These keys are still active. If you don\'t recognize one, remove them. An integration that uses a removed key stops working.',
+            'keys_changed'    => 'The list of keys has changed. Check it again.',
+            'keys_keep'       => 'Keep all',
+            'keys_remove'     => 'Remove all',
+            'key_created'     => 'Created on',
+            'key_used'        => 'Last used',
+            'key_api'         => 'API key',
+            'key_mcp'         => 'MCP token',
+            'key_unused'      => 'Never used',
+            'key_untracked'   => 'Usage not recorded',
+            'notice_subject'  => 'Your account password was removed',
+            'notice_text'     => 'Hello. The password of your account at :app was removed for security. You still sign in with :provider. To create another password, open My account or use “Reset password” on the sign-in screen.',
+        ],
+
         // Generic buttons / actions
         'btn' => [
             'refresh'   => 'Refresh',
