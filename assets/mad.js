@@ -2438,7 +2438,7 @@ const Mad = {
             if (gridsBehind.length && typeof MadWire !== 'undefined' && MadWire && typeof MadWire.refresh === 'function') {
                 gridsBehind.forEach((el) => {
                     if (el.isConnected === false) return;
-                    try { MadWire.refresh(el); } catch (e) { console.error('[Mad] grade atrás da camada:', e); }
+                    try { MadWire.refreshBehind(el); } catch (e) { console.error('[Mad] grade atrás da camada:', e); }
                 });
             }
         }
@@ -2450,7 +2450,8 @@ const Mad = {
      * `refreshScreen`, redirect): as telas com listagem POR TRÁS da camada
      * relêem, como o `<mad-calendar>` já fazia (fw#519) — também a listagem
      * de outra camada aberta por baixo (fórum #591). Fechar sem gravar
-     * (Cancelar, sem aviso de sucesso) não relê nada.
+     * (Cancelar, sem aviso de sucesso) não relê nada. Tela com formulário relê
+     * só as listas ({@see MadWire.refreshBehind}, fórum #519).
      */
     _gridsBehindToRefresh(ops, scope) {
         if (!Array.isArray(ops) || !scope || !scope.closest) return [];

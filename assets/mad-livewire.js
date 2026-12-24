@@ -1412,9 +1412,123 @@ const MadWire = (() => {
         if (gridsBehind.length) {
             Promise.all(applied).then(() => gridsBehind.forEach((el) => {
                 if (el.isConnected === false) return;
-                try { _request(el); } catch (e) { console.error('[MadWire] grade atrás da camada:', e); }
+                try { _refreshBehind(el); } catch (e) { console.error('[MadWire] grade atrás da camada:', e); }
             }));
         }
+    }
+
+    // ── Releitura da tela de trás (fórum #519) ───────────────────────────────
+
+    // Tem o que a pessoa preenche? Fora da conta: os filtros da listagem e os
+    // controles da própria grade. O formulário aberto NUMA LINHA dela conta: é
+    // outro componente.
+    const _FILL_SEL = 'form[data-mad-submit], [data-mad-block-form], [data-mad-df-name], [data-mad-fl-name], [data-mad-model]';
+    // `onReload` é o Buscar do filtro escrito na tela da listagem (MadDataGrid),
+    // mas nada impede um cadastro de usar o nome. Com Detail Form, lista de
+    // campos ou arquivo dentro, é cadastro; nos demais, a tela só é redesenhada
+    // se ninguém mexeu nela com o pedido no ar (`opts.typed`).
+    function _isReloadForm(form) {
+        return !!form && /^\s*onReload\s*(\(|$)/.test(form.getAttribute('data-mad-submit') || '')
+            && !form.querySelector('[data-mad-df-name], [data-mad-fl-name], input[type="file"]');
+    }
+    function _isFilterForm(form) { return MadOverlayEsc._isFilter(form) || _isReloadForm(form); }
+    function _hasFillable(el) {
+        return Array.from(el.querySelectorAll(_FILL_SEL)).some(n => {
+            const grid = n.closest('.mad-dg-wrap');
+            return !_isFilterForm(n.closest('form[data-mad-submit]'))
+                && !(_isDataGrid(grid) && grid.closest('[mad-component]') === n.closest('[mad-component]'));
+        });
+    }
+    // `.mad-dg-wrap` de listagem — a tabela do Detail Form usa a mesma classe.
+    function _isDataGrid(wrap) { return !!wrap && !wrap.closest('[data-mad-df-name]'); }
+
+    /**
+     * Uma camada gravou e fechou por cima de `el` (Mad._gridsBehindToRefresh).
+     *
+     * Tela só de listagem: relê inteira, como sempre. Tela com formulário: relê
+     * SÓ as listas. Redesenhar o formulário desfazia o preenchimento do combo e
+     * apagava o arquivo escolhido, o item meio digitado no Detail Form e tudo o
+     * que a pessoa fez com o pedido no ar (fórum #519):
+     *   - listagem que é um componente próprio (<mad-grid model>, tela embutida):
+     *     relê esse componente;
+     *   - listagem desenhada pela própria tela do formulário: o servidor
+     *     redesenha a tela e só a listagem é trocada;
+     *   - Detail Form: as linhas são da pessoa e ficam; o servidor resolve de
+     *     novo só as colunas de exibição (o nome do registro relacionado).
+     * Listagem com um formulário aberto numa linha não relê: trocá-la o levaria.
+     */
+    function _refreshBehind(el) {
+        if (!_hasFillable(el)) {
+            const reload = Array.from(el.querySelectorAll('form[data-mad-submit]')).some(_isReloadForm);
+            return Promise.all([reload ? _request(el, '', [], {}, null, { typed: MadOverlayEsc.snapshot(el) }) : _request(el)]);
+        }
+        const comps = [];
+        el.querySelectorAll('.mad-dg-wrap').forEach(w => {
+            const c = _isDataGrid(w) && !_hasFillable(w) ? w.closest('[mad-component]') : null;
+            if (c && !comps.includes(c)) comps.push(c);
+        });
+        const partial = comps.filter(_hasFillable);
+        const whole   = comps.filter(c => !partial.includes(c));
+        const runs = partial.map(c => _request(c, '', [], {}, null, { onlyGrids: true }))
+            .concat(whole.filter(c => !whole.some(o => o !== c && o.contains(c))).map(c => _request(c)));
+        el.querySelectorAll('[data-mad-df-name]').forEach(df => {
+            if (!whole.some(c => c.contains(df))) runs.push(_refreshDetailDisplay(df));
+        });
+        return Promise.all(runs);
+    }
+
+    // Colunas de exibição das linhas do Detail Form, pelo mesmo pedido do
+    // Adicionar (`_madDfResolveDisplay`): a resposta casa por `__id` e não
+    // cria, apaga nem altera linha. 1000 = MadComponentHandler::DF_BATCH_MAX.
+    function _refreshDetailDisplay(df) {
+        const wrapper = df.closest('[mad-component]');
+        const ad = window.Alpine && typeof Alpine.$data === 'function' ? Alpine.$data(df) : null;
+        if (!wrapper || !ad || !Array.isArray(ad.rows) || typeof ad._displayCols !== 'function') return Promise.resolve();
+        if (!ad._displayCols().length && !(typeof ad._fmtCols === 'function' && ad._fmtCols().length)) return Promise.resolve();
+        const rows = ad.rows.filter(r => r && r.__id).map(r => ({ row_id: r.__id, row: { ...r } }));
+        // Item mudado com o pedido no ar: o nome que chega é o do registro que
+        // ele TINHA. Fica de fora — a edição já pediu o dele.
+        const cols = ad._displayCols().concat('__fmt');
+        const sign = row => JSON.stringify(Object.keys(row).filter(k => !cols.includes(k)).sort().map(k => [k, row[k]]));
+        const sent = new Map(rows.map(r => [r.row_id, sign(r.row)]));
+        const skipOp = op => {
+            const now = op.op === 'df_display' ? ad.rows.find(r => r && r.__id === op.rowId) : null;
+            return !!now && sign(now) !== sent.get(op.rowId);
+        };
+        const runs = [];
+        for (let i = 0; i < rows.length; i += 1000) {
+            runs.push(_request(wrapper, '_madDfResolveDisplay', [{ detail: df.getAttribute('data-mad-df-name'), rows: rows.slice(i, i + 1000) }],
+                {}, null, { skipOp }));
+        }
+        return Promise.all(runs);
+    }
+
+    // Resposta completa da qual só as listagens desenhadas pelo próprio `wrapper`
+    // são aplicadas. O formulário fica como está e, com ele, o `mad-state` que o
+    // desenhou (o novo diria que a tela já mostra o que ela não mostra) e as ops
+    // (um `set()` no render escreveria no campo). A listagem é casada pela chave
+    // + a posição, como em Mad._expandCapture.
+    function _swapGrids(wrapper, html) {
+        const temp = document.createElement('div');
+        temp.innerHTML = html;
+        const fresh = temp.firstElementChild;
+        if (!fresh) return;
+        const own = root => Mad._outerGridWraps(root)
+            .filter(g => _isDataGrid(g.w) && !_hasFillable(g.w) && g.w.closest('[mad-component]') === root);
+        const next = own(fresh);
+        own(wrapper).forEach(g => {
+            const n = next.find(x => x.key === g.key && x.idx === g.idx);
+            if (!n) return;
+            const ui = Mad.captureUiState(g.w);
+            g.w.replaceWith(n.w);
+            _initLoadingElements(n.w);
+            _execScripts(n.w);
+            if (typeof _madRewriteAlpineAttrs === 'function') _madRewriteAlpineAttrs(n.w);
+            if (window.Alpine) try { Alpine.initTree(n.w); } catch {}
+            if (typeof _madLucide === 'function')               _madLucide();
+            if (typeof _madEnergizeFields === 'function')       _madEnergizeFields(n.w);
+            try { Mad.restoreUiState(n.w, ui); } catch (e) { console.error('[MadWire] ui state:', e); }
+        });
     }
 
     // ── Loading ──────────────────────────────────────────────────────────────
@@ -2013,6 +2127,14 @@ const MadWire = (() => {
                 }
                 return { ok: false, reason: 'error' };
             }
+
+            if (opts.onlyGrids || (opts.typed !== undefined && MadOverlayEsc.snapshot(wrapper) !== opts.typed)) {
+                if (data.html) _swapGrids(wrapper, data.html);
+                _setLoading(wrapper, false, sourceForm);
+                _downBar.answered();
+                return { ok: true };
+            }
+            if (opts.skipOp) data.ops = (data.ops || []).filter(op => !opts.skipOp(op));
 
             // Formulário com aviso ao sair (confirm-leave, fw#632): o Salvar que
             // deu certo deixa a tela "limpa" ANTES dos ops — o redirect do Após
@@ -3110,6 +3232,9 @@ const MadWire = (() => {
                 : (_getWrapper(idOrEl) || idOrEl);
             if (wrapper) await _request(wrapper);
         },
+
+        /** Relê a tela por trás de uma camada que gravou e fechou, sem mexer no formulário dela. */
+        refreshBehind(el) { return _refreshBehind(el); },
 
         /**
          * Reesconde [data-mad-loading] (e mostra [data-mad-loading-remove]) sob

@@ -12,6 +12,24 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.430.11] — 2026-12-24
+
+### Melhorias
+
+- **Listagem (grid):** numa tela com formulário e listagem, salvar uma cortina ou janela aberta por cima agora mantém a listagem na página, na busca e nas colunas em que estava. Antes ela voltava para a primeira página.
+- **Detail Form / Lista de itens:** ao editar um registro relacionado pela cortina ou janela, o nome dele nas linhas da lista agora atualiza, sem mexer nos itens ainda não salvos.
+
+### Correções
+
+- **Combo de banco (`<mad-dbcombo-field>`):** numa tela com listagem ou Detail Form, salvar o cadastro aberto pelo lápis trazia de volta o valor antigo nos campos de `<fill>`. Agora eles ficam com o valor novo, com ou sem lista na tela (fórum #519).
+- **Formulário:** com listagem ou Detail Form na tela, salvar uma cortina ou janela aberta por cima apagava o que ainda não estava salvo: texto digitado enquanto a tela atualizava, arquivo escolhido e item meio preenchido. Agora tudo isso fica (fórum #519).
+- **Listagem (grid):** com uma listagem embutida por `<mad-transporter>` e filtrada por um campo do formulário, salvar o cadastro aberto por ela, numa tela de página inteira, fazia a listagem perder o filtro e mostrar todos os registros. Agora o filtro fica (fórum #591).
+
+### Atenção
+
+- **Formulário com lista:** ao salvar uma cortina ou janela, a tela de trás que tem formulário atualiza só a lista. Texto calculado, contador, bloco `@if` e opções de combo fora da lista deixam de ser refeitos sozinhos. Para atualizar um deles, dê um `id` ao trecho e acrescente `->html('#total', $total)` ao retorno do salvar da cortina. Tela só de listagem continua atualizando inteira.
+- **Filtro da listagem:** filtro escrito na tela com ação de outro nome (como `submit="filtrar"`) conta como formulário: a listagem atualiza, e os indicadores em volta não. Use `submit="onReload"` ou o `->html()` acima.
+
 ## [5.430.10] — 2026-12-23
 
 ### Melhorias
