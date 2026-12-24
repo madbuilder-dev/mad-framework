@@ -224,6 +224,7 @@ class MadServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->bootReceivedFiles();
         $this->bootOversizedPostNotice();
         $this->bootOutOfMemoryTrail();
         $this->bootPaths();
@@ -261,6 +262,21 @@ class MadServiceProvider extends ServiceProvider
         $this->bootAppNotFound();
         $this->bootSocialAccountLink();
         self::applyTrustedProxies(config('mad.trusted_proxies', \Mad\Support\MadEnv::get('TRUSTED_PROXIES')));
+    }
+
+    /**
+     * Formato dos arquivos do pedido, em todas as rotas. Registrado aqui para
+     * valer também no app que só atualizou o framework.
+     */
+    private function bootReceivedFiles(): void
+    {
+        if (! $this->app->bound(\Illuminate\Contracts\Http\Kernel::class)) {
+            return;
+        }
+        $kernel = $this->app->make(\Illuminate\Contracts\Http\Kernel::class);
+        if (method_exists($kernel, 'prependMiddleware')) {
+            $kernel->prependMiddleware(\Mad\Http\Middleware\KeepReceivedFiles::class);
+        }
     }
 
     /**

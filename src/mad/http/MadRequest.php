@@ -243,12 +243,15 @@ class MadRequest
      * aviso — o arquivo e o limite. Antes ele sumia da lista e a ação gravava
      * o registro sem o anexo, calada.
      *
+     * Formato dos campos: {@see ReceivedFiles}.
+     *
      * @return array<int,\Symfony\Component\HttpFoundation\File\UploadedFile>
      */
     public function files(string $key): array
     {
         $req = function_exists('request') ? request() : null;
         if ($req !== null) {
+            ReceivedFiles::apply($req);
             $found = $req->file($key);
             if ($found === null) {
                 return [];

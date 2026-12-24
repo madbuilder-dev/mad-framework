@@ -112,12 +112,18 @@ final class SocialAccountLink
         try {
             return self::db()->table(self::TABLE)->where('id', $userId)->first();
         } catch (\Throwable $e) {
-            if (empty(config('database.connections.' . self::CONN)) || ! self::hasTable(self::TABLE)) {
-                return null;
-            }
-
-            throw $e;
+            return self::withoutTable($e);
         }
+    }
+
+    /** Null quando o app não tem o cadastro do framework; outra falha do banco sobe. */
+    private static function withoutTable(\Throwable $e): null
+    {
+        if (empty(config('database.connections.' . self::CONN)) || ! self::hasTable(self::TABLE)) {
+            return null;
+        }
+
+        throw $e;
     }
 
     public static function emailHash(int $userId, ?string $email): string
@@ -290,8 +296,16 @@ final class SocialAccountLink
                 return (object) $user->getAttributes();
             }
         }
+        if ($userId <= 0) {
+            return null;
+        }
 
-        return self::row($userId);
+        // Sem o CurrentUser: a linha que o SessionAccount já leu.
+        try {
+            return SessionAccount::row($userId);
+        } catch (\Throwable $e) {
+            return self::withoutTable($e);
+        }
     }
 
     // ── chaves da conta ──────────────────────────────────────────────────

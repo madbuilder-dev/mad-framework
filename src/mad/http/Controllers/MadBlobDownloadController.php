@@ -3,6 +3,9 @@
 namespace Mad\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\URL;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -17,17 +20,23 @@ use Symfony\Component\HttpFoundation\Response;
  *  - rota protegida por web + mad.auth (só usuário logado);
  *  - model + coluna precisam estar na allowlist config('mad.blob_downloads')
  *    — nada de model/coluna arbitrários via querystring;
+ *  - URL assinada por mad_blob_url(), com vencimento e com a pessoa que a
+ *    recebeu (`u`): sem assinatura, vencida, alterada ou de outra pessoa, 403
+ *    com a mesma mensagem;
  *  - coluna casa /^[A-Za-z0-9_]+$/ (defesa extra contra injeção de identificador);
  *  - linha lida via Eloquent find() (parametrizado), nunca SQL cru;
- *  - sempre attachment + nome sanitizado (basename).
+ *  - sempre attachment + nome sanitizado (basename), nosniff, CSP `sandbox` e
+ *    sem cache: cada pedido passa pelas conferências.
  */
 class MadBlobDownloadController
 {
     public function __invoke(Request $request): Response
     {
-        $model = (string) $request->query('model', '');
-        $col   = (string) $request->query('col', '');
-        $id    = (string) $request->query('id', '');
+        // Parâmetro mandado como lista (`id[]=1`) vale como ausente.
+        $param = static fn (string $key): string => is_string($value = $request->query($key)) ? $value : '';
+        $model = $param('model');
+        $col   = $param('col');
+        $id    = $param('id');
 
         if ($model === '' || $col === '' || $id === '') {
             abort(400, 'Missing parameters.');
@@ -53,6 +62,16 @@ class MadBlobDownloadController
         }
         if (!in_array($col, $allowedCols, true)) {
             abort(403, 'Blob download not allowed.');
+        }
+
+        // ── Assinatura, vencimento e a pessoa que recebeu a URL ─────────────
+        if ($request->query('signature') === null) {
+            $this->noteUnsigned($short, $col);
+        }
+        $user = $request->query('u');
+        if ($param('signature') === '' || !URL::hasValidSignature($request, false)
+            || ($user !== null && !(is_string($user) && hash_equals($user, (string) MadDownloadController::recipient())))) {
+            abort(403, mad_t('mad.field.link_invalid'));
         }
 
         // ── Autorização por programa: usuário logado precisa ter acesso à tela
@@ -85,12 +104,14 @@ class MadBlobDownloadController
         }
 
         // ── Nome de exibição + resposta ─────────────────────────────────────
-        $name = (string) $request->query('name', '');
+        $name = $param('name');
         $name = $name !== '' ? basename(str_replace('\\', '/', $name)) : ('arquivo_' . $id);
 
         $response = new Response($binary, 200, [
-            'Content-Type'   => $this->guessMime($name),
-            'Content-Length' => (string) strlen($binary),
+            'Content-Type'            => $this->guessMime($name),
+            'Content-Length'          => (string) strlen($binary),
+            'X-Content-Type-Options'  => 'nosniff',
+            'Content-Security-Policy' => "sandbox; default-src 'none'",
         ]);
         $response->headers->set(
             'Content-Disposition',
@@ -100,9 +121,25 @@ class MadBlobDownloadController
                 preg_replace('/[^\x20-\x7e]/', '_', $name) ?: 'download'
             )
         );
-        $response->setPrivate();
+        $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;
+    }
+
+    /**
+     * Endereço escrito à mão no código do projeto: uma linha no log por dia para
+     * cada Model e coluna, para o dono do projeto achá-lo. Os dois já vieram da
+     * lista. Sem cache ou sem log, a recusa sai do mesmo jeito.
+     */
+    private function noteUnsigned(string $model, string $col): void
+    {
+        try {
+            if (Cache::add('mad:blob:unsigned:' . $model . ':' . $col, 1, now()->addDay())) {
+                Log::warning('mad.blob: endereço sem assinatura; monte-o com mad_blob_url()', ['model' => $model, 'col' => $col]);
+            }
+        } catch (\Throwable) {
+            // A recusa não depende do aviso.
+        }
     }
 
     private function guessMime(string $name): string

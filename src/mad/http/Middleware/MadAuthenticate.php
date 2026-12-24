@@ -13,6 +13,7 @@ use Mad\Routing\MadRoutes;
 use Mad\Security\ClassSource;
 use Mad\Security\LoginDestination;
 use Mad\Security\PermissionGate;
+use Mad\Security\SessionAccount;
 use Mad\Site\MadSitePage;
 use Illuminate\Support\Facades\Auth;
 
@@ -38,6 +39,11 @@ class MadAuthenticate
             // Usuário apagado ou inativado com a sessão aberta: a sessão cai e
             // este request é o de um não-logado.
             if ($this->enforceSessionUser()) {
+                return $this->deny($request);
+            }
+
+            // "Entrar como": a conta de quem entrou também é conferida.
+            if (SessionAccount::impersonatorEnded() && $this->dropSession(revokeTokens: true)) {
                 return $this->deny($request);
             }
 
@@ -273,14 +279,17 @@ class MadAuthenticate
      * Derruba a sessão de quem foi apagado ou inativado depois do login.
      *
      * Ponte por `class_exists` sobre o NOME, igual ao enforcePasswordPolicy: o
-     * pacote não depende de classe do app, e app gerado com framework anterior
-     * ao serviço simplesmente não tem a classe. Na dúvida, deixa passar.
+     * pacote não depende de classe do app. Com o arquivo presente, só ele
+     * responde; sem ele, {@see SessionAccount::ended()}. Na dúvida, deixa passar.
      */
     private function enforceSessionUser(): bool
     {
         $guard = 'App\\Service\\Iam\\SessionUserGuard';
 
-        if (! class_exists($guard) || ! method_exists($guard, 'enforce')) {
+        if (! class_exists($guard)) {
+            return SessionAccount::ended() && $this->dropSession(revokeTokens: true);
+        }
+        if (! method_exists($guard, 'enforce')) {
             return false;
         }
 
@@ -294,8 +303,25 @@ class MadAuthenticate
     /** A leitura é a mesma do enforceSessionUser: não há consulta a mais. */
     private function enforceAccountCut(): bool
     {
-        if (! \Mad\Security\SocialAccountLink::sessionEnded()) {
-            return false;
+        return \Mad\Security\SocialAccountLink::sessionEnded() && $this->dropSession();
+    }
+
+    /**
+     * Esvazia a sessão e grava, com o mesmo `_token`: a página aberta ainda
+     * envia com ele, e o login seguinte não pode responder 419.
+     *
+     * Não usa o `LoginForm::freeSession()`, que é do app. `$revokeTokens` cancela antes os tokens do assistente que a
+     * sessão segurava, no app que tem o serviço deles.
+     */
+    private function dropSession(bool $revokeTokens = false): true
+    {
+        $tokens = 'App\\Service\\Mcp\\McpTokenService';
+        if ($revokeTokens && class_exists($tokens) && method_exists($tokens, 'revokeSessionTokens')) {
+            try {
+                $tokens::revokeSessionTokens();
+            } catch (\Throwable) {
+                // a sessão cai do mesmo jeito
+            }
         }
         $token = session()->token();
         session()->flush();
@@ -415,6 +441,14 @@ class MadAuthenticate
             return true;
         }
 
-        return $request->ajax() && str_contains((string) $request->header('Accept'), 'application/json');
+        // Serviço de um campo (combo, busca, CEP): o fetch dele não diz que é um
+        // pedido de script, e o campo mostra na tela o `error` do JSON. Quem abre o
+        // endereço no navegador pede text/html e segue para o login.
+        $accept = (string) $request->header('Accept');
+        if (str_starts_with($request->path(), 'app/services/') && ! str_contains($accept, 'text/html')) {
+            return true;
+        }
+
+        return $request->ajax() && str_contains($accept, 'application/json');
     }
 }

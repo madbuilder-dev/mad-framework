@@ -12,6 +12,28 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.431.13] — 2026-12-24
+
+### Correções
+
+- Correção de segurança; atualize todos os aplicativos.
+
+## [5.431.12] — 2026-12-24
+
+### Correções
+
+- Correção de segurança; atualize todos os aplicativos.
+
+## [5.431.11] — 2026-12-24
+
+### Correções
+
+- Correção de segurança; atualize todos os aplicativos.
+
+### Atenção
+
+- **Lista de itens, coluna Arquivos guardada no banco:** as telas não precisam de mudança. Se o seu código monta à mão o endereço de baixar esses arquivos, use `mad_blob_url('Modelo', $id, 'coluna', 'nome.pdf')`. A troca pode ser feita antes de atualizar. Depois da atualização, esse endereço vale por algumas horas: se o seu código o guarda ou envia por e-mail, use o link da tela no lugar.
+
 ## [5.431.10] — 2026-12-24
 
 ### Correções

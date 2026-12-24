@@ -83,6 +83,8 @@ class MadHttpKernel
             foreach ($config['request'] ?? [] as $mutator) {
                 $illuminateRequest = $mutator($illuminateRequest);
             }
+            // Este ponto de entrada não passa pelos middlewares globais do app.
+            ReceivedFiles::apply($illuminateRequest);
             $madRequest = new Request($illuminateRequest);
 
             // 4. Bind dos dois Requests no container:

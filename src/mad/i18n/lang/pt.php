@@ -527,6 +527,8 @@ return [
             // Campo em leitura e <mad-display-field> booleano (fw#498).
             'yes'            => 'Sim',
             'no'             => 'Não',
+            // Endereço de baixar arquivo vencido, alterado ou de outra pessoa (mad_blob_url).
+            'link_invalid'   => 'Este link não vale mais. Abra a tela de novo e baixe o arquivo por ela.',
         ],
 
         'grid' => [

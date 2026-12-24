@@ -387,11 +387,16 @@ class MadRoutes
      * Popula o mapa outbound também: toFriendlyUrl('...?class='.$class.'...')
      * passa a render /services/{slug}/{method} (ex.: o endpoint do quick-register
      * montado server-side por MadNoResultsHelper vira amigável sem tocar no PHP).
+     *
+     * O serviço passa pelo `mad.auth`, como as telas. Dentro de um grupo que já o
+     * tem, ele roda uma vez só (o Laravel tira o repetido). Serviço em
+     * `public_classes[]` abre sem login.
      */
     public static function exposeService(string $slug, string $class): void
     {
         self::forCurrentRouter();
         Route::match(['get', 'post'], '/app/services/' . $slug . '/{method?}', [MadAppController::class, 'run'])
+            ->middleware('mad.auth')
             ->where('method', '[A-Za-z][A-Za-z0-9_]*')
             ->defaults('class', $class);
 

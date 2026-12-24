@@ -197,21 +197,38 @@ if (!function_exists('mad_blob_url')) {
      * URL para baixar um BLOB base64 guardado no banco (rota mad.blob).
      * model+col são validados contra config('mad.blob_downloads') no controller.
      *
+     * Assinada como a de mad_download_url(): vence na hora cheia, de 6 a 7 h
+     * depois, e a rota recusa a URL sem assinatura, vencida ou alterada. Só a
+     * pessoa logada que montou a página a usa. Sem sessão e sem `$user`, serve a
+     * qualquer pessoa logada que passe na lista e enxergue a linha.
+     *
      * @param string          $model Nome curto (App\Models\*) ou FQCN do model
      * @param int|string      $id    PK da linha
      * @param string          $col   Coluna BLOB (base64)
      * @param string|null     $name  Nome de exibição do arquivo
+     * @param int|string|null $user  Id do usuário que vai abrir (padrão: o da sessão)
      */
-    function mad_blob_url(string $model, int|string $id, string $col, ?string $name = null): string
+    function mad_blob_url(string $model, int|string $id, string $col, ?string $name = null, int|string|null $user = null): string
     {
         $params = ['model' => $model, 'id' => $id, 'col' => $col];
         if ($name !== null && $name !== '') {
             $params['name'] = $name;
         }
+        $user = \Mad\Http\Controllers\MadDownloadController::recipient($user);
+        if ($user !== null) {
+            $params['u'] = $user;
+        }
 
         try {
             if (function_exists('app') && app()->bound('url')) {
-                return \Mad\Routing\RoutingDriver::withRequestBase(route('mad.blob', $params, false));
+                $expires = (intdiv(now()->getTimestamp(), 3600) + 7) * 3600;
+
+                return \Mad\Routing\RoutingDriver::withRequestBase(\Illuminate\Support\Facades\URL::temporarySignedRoute(
+                    'mad.blob',
+                    \Illuminate\Support\Carbon::createFromTimestamp($expires),
+                    $params,
+                    false
+                ));
             }
         } catch (\Throwable) {
             // sem container (render standalone) — cai no literal abaixo
