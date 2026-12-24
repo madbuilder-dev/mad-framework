@@ -755,6 +755,16 @@ class MadForm
     }
 
     /**
+     * O campo é coluna que não sai do servidor ({@see \Mad\Security\RecordOutput})
+     * no registro que o fill() abriu nesta requisição?
+     */
+    public function holdsGuarded(string $field): bool
+    {
+        return $this->_sourceRecord instanceof \Illuminate\Database\Eloquent\Model
+            && in_array($field, \Mad\Security\RecordOutput::columnsOf($this->_sourceRecord), true);
+    }
+
+    /**
     /**
      * Retorna os dados transformados de acordo com o schema do formulário.
      *
@@ -3208,7 +3218,7 @@ class MadForm
                 $fk    = (string) $meta['f'];
                 $items = $cls::query()->whereIn($fk, array_values($keyOf))->orderBy($probe->getKeyName())->get();
                 foreach ($items as $item) {
-                    $all  = $item->toArray();
+                    $all  = \Mad\Security\RecordOutput::toArray($item);
                     $line = [];
                     foreach (array_keys((array) $meta['c']) as $column) {
                         if (array_key_exists($column, $all) && (is_scalar($all[$column]) || $all[$column] === null)) {
@@ -11187,7 +11197,7 @@ class MadForm
             $read     = [];   // chave => atributos como estão no banco (ver noteDetailColumns)
 
             foreach ($objects as $obj) {
-                $row = method_exists($obj, 'toArray') ? $obj->toArray() : (array) $obj;
+                $row = method_exists($obj, 'toArray') ? \Mad\Security\RecordOutput::toArray($obj) : (array) $obj;
                 // A chave vem do REGISTRO, não da linha: um Model com a chave em
                 // `$hidden` não a tem no toArray(), e a linha continua sendo dele.
                 $rowKey = method_exists($obj, 'getKey') ? $obj->getKey() : ($row[$order] ?? null);

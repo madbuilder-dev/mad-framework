@@ -213,7 +213,7 @@
     $pivotError = null;
 
     if ($data !== null) {
-        $pivotData = $data;
+        $pivotData = \Mad\Security\RecordOutput::plain($data);
     } elseif ($model && !empty($configFields)) {
         try {
             // Pelo Eloquent, com os global scopes do model (unidade/tenant do

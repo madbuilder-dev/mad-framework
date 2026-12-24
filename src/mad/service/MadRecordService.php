@@ -5,6 +5,7 @@ namespace Mad\Service;
 use Mad\Database\OrderGuard;
 use Mad\Database\QuerySource;
 use Mad\Form\ModelOptionsLoader;
+use Mad\Security\RecordOutput;
 
 /**
  * MadRecordService — base de serviços REST de Active Record (ex-serviço legado).
@@ -25,7 +26,7 @@ class MadRecordService
     {
         $activeRecord = ModelOptionsLoader::resolveModelClass((string) static::ACTIVE_RECORD);
 
-        return $this->exposed($activeRecord::query()->findOrFail($param['id'])->toArray());
+        return $this->exposed(RecordOutput::toArray($activeRecord::query()->findOrFail($param['id'])));
     }
 
     /**
@@ -64,7 +65,7 @@ class MadRecordService
         }
         $object->save();
 
-        return $object->toArray();
+        return RecordOutput::toArray($object);
     }
 
     /**
@@ -78,11 +79,12 @@ class MadRecordService
             $dir = (isset($param['direction']) && in_array(strtolower((string) $param['direction']), ['asc', 'desc'], true))
                 ? strtolower((string) $param['direction']) : 'asc';
             $q->orderByRaw((string) $param['order'] . ' ' . $dir);
+            RecordOutput::narrow($q, []);
         }
         if (isset($param['offset'])) $q->offset((int) $param['offset']);
         if (isset($param['limit']))  $q->limit((int) $param['limit']);
 
-        return $q->get()->map(fn ($object) => $this->exposed($object->toArray()))->all();
+        return $q->get()->map(fn ($object) => $this->exposed(RecordOutput::toArray($object)))->all();
     }
 
     /**
@@ -168,7 +170,20 @@ class MadRecordService
         // NUNCA vira whereRaw (subselect cru); cai no ramo literal parametrizado.
         // É o ponto onde `filters` do cliente entra sem passar por closure/builder,
         // então este é o gate que impede a injeção via valor de filtro.
-        \Mad\Database\QuerySource::applyArrayFilters($q, (array) ($param['filters'] ?? []), false);
+        $filters = (array) ($param['filters'] ?? []);
+        \Mad\Database\QuerySource::applyArrayFilters($q, $filters, false);
+
+        // Coluna que não sai na resposta não filtra: nenhum registro (tirar só
+        // o filtro faria o deleteAll() apagar tudo).
+        $fields = array_map(static fn ($f): string => (string) (is_array($f) ? $f[0] ?? '' : ''), array_values($filters));
+        foreach ($fields as $field) {
+            if (RecordOutput::guardsField($q, $field)) {
+                $q->whereRaw('1 = 0');
+                break;
+            }
+        }
+        RecordOutput::narrow($q, $fields);
+
         return $q;
     }
 }

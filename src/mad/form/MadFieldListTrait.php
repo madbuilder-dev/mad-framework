@@ -436,7 +436,7 @@ trait MadFieldListTrait
         $read    = [];   // chave => atributos como estão no banco
 
         foreach ($objects as $obj) {
-            $row = method_exists($obj, 'toArray') ? $obj->toArray() : (array) $obj;
+            $row = method_exists($obj, 'toArray') ? \Mad\Security\RecordOutput::toArray($obj) : (array) $obj;
             // A chave vem do REGISTRO: um Model com a chave em `$hidden` não a
             // tem no toArray(), e a linha continua sendo dele.
             $rowKey = method_exists($obj, 'getKey') ? $obj->getKey() : ($row[$keyName] ?? null);

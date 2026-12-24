@@ -82,7 +82,7 @@ class MadAutoFillService extends MadComponent
                         $from  = (string) ($f['from'] ?? '');
                         if ($field === '' || $from === '') continue;
 
-                        $raw = MadRecordPath::resolve((object) $record, $from);
+                        $raw = MadRecordPath::resolveForOutput((object) $record, $from);
 
                         $fieldWarnings = [];
                         $values[$field] = MadFillTransform::apply(

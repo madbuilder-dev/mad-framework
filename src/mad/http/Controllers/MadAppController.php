@@ -280,7 +280,7 @@ class MadAppController
                 return $result;
             }
             if ($out === '' && is_array($result)) {
-                $out = (string) json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                $out = (string) json_encode(\Mad\Security\RecordOutput::plain($result), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             }
 
             return new Response($out, ...self::staticStatusAndHeaders());

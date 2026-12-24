@@ -165,7 +165,7 @@ class MadSeekGrid extends MadDataGrid
 
             if ($record) {
                 $row = is_object($record) && method_exists($record, 'toArray')
-                    ? $record->toArray()
+                    ? \Mad\Security\RecordOutput::toArray($record)
                     : (array)$record;
                 $display = $row[$displayField] ?? (string)$id;
 
@@ -239,7 +239,7 @@ class MadSeekGrid extends MadDataGrid
      */
     private static function _resolveSource(object $record, string $source): string
     {
-        return MadRecordPath::resolve($record, $source);
+        return MadRecordPath::resolveForOutput($record, $source);
     }
 
     // ── Delegação de ações ao handler ──────────────────────────────────────

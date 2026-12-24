@@ -324,10 +324,10 @@ class WebhookController
             return new \Illuminate\Http\Response($result, 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
         }
         if ($result instanceof Arrayable) {
-            $result = $result->toArray();
+            $result = \Mad\Security\RecordOutput::toArray($result);
         }
 
-        return self::json($result);
+        return self::json(\Mad\Security\RecordOutput::plain($result));
     }
 
     /** @param  array<string, string>  $headers */

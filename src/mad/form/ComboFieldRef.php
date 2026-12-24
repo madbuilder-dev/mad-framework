@@ -195,7 +195,7 @@ final class ComboFieldRef
         }
         try {
             if ($record instanceof \Illuminate\Database\Eloquent\Model) {
-                if (in_array($field, $record->getHidden(), true)) {
+                if (in_array($field, $record->getHidden(), true) || \Mad\Security\RecordOutput::hidesPath($record, $field)) {
                     return '';
                 }
                 $v = $record->getAttribute($field);

@@ -638,7 +638,7 @@ class FieldListColumn
         $out = [];
         foreach ($rows as $row) {
             if (is_object($row)) {
-                $arr = method_exists($row, 'toArray') ? $row->toArray() : (array) $row;
+                $arr = method_exists($row, 'toArray') ? \Mad\Security\RecordOutput::toArray($row) : (array) $row;
             } else {
                 $arr = (array) $row;
             }

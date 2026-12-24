@@ -122,7 +122,7 @@
         try {
             foreach ($objects as $obj) {
                 if (method_exists($obj, 'toArray')) {
-                    $row = $obj->toArray();
+                    $row = \Mad\Security\RecordOutput::toArray($obj);
                     if (str_contains($display, '{')) {
                         $row['__display'] = method_exists($obj, 'render')
                             ? $obj->render($display)

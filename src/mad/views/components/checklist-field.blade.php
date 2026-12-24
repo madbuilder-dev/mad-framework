@@ -83,7 +83,7 @@
     $normalizedItems = [];
     foreach ($items as $item) {
         if (is_object($item) && method_exists($item, 'toArray')) {
-            $normalizedItems[] = $item->toArray();
+            $normalizedItems[] = \Mad\Security\RecordOutput::toArray($item);
         } elseif (is_object($item)) {
             $normalizedItems[] = (array)$item;
         } else {

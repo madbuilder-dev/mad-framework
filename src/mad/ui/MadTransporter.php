@@ -131,10 +131,10 @@ class MadTransporter
             return [];
         }
         if (is_array($params)) {
-            return $params;
+            return \Mad\Security\RecordOutput::plain($params);
         }
         if ($params instanceof \Illuminate\Contracts\Support\Arrayable) {
-            return $params->toArray();
+            return \Mad\Security\RecordOutput::toArray($params);
         }
         if ($params instanceof \JsonSerializable) {
             $v = $params->jsonSerialize();

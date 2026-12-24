@@ -437,6 +437,8 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
     /** Relacoes derivadas das chains (colunas + quebra) para o with() da consulta. */
     protected array $_autoWith = [];
     private bool $_renderFieldsDetected = false;
+    /** @var list<string> `field` das colunas da listagem (ver _detectRenderFields). */
+    private array $_columnFields = [];
     /** Colunas calculadas já aplicadas nos itens desta carga (campo => true). */
     private array $_evaluated = [];
     /**
@@ -10605,6 +10607,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
      */
     protected function _detectRenderFields(array $columns): void
     {
+        $this->_columnFields = array_values(array_map(static fn ($c) => (string) $c->field, $columns));
         $this->_renderFields = GridRenderHelpers::detectRenderFields($columns)
             + GridRenderHelpers::groupRenderFields($this->_groupFields());
 
@@ -10624,7 +10627,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
     /** Normaliza itens para array puro (delega ao helper compartilhado). */
     protected function _normalizeRows(array $items): array
     {
-        return GridRenderHelpers::normalizeRows($items, $this->_renderFields);
+        return GridRenderHelpers::normalizeRows($items, $this->_renderFields, $this->_columnFields);
     }
 
     /**
@@ -12881,6 +12884,8 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
                 $row[$col->field] = static::_computeEvaluate($col->evaluate, $record, $row);
             }
         }
+
+        $row = \Mad\Security\RecordOutput::blank($row, $record, \Mad\Security\RecordOutput::guardedFields($grid->_columnFields));
 
         // Mantem ref ao registro para callables de when/disabled/transform navegarem relacoes
         $row['__record'] = $record;

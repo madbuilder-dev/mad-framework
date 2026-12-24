@@ -90,6 +90,9 @@ final class SecretColumns
     /** Colunas listadas por tabela (o `SELECT *` vira a lista sem as secretas). */
     private static array $columnCache = [];
 
+    /** @var list<string>|null linhas de segredo das preferências, já reunidas */
+    private static ?array $preferenceKeys = null;
+
     /** Expressões que esta classe criou (não são reescritas de novo). */
     private static ?WeakMap $own = null;
 
@@ -175,10 +178,26 @@ final class SecretColumns
         }
     }
 
+    /**
+     * Só a ordenação da consulta, como em {@see rewrite()}: a coluna secreta
+     * sai, e o valor das preferências ordena sem os segredos.
+     */
+    public static function rewriteOrder(QueryBuilder $query, string $table): void
+    {
+        $wheres = $query->wheres;
+        $query->wheres = [];
+        try {
+            self::rewrite($query, $table, false);
+        } finally {
+            $query->wheres = $wheres;
+        }
+    }
+
     /** Esquece as colunas listadas (teste, migration no mesmo processo). */
     public static function flush(): void
     {
         self::$columnCache = [];
+        self::$preferenceKeys = null;
     }
 
     // ── internos ──────────────────────────────────────────────────────────────
@@ -507,15 +526,25 @@ final class SecretColumns
         return self::$columnCache[$key];
     }
 
-    /** @return list<string> */
-    private static function preferenceKeys(): array
+    /**
+     * As linhas de segredo das preferências: a lista do app, quando ele tem, e
+     * sempre a do pacote e a das credenciais de cobrança do app.
+     *
+     * @return list<string>
+     */
+    public static function preferenceKeys(): array
     {
-        $class = 'App\\Service\\Sys\\PreferenceSecrets';
-        if (class_exists($class) && defined($class . '::KEYS')) {
-            return array_values(array_map('strval', (array) constant($class . '::KEYS')));
+        if (self::$preferenceKeys !== null) {
+            return self::$preferenceKeys;
+        }
+        $keys = self::PREFERENCE_FALLBACK;
+        foreach (['App\\Service\\Sys\\PreferenceSecrets::KEYS', 'App\\Service\\Billing\\BillingSettings::SECRET_KEYS'] as $list) {
+            if (class_exists(strstr($list, '::', true)) && defined($list)) {
+                $keys = array_merge($keys, array_map('strval', (array) constant($list)));
+            }
         }
 
-        return self::PREFERENCE_FALLBACK;
+        return self::$preferenceKeys = array_values(array_unique($keys));
     }
 
     private static function own(Expression $expr): Expression

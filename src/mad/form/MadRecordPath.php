@@ -37,6 +37,22 @@ class MadRecordPath
     }
 
     /**
+     * O mesmo valor, para ir ao navegador: caminho que termina em coluna que
+     * não sai ({@see \Mad\Security\RecordOutput}) vale ''.
+     */
+    public static function resolveForOutput(object $record, string $source): string
+    {
+        $paths = preg_match_all('/\{([^}]+)\}/', $source, $m) ? $m[1] : [$source];
+        foreach ($paths as $path) {
+            if (\Mad\Security\RecordOutput::hidesPath($record, $path)) {
+                return '';
+            }
+        }
+
+        return self::resolve($record, $source);
+    }
+
+    /**
      * Resolve um caminho de atributo/relacionamento no registro.
      *
      * Ex: 'nome'                  → $record->nome

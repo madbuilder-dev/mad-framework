@@ -411,7 +411,7 @@ class MadResponse
         $this->ops[] = [
             'op'       => 'reload_checklist',
             'name'     => $name,
-            'items'    => array_values($items),
+            'items'    => (array) \Mad\Security\RecordOutput::plain(array_values($items)),
             'selected' => array_map('strval', $selected ?? []),
         ] + ($selected === null ? ['keep_marks' => true] : []);
         return $this;
@@ -819,7 +819,7 @@ class MadResponse
     public function emit(): void
     {
         // JSON_HEX_TAG: um `</script>` dentro de um html() não fecha o script.
-        $json = json_encode($this->ops, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG);
+        $json = json_encode(\Mad\Security\RecordOutput::plain($this->ops), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG);
         // Mad.emitOps recebe o PRÓPRIO <script> (document.currentScript): na
         // abertura de uma tela em gaveta/modal os ops miram o componente que
         // vem depois dele no fragmento — não a página de fundo. Mad antigo
@@ -1316,7 +1316,7 @@ class MadResponse
             ];
         }
 
-        echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(\Mad\Security\RecordOutput::plain($data), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
 

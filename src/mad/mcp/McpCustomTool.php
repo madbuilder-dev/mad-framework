@@ -295,10 +295,10 @@ final class McpCustomTool extends McpManifestTool
     private function normalizeResult(mixed $result): mixed
     {
         if (is_object($result) && method_exists($result, 'toArray')) {
-            return $result->toArray();
+            return \Mad\Security\RecordOutput::toArray($result);
         }
         if (is_scalar($result) || is_array($result) || $result === null) {
-            return $result;
+            return \Mad\Security\RecordOutput::plain($result);
         }
 
         return (string) $result;

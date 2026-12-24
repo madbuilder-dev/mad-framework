@@ -958,8 +958,11 @@ class GridRenderHelpers
      * @param array<string, string> $renderFields
      * @return array<int, array>
      */
-    public static function normalizeRows(array $items, array $renderFields = []): array
+    public static function normalizeRows(array $items, array $renderFields = [], array $columnFields = []): array
     {
+        // Coluna declarada que não sai do servidor (ver RecordOutput): a célula
+        // fica vazia. A linha entregue ao código da tela segue inteira.
+        $guarded = \Mad\Security\RecordOutput::guardedFields($columnFields);
         $rows = [];
         foreach ($items as $item) {
             // stdClass (linha de `sourceQuery()`, do construtor de consultas)
@@ -1000,6 +1003,9 @@ class GridRenderHelpers
                             $row[$field] = '';
                         }
                     }
+                }
+                if ($guarded !== []) {
+                    $row = \Mad\Security\RecordOutput::blank($row, $item, $guarded);
                 }
                 if (!$isArray) {
                     $row['__record'] = $item;
@@ -1706,7 +1712,7 @@ class GridRenderHelpers
         // A chain da quebra entra junto: sem isso o `group-by="rel->col"` procuraria
         // uma chave que nao existe na linha e cairia num grupo vazio so.
         $renderFields = self::detectRenderFields($columns) + self::groupRenderFields($groupFields);
-        $rows = self::normalizeRows($items, $renderFields);
+        $rows = self::normalizeRows($items, $renderFields, array_map(static fn ($c) => (string) $c->field, $columns));
 
         // Filtra colunas com display-condition false
         $visibleColumns = array_values(array_filter($columns, fn($c) => $c->checkDisplay()));

@@ -123,7 +123,7 @@ class MadComponentHandler
                 $result = self::_prependStrayOutputModal($result, $stray);
             }
 
-            $json = json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            $json = json_encode(\Mad\Security\RecordOutput::plain($result), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
             echo $json;
         } catch (\Throwable $e) {
             $stray = ob_get_clean();
@@ -933,6 +933,9 @@ class MadComponentHandler
                     if (($antes[$field] ?? null) === $fieldVal) continue;
                     // O marcador do arquivo guardado no banco é do servidor: o campo não o mostra.
                     if (\Mad\Service\MadDbFile::isPointer($fieldVal)) continue;
+                    // Coluna do registro que não sai do servidor (ver RecordOutput) e que a tela não desenha.
+                    if ($component->{$prop} instanceof \Mad\Form\MadForm && $component->{$prop}->holdsGuarded((string) $field)
+                        && !str_contains($html, 'name="' . $field . '"')) continue;
                     if (is_scalar($fieldVal) || $fieldVal === null) {
                         $bindOps[] = [
                             'op'      => 'val',

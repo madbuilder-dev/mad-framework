@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Mad\Security\RecordOutput;
 use Mad\Support\MadStorageSpace;
 use Mad\Ui\MadDbErrorMessage;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -137,10 +138,12 @@ abstract class ApiResourceController
         $this->authorize('index', $request);
 
         $query   = $this->newQuery();
+        $this->dropGuardedOrder($query);
         $filters = $this->requestFilters($request);
         $this->validateFilterValues($filters);
-        $this->applyFilters($query, $filters);
+        $this->applyFilters($query, $this->withoutGuarded($query, $filters));
         $this->applyOrder($query, $request);
+        RecordOutput::narrow($query, array_values(array_intersect(array_map('strval', array_keys($filters)), $this->searchable)));
 
         $perPage = $this->resolvePerPage($request);
         $page    = max(1, (int) $request->input('page', 1));
@@ -157,7 +160,7 @@ abstract class ApiResourceController
 
         $data = [];
         foreach ($items as $object) {
-            $data[] = $this->serializeItem($object, $this->indexFields);
+            $data[] = $this->outgoing($object, $this->indexFields);
         }
 
         $meta = [
@@ -189,7 +192,7 @@ abstract class ApiResourceController
             return $this->notFound();
         }
 
-        return response()->json($this->serializeItem($object, $this->showFields));
+        return response()->json($this->outgoing($object, $this->showFields));
     }
 
     /** POST /recurso — cria master (+ detalhes). */
@@ -285,7 +288,7 @@ abstract class ApiResourceController
     private function persistInTransaction(Request $request, $id): Model
     {
         $this->ignoredInBody = ['master' => [], 'details' => []];
-        $payload = $request->all();
+        $payload = ImportTemplateRules::payload($this, $request->all());
 
         // Separa os detalhes do payload do master. A chave do JSON pode ser
         // outra que a relação ($details com chave, fórum #349); a da relação
@@ -578,6 +581,34 @@ abstract class ApiResourceController
     }
 
     /**
+     * Filtro por coluna que não sai na resposta ({@see RecordOutput}): nenhum
+     * registro, seja qual for o operador ou o valor. Devolve os outros filtros.
+     * O escopo fecha a consulta inteira, também a que já traz um OU.
+     */
+    private function withoutGuarded(Builder $query, array $filters): array
+    {
+        foreach (array_keys($filters) as $field) {
+            if (in_array($field, $this->searchable, true) && RecordOutput::guardsField($query, (string) $field)) {
+                unset($filters[$field]);
+                $query->withGlobalScope('mad_no_records', static fn (Builder $q) => $q->whereRaw('1 = 0'));
+            }
+        }
+
+        return $filters;
+    }
+
+    /** Coluna que não sai na resposta também não ordena: fica a ordem de sempre. */
+    private function dropGuardedOrder(Builder $query): void
+    {
+        $open = static fn (string $field): bool => ! RecordOutput::guardsField($query, $field);
+        $this->sortable = array_values(array_filter($this->sortable, $open));
+        $order = $this->defaultOrder ? preg_split('/\s+/', trim($this->defaultOrder))[0] : '';
+        if ($order !== '' && ! $open($order)) {
+            $this->defaultOrder = null;
+        }
+    }
+
+    /**
      * O que veio em `filters` e o applyFilters() não aplica: coluna fora de
      * `$searchable` ou sem operador (`coluna`) e operador desconhecido
      * (`coluna[operador]`). Volta em `meta.ignored_filters` — a resposta
@@ -610,7 +641,7 @@ abstract class ApiResourceController
      */
     protected function applyFilters(Builder $query, array $filters): void
     {
-        foreach ($filters as $field => $conditions) {
+        foreach ($this->withoutGuarded($query, $filters) as $field => $conditions) {
             if (!in_array($field, $this->searchable, true) || !is_array($conditions)) {
                 continue;
             }
@@ -961,7 +992,19 @@ abstract class ApiResourceController
     protected function serializeFresh(Model $object): array
     {
         $fresh = $this->newQuery()->find($object->getKey()) ?? $object;
-        return $this->serializeItem($fresh, $this->showFields);
+
+        return $this->outgoing($fresh, $this->showFields);
+    }
+
+    /**
+     * O registro como vai na resposta: o serializeItem() (da base ou da
+     * subclasse), sem as colunas que não saem ({@see RecordOutput}).
+     */
+    private function outgoing(Model $object, array $fields): array
+    {
+        RecordOutput::hide($object);
+
+        return (array) RecordOutput::plain($this->serializeItem($object, $fields));
     }
 
     /**
@@ -979,7 +1022,7 @@ abstract class ApiResourceController
         }
 
         if (empty($fields)) {
-            return $this->applyTransformers($this->renameDetailKeys($object->toArray()), $object);
+            return $this->applyTransformers($this->renameDetailKeys(RecordOutput::toArray($object)), $object);
         }
 
         $data = [];
@@ -987,11 +1030,12 @@ abstract class ApiResourceController
             $outputKey = is_string($key) ? $key : $field;
             $outputKey = str_replace('.', '_', trim($outputKey, '{}'));
 
-            if (in_array($field, $this->hidden, true)) {
+            if (in_array($field, $this->hidden, true) || RecordOutput::hidesPath($object, (string) $field)) {
                 continue;
             }
 
             $data[$outputKey] = data_get($object, $field);
+            RecordOutput::hide($data[$outputKey]);
         }
 
         // PK sempre presente — exceto se explicitamente escondida.
@@ -1004,7 +1048,7 @@ abstract class ApiResourceController
         // chave dada em $details — fórum #349).
         foreach ($this->detailRelations() as $key => $relation) {
             if ($object->relationLoaded($relation)) {
-                $data[$key] = $object->getRelation($relation)->toArray();
+                $data[$key] = RecordOutput::toArray($object->getRelation($relation));
             }
         }
 
@@ -1063,8 +1107,14 @@ abstract class ApiResourceController
 
     // ─── Hooks (override opcional na subclasse) ─────────────────────────────────
 
-    /** Autorização por ação ('index'|'show'|'store'|'update'|'destroy'). No-op default. */
-    protected function authorize(string $action, Request $request): void {}
+    /**
+     * Autorização por ação ('index'|'show'|'store'|'update'|'destroy'). No-op
+     * default, fora a API dos modelos de importação ({@see ImportTemplateRules}).
+     */
+    protected function authorize(string $action, Request $request): void
+    {
+        ImportTemplateRules::authorize($this, $action);
+    }
 
     protected function beforeSave(Model $object, array $data): void {}
     protected function afterSave(Model $object, array $data): void {}
