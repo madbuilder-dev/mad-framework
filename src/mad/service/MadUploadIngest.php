@@ -91,16 +91,23 @@ class MadUploadIngest
      * (path relativo + metadados) — sem tocar em banco.
      *
      * @param array{name:string,tmp_name:string,type?:string,size?:int} $file entrada de $_FILES
+     * @param string $column coluna de `$record` que vai guardar o caminho: com nome fixo, o que
+     *                       outra linha já cita nela não é usado
      * @return array{path:string,original:string,size:int,mime:string,disk:string}
      */
-    public static function store(array $file, string $folder, string $fileNameMode = 'prefix', ?object $record = null): array
+    public static function store(array $file, string $folder, string $fileNameMode = 'prefix', ?object $record = null, string $column = ''): array
     {
         $original = (string) ($file['name'] ?? 'arquivo');
         $tmp      = (string) ($file['tmp_name'] ?? '');
         $fileName = self::buildFileName($original, $fileNameMode, $record);
         $path     = rtrim($folder, '/') . '/' . $fileName;
 
-        MadUploadStorage::put($tmp, $path);
+        // Nome fixo: só num caminho livre; ocupado, o arquivo entra com outro nome.
+        $fixed = in_array($fileNameMode, ['original', 'record'], true);
+        if (!$fixed || \Mad\Database\MadRecordFiles::holder($record, $column, $path) === 'other' || !MadUploadStorage::putNew($tmp, $path)) {
+            $path = $fixed ? rtrim($folder, '/') . '/' . MadUploadStorage::otherName($fileName) : $path;
+            MadUploadStorage::put($tmp, $path);
+        }
 
         $size = (int) ($file['size'] ?? 0);
         if ($size <= 0 && is_file($tmp)) {

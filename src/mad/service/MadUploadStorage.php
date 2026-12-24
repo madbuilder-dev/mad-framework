@@ -2,8 +2,13 @@
 
 namespace Mad\Service;
 
+use Illuminate\Cache\MemcachedStore;
+use Illuminate\Cache\RedisStore;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
+use League\Flysystem\Local\LocalFilesystemAdapter;
 use Mad\Security\StoredSecret;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -206,6 +211,116 @@ final class MadUploadStorage
         }
 
         return true;
+    }
+
+    /** Segundos que a trava de {@see putNew()} dura: mais que o envio de um arquivo grande. */
+    private const LOCK_SECONDS = 900;
+
+    /** Segundos de espera pela trava. */
+    private const LOCK_WAIT = 3;
+
+    /**
+     * {@see put()} que só grava num caminho livre. False = o caminho já tem
+     * arquivo, ou não deu para saber: quem chama usa outro nome. Lança em falha
+     * de gravação.
+     *
+     * Dois envios ao mesmo tempo para o mesmo caminho: só um grava. No disco
+     * local quem decide é a criação do arquivo, que falha se ele existe; nos
+     * outros, uma trava curta em volta da pergunta e da gravação ({@see lockFor()}).
+     */
+    public static function putNew(string $tmpPath, string $relPath): bool
+    {
+        if ($tmpPath === '' || !is_file($tmpPath)) {
+            return false;
+        }
+
+        return self::disk()->getAdapter() instanceof LocalFilesystemAdapter
+            ? self::putNewLocal($tmpPath, $relPath)
+            : self::putNewLocked($tmpPath, $relPath);
+    }
+
+    private static function putNewLocal(string $tmpPath, string $relPath): bool
+    {
+        $disk = self::disk();
+        try {
+            if ($disk->exists($relPath)) {   // recusa também o caminho que sai do disco
+                return false;
+            }
+            $file = $disk->path($relPath);
+            if (!is_dir(dirname($file))) {
+                $disk->makeDirectory(dirname($relPath));
+            }
+            $mine = @fopen($file, 'xb');     // só cria: com o arquivo lá, falha
+        } catch (\Throwable) {
+            return false;
+        }
+        if ($mine === false) {
+            return false;
+        }
+        fclose($mine);
+
+        try {
+            return self::put($tmpPath, $relPath);
+        } catch (\Throwable $e) {
+            self::delete($relPath);          // o vazio que esta chamada criou
+            throw $e;
+        }
+    }
+
+    private static function putNewLocked(string $tmpPath, string $relPath): bool
+    {
+        try {
+            $lock = self::lockFor($relPath);
+            $lock->block(self::LOCK_WAIT);
+        } catch (\Throwable) {
+            return false;                    // ocupada, ou não deu para travar
+        }
+
+        try {
+            try {
+                if (self::disk()->exists($relPath)) {
+                    return false;
+                }
+            } catch (\Throwable) {
+                return false;
+            }
+
+            return self::put($tmpPath, $relPath);
+        } finally {
+            try {
+                $lock->release();
+            } catch (\Throwable) {
+                // vence sozinha
+            }
+        }
+    }
+
+    /**
+     * A trava de um caminho. No cache do app só quando ele é Redis ou Memcached.
+     * Nos outros é um arquivo: com o cache no banco a trava entraria na
+     * transação do Salvar, que esperaria por outro Salvar aberto e cairia com o
+     * erro dela. A de arquivo vale entre os processos do mesmo servidor.
+     */
+    private static function lockFor(string $relPath): Lock
+    {
+        $store = Cache::getStore();
+        if (!$store instanceof RedisStore && !$store instanceof MemcachedStore) {
+            $store = Cache::build(['driver' => 'file', 'path' => storage_path('framework/cache/data')])->getStore();
+        }
+
+        return $store->lock('mad:upload:' . hash('sha256', self::diskName() . '|' . $relPath), self::LOCK_SECONDS);
+    }
+
+    /**
+     * O nome com um trecho sorteado antes da extensão, para quando o caminho do
+     * nome original já tem arquivo. Cabe no limite de 255 bytes do sistema de arquivos.
+     */
+    public static function otherName(string $fileName): string
+    {
+        $ext  = (string) pathinfo($fileName, PATHINFO_EXTENSION);
+        $tail = '-' . bin2hex(random_bytes(6)) . ($ext !== '' ? '.' . $ext : '');
+
+        return mb_strcut((string) pathinfo($fileName, PATHINFO_FILENAME), 0, max(0, 255 - strlen($tail)), 'UTF-8') . $tail;
     }
 
     /** Grava conteúdo gerado em memória (ex.: CSV modelo). Lança em falha. */

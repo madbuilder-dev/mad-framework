@@ -251,6 +251,7 @@ class MadServiceProvider extends ServiceProvider
         $this->bootRoutines();
         // Arquivos das colunas `$madFiles` saem com o registro excluído de verdade (fórum #274).
         \Mad\Database\MadRecordFiles::listen($this->app['events']);
+        $this->app->terminating(static fn () => \Mad\Database\MadRecordFiles::flush());
         // Restaurar (SoftDeletes do Laravel) traz as filhas da mesma exclusão (fw#643).
         \Mad\Ui\MadRecordInUse::listen($this->app['events']);
         $this->bootVibePreview();

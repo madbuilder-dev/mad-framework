@@ -803,20 +803,32 @@ class MadFormRegistry
      */
     public static function requestFieldProps(string $name, string $field = '__mad_form'): ?array
     {
+        $props = self::requestSchema($field)[$name] ?? null;
+
+        return is_array($props) ? $props : null;
+    }
+
+    /**
+     * O schema da requisição como a tela o registrou, só leitura: com as chaves
+     * internas (`__mad_…`) e sem as regras de permissão de fromRequest().
+     *
+     * @return array<string,mixed>
+     */
+    public static function requestSchema(string $field = '__mad_form'): array
+    {
         $token = $_REQUEST[$field] ?? '';
         if (!is_string($token) || $token === '') {
-            return null;
+            return [];
         }
         if (self::$requestSchemaToken !== $token) {
             self::$requestSchema      = self::decode($token);
             self::$requestSchemaToken = $token;
         }
-        $props = self::$requestSchema[$name] ?? null;
 
-        return is_array($props) ? $props : null;
+        return self::$requestSchema;
     }
 
-    /** @var array<string,mixed> schema decifrado do último token lido por requestFieldProps() */
+    /** @var array<string,mixed> schema decifrado do último token lido por requestSchema() */
     private static array $requestSchema = [];
 
     private static ?string $requestSchemaToken = null;

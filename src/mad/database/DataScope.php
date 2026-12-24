@@ -137,8 +137,10 @@ final class DataScope
      * O que diz QUAL banco é. Sai a senha (inclusive a da `url` e a dos hosts de
      * leitura/escrita) e o que não muda o banco; chave desconhecida fica — na
      * dúvida são bancos diferentes.
+     *
+     * @internal também de {@see MadRecordFiles::databaseId()}
      */
-    private static function databaseIdentity(array $config): array
+    public static function databaseIdentity(array $config): array
     {
         if (is_string($config['url'] ?? null) && $config['url'] !== '') {
             try {

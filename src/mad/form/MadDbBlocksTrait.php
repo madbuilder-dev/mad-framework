@@ -272,18 +272,17 @@ trait MadDbBlocksTrait
                     }
                 }
 
-                // Arquivo do item (quando o bloco é de anexos): apaga do disco
-                // de uploads ANTES de sumir com a linha — senão o arquivo fica
-                // órfão pra sempre (a linha era a única referência ao path).
+                // Arquivo do item (quando o bloco é de anexos): lido antes de a
+                // linha sumir (ela era a referência ao caminho) e tirado do disco
+                // quando a transação confirmar, se nenhuma linha ainda o cita. A
+                // coluna guarda um caminho só: vírgula faz parte do nome.
                 $pathColumn = (string) ($cfg['pathColumn'] ?? '');
-                if ($pathColumn !== '') {
-                    $relPath = (string) ($pivot->$pathColumn ?? '');
-                    if ($relPath !== '' && \Mad\Service\MadUploadStorage::exists($relPath)) {
-                        \Mad\Service\MadUploadStorage::delete($relPath);
-                    }
-                }
+                $relPath    = $pathColumn !== '' ? (string) ($pivot->$pathColumn ?? '') : '';
 
                 $pivot->delete();
+                if ($relPath !== '') {
+                    \Mad\Database\MadRecordFiles::releaseAfterCommit($pivot, [$pathColumn => [$relPath]]);
+                }
                 $removed = true;
 
                 $listHtml = self::_blockRenderList($cfg);
@@ -579,7 +578,7 @@ trait MadDbBlocksTrait
 
         foreach ($files as $i => $file) {
             $target = $i === 0 ? $pivot : self::_blockCloneForFile($pivot, $pathColumn);
-            $meta   = \Mad\Service\MadUploadIngest::store($file, $folder, $nameMode, $target);
+            $meta   = \Mad\Service\MadUploadIngest::store($file, $folder, $nameMode, $target, $pathColumn);
             $target->$pathColumn = $meta['path'];
             \Mad\Service\MadUploadIngest::fillMeta($target, $meta, $cfg);
             // Ninguém salva aqui: o 1º alvo é o pivot do próprio blockAdd

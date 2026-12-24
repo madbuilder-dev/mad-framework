@@ -798,18 +798,17 @@ trait MadFormUploadList
     }
 
     /**
-     * Tira do disco o arquivo da linha que saiu — a não ser que ela continue no
-     * banco (exclusão lógica) ou que outra linha da tabela use o mesmo caminho,
-     * como depois de duplicar.
+     * Tira do disco o arquivo da linha que saiu, a não ser que ela continue no
+     * banco (exclusão lógica) ou que alguma linha da tabela ainda use o mesmo
+     * caminho ({@see _discardFile()}).
      */
     private function _discardUploadOf(object $row, string $column, string $path, bool $rowLeft = true): void
     {
-        if ($row instanceof Model) {
-            if (($rowLeft && $row->newQueryWithoutScopes()->whereKey($row->getKey())->exists()) || $this->_storedPathInUse($row, $column, $path)) {
-                return;
-            }
+        if ($rowLeft && $row instanceof Model
+            && $row->newQueryWithoutScopes()->whereKey($row->getKey())->toBase()->useWritePdo()->exists()) {
+            return;
         }
-        $this->_discardFile($path, $row);
+        $this->_discardFile($path, $row, $column);
     }
 
     /** O aviso dos anexos tirados na tela que continuam gravados, ou null. */

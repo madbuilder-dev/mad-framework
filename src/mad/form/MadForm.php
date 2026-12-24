@@ -601,6 +601,42 @@ class MadForm
     private array $_filesStored = [];
 
     /**
+     * Colunas de arquivo em disco que a tela tem, por tabela: com um arquivo em
+     * duas colunas, tirá-lo de uma não o apaga da outra. Não serializado.
+     *
+     * @var array<string, array<string,true>>
+     */
+    private array $_diskColumns = [];
+
+    /**
+     * Arquivos a conferir no fim do save() sem transação: [linha, coluna,
+     * caminho, banco]. Vazio fora dele.
+     *
+     * @var list<array{0: object, 1: string, 2: string, 3: string}>
+     */
+    private array $_discards = [];
+
+    /** Dentro do save(), do preenchimento ao último item gravado. */
+    private bool $_storing = false;
+
+    /**
+     * Arquivos a conferir mais tarde: transação aberta (ou o próprio formulário,
+     * para o fim da requisição) => formulário => leva. Fora do objeto: o
+     * formulário pode ser serializado.
+     *
+     * @var \WeakMap<object, \WeakMap<self, \ArrayObject<int, array{0: object, 1: string, 2: string, 3: string}>>>|null
+     */
+    private static ?\WeakMap $_discardBatches = null;
+
+    /**
+     * Linhas que o Upload Múltiplo em modo tabela criou neste pedido, por
+     * tabela, pai, campo e arquivo recebido (_addedUploadKey). Não serializado.
+     *
+     * @var array<string, object>
+     */
+    private array $_uploadsAdded = [];
+
+    /**
      * Ligações (tabela pivô) que um campo de seleção múltipla em mode=table leu
      * do banco NESTE render (null = a leitura falhou) — entre o pivotLoaded() e
      * o pivotShown() do mesmo campo. Não serializado.
@@ -7375,30 +7411,128 @@ class MadForm
     }
 
     /**
-     * Tira do disco o arquivo de uma linha que este Salvar removeu — só quando
-     * a transação confirmar. Se ela for desfeita, a linha volta e o arquivo
-     * continua lá.
+     * Tira do disco o arquivo que este Salvar removeu ou trocou — só quando a
+     * transação confirmar, e só se nenhuma linha da tabela ainda o cita
+     * ({@see \Mad\Database\MadRecordFiles::release()}). Se ela for desfeita, a
+     * linha volta e o arquivo continua lá.
+     *
+     * Os arquivos do mesmo Salvar são conferidos juntos. Sem transação, a
+     * conferência espera o fim do save(): antes dele a linha ainda cita o
+     * arquivo trocado.
      *
      * Não apaga o caminho que este mesmo Salvar gravou de novo (ver
-     * $_filesStored). Uma falha do disco aqui não derruba o Salvar: o banco já
-     * confirmou, e o que sobra é um arquivo sem dono — vai para o log.
+     * $_filesStored).
+     *
+     * @param string $column coluna de `$owner` que guardava o caminho
      */
-    private function _discardFile(string $path, ?object $owner = null): void
+    private function _discardFile(string $path, ?object $owner = null, string $column = ''): void
     {
-        if ($path === '') {
+        if ($path === '' || $owner === null) {
             return;
         }
 
-        $this->_afterCommit($owner, function () use ($path): void {
+        $entry = [$owner, $column, $path, \Mad\Database\MadRecordFiles::databaseId($owner)];
+        // Uma leva por transação aberta: o savepoint desfeito leva só a dele.
+        $transaction = $this->_transactingConnection($owner) !== null ? self::_currentTransaction() : null;
+        if ($transaction === null && $this->_storing) {
+            $this->_discards[] = $entry;
+
+            return;
+        }
+
+        self::$_discardBatches ??= new \WeakMap();
+        $moment = $transaction ?? $this;
+        self::$_discardBatches[$moment] ??= new \WeakMap();
+        if (isset(self::$_discardBatches[$moment][$this])) {
+            self::$_discardBatches[$moment][$this]->append($entry);
+
+            return;
+        }
+        $batch = new \ArrayObject([$entry]);
+        self::$_discardBatches[$moment][$this] = $batch;
+        if ($transaction !== null) {
+            $this->_afterCommit($owner, fn () => $this->_releaseFiles($batch->getArrayCopy()));
+
+            return;
+        }
+        // Registro preenchido e gravado pelo código da tela, sem o save().
+        \Mad\Database\MadRecordFiles::atRequestEnd(function () use ($batch): void {
+            unset(self::$_discardBatches[$this]);
+            $this->_releaseFiles($batch->getArrayCopy());
+        });
+    }
+
+    /** A transação em que um afterCommit() seria registrado agora (null = nenhuma: rodaria na hora). */
+    private static function _currentTransaction(): ?object
+    {
+        try {
+            return app('db.transactions')->callbackApplicableTransactions()->last();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Confere e apaga uma leva de arquivos, numa consulta por tabela.
+     *
+     * @param list<array{0: object, 1: string, 2: string, 3: string}> $discards [linha, coluna, caminho, banco]
+     */
+    private function _releaseFiles(array $discards): void
+    {
+        $tables = [];
+        foreach ($discards as [$owner, $column, $path, $database]) {
             if (isset($this->_filesStored[$path])) {
-                return;
+                continue;
+            }
+            $key = $owner instanceof \Illuminate\Database\Eloquent\Model
+                ? $owner::class . '|' . $owner->getConnectionName() . '|' . $owner->getTable() . '|' . $database
+                : spl_object_id($owner);
+            $tables[$key] ??= [$owner, [], $database];
+            $tables[$key][1][$column][] = $path;
+        }
+        foreach ($tables as [$owner, $pathsByColumn, $database]) {
+            \Mad\Database\MadRecordFiles::release($owner, $pathsByColumn, $database, $this->_diskColumnsOf($owner));
+        }
+    }
+
+    /**
+     * Anota as colunas dos campos de arquivo em disco: as do formulário, que são
+     * do registro que ele grava, e as da tabela que cada campo indica.
+     *
+     * @param array<string,mixed> $fields nome => props do campo, ou coluna => definição da coluna de uma lista
+     */
+    private function _noteDiskColumns(object $row, array $fields, bool $list = false): void
+    {
+        if (!$row instanceof \Illuminate\Database\Eloquent\Model) {
+            return;
+        }
+        foreach ($fields as $name => $props) {
+            if (!$list && (!is_array($props) || !in_array($props['type'] ?? '', ['file', 'image', 'multi-file'], true))) {
+                continue;
+            }
+            $props = (array) $props;   // a lista dentro da linha diz só 'f' ou 'm'
+            if (($props['storage'] ?? ($list ? 'disk' : '')) !== 'disk') {
+                continue;
+            }
+            if (($props['mode'] ?? '') !== 'table' && ($props['kind'] ?? '') !== 'grandchild') {
+                $this->_diskColumns[$row->getTable()][(string) $name] = true;
+                continue;
             }
             try {
-                MadUploadStorage::delete($path);
-            } catch (\Throwable $e) {
-                error_log('[MadForm] o arquivo removido "' . $path . '" não saiu do disco: ' . $e->getMessage());
+                $model = \Mad\Form\ModelOptionsLoader::resolveModelClass((string) ($props['model'] ?? ''));
+                $this->_diskColumns[(new $model())->getTable()][(string) ($props['pathColumn'] ?? '')] = true;
+            } catch (\Throwable) {
+                // Model que não abre: o campo também não grava.
             }
-        });
+        }
+    }
+
+    /** @return list<string> as colunas anotadas para a tabela de `$row` */
+    private function _diskColumnsOf(object $row): array
+    {
+        return $row instanceof \Illuminate\Database\Eloquent\Model
+            ? array_map('strval', array_keys($this->_diskColumns[$row->getTable()] ?? []))
+            : [];
     }
 
     /**
@@ -7431,44 +7565,95 @@ class MadForm
     }
 
     /**
+     * Grava um arquivo enviado e devolve o caminho em que ele ficou (null = não
+     * gravou): é esse que vai para o banco, e não o montado pelo nome.
+     *
+     * Com nome fixo (`file-name` `original` ou `record`), o caminho do nome é
+     * usado quando está livre ou quando o arquivo que está nele é o que este
+     * Salvar troca. Nos outros casos o arquivo entra com outro nome — também
+     * quando alguém cita o caminho e o arquivo não está no disco.
+     *
+     * @param array<string,mixed> $props   props do campo
+     * @param ?object             $named   registro que dá o nome no modo `record`
+     * @param ?object             $owner   linha que guarda o caminho em `$column`
+     * @param list<string>        $kept    caminhos que continuam no campo: não são trocados
+     * @param array<string,mixed> $dropped caminhos de linhas de `$owner` que este Salvar excluiu
+     */
+    private function _storeUpload(string $tmpPath, string $originalName, array $props, ?object $named, ?object $owner, string $column, array $kept = [], array $dropped = []): ?string
+    {
+        $mode   = (string) ($props['fileName'] ?? 'prefix');
+        $folder = $this->_normalizeUploadFolder((string) ($props['folder'] ?? 'uploads'));
+        $name   = $this->_buildFileName($originalName, $mode, $named);
+        $path   = $this->_uploadKey($folder, $name, $props);
+        if (self::_uniqueFileNames($mode)) {
+            return $this->_storeFile($tmpPath, $path, $owner) ? $path : null;
+        }
+
+        $holder = in_array($path, $kept, true)
+            ? 'other'
+            : \Mad\Database\MadRecordFiles::holder($owner, $column, $path, $owner !== null ? $this->_diskColumnsOf($owner) : []);
+        if ($holder !== 'other') {
+            if (MadUploadStorage::putNew($tmpPath, $path)) {
+                $this->_noteStored($path, $path, $owner);
+
+                return $path;
+            }
+            if ($holder === 'own' || isset($dropped[$path])) {
+                return $this->_storeFile($tmpPath, $path, $owner, true) ? $path : null;
+            }
+        }
+        // Outro nome antes do _uploadKey: a pasta do arquivo público sai dele.
+        $path = $this->_uploadKey($folder, MadUploadStorage::otherName($name), $props);
+
+        return $this->_storeFile($tmpPath, $path, $owner) ? $path : null;
+    }
+
+    /**
      * Grava no disco um arquivo enviado, acompanhando a transação do Salvar:
      *
-     *  - caminho novo (nome sorteado — `$unique`: os modos `prefix` e `unique`
-     *    de `file-name` —, ou nome fixo que ainda não existia): o arquivo de um
-     *    Salvar desfeito sai do disco junto com a transação — a linha dele
-     *    nunca existiu;
-     *  - nome fixo (`original`, `record`) sobre um arquivo que JÁ existe: o
-     *    conteúdo novo espera num caminho provisório e só ocupa o lugar do
-     *    antigo quando a transação confirma. Gravar por cima na hora trocava o
-     *    conteúdo do arquivo de um registro que ainda aponta para ele — e, se o
-     *    Salvar falhasse depois, o arquivo antigo não voltava.
+     *  - caminho novo: o arquivo de um Salvar desfeito sai do disco junto com a
+     *    transação — a linha dele nunca existiu;
+     *  - `$replace`, no lugar do arquivo que a linha já tinha: o conteúdo novo
+     *    espera num caminho provisório e só ocupa o lugar do antigo quando a
+     *    transação confirma. Gravar por cima na hora perdia o arquivo antigo
+     *    num Salvar que falha depois.
      *
      * Sem transação aberta o arquivo é gravado na hora, como sempre.
      */
-    private function _storeFile(string $tmpPath, string $path, ?object $owner = null, bool $unique = false): bool
+    private function _storeFile(string $tmpPath, string $path, ?object $owner = null, bool $replace = false): bool
     {
-        $connection = $this->_transactingConnection($owner);
-
-        $existed = false;
-        if (!$unique && $connection !== null) {
+        $waits = $replace && $this->_transactingConnection($owner) !== null;
+        if ($waits) {
             try {
-                $existed = MadUploadStorage::exists($path);
-            } catch (\Throwable $e) {
-                $existed = false;
+                $waits = MadUploadStorage::exists($path);
+            } catch (\Throwable) {
+                // Não deu para saber: espera, como se existisse.
             }
         }
-        $target = $existed ? $path . '.' . bin2hex(random_bytes(6)) . '.tmp' : $path;
+        $target = $waits ? $path . '.' . bin2hex(random_bytes(6)) . '.tmp' : $path;
 
         if (!MadUploadStorage::put($tmpPath, $target)) {
             return false;
         }
-        $this->_filesStored[$path] = true;
+        $this->_noteStored($path, $target, $owner);
 
+        return true;
+    }
+
+    /**
+     * O arquivo de `$path` foi gravado em `$target` (o próprio caminho, ou um
+     * provisório): ocupa o lugar quando a transação confirma, e sai do disco se
+     * ela for desfeita.
+     */
+    private function _noteStored(string $path, string $target, ?object $owner): void
+    {
+        $this->_filesStored[$path] = true;
+        $connection = $this->_transactingConnection($owner);
         if ($connection === null) {
-            return true;   // sem transação não há o que desfazer nem o que esperar
+            return;   // sem transação não há o que desfazer nem o que esperar
         }
 
-        if ($existed) {
+        if ($target !== $path) {
             $this->_afterCommit($owner, static function () use ($target, $path): void {
                 try {
                     MadUploadStorage::replace($target, $path);
@@ -7492,8 +7677,6 @@ class MadForm
         } catch (\Throwable $e) {
             // Sem gerenciador de transações: o arquivo fica, como sempre ficou.
         }
-
-        return true;
     }
 
     /** O `file-name` do campo sorteia o nome do arquivo (nunca repete um caminho)? */
@@ -7720,6 +7903,10 @@ class MadForm
     {
         $schema  = MadFormRegistry::fromRequest();
         $removed = $_POST['__mad_file_removed'] ?? [];
+        $drawn   = MadFormRegistry::requestSchema();
+        // O campo que "Visível para" esconde de quem salva não vem com o tipo: conta também.
+        $hidden = array_diff_key((array) ($drawn['__mad_visible_for'] ?? []), $drawn);
+        $this->_noteDiskColumns($record, $drawn + array_fill_keys(array_keys($hidden), ['type' => 'file', 'storage' => 'disk']));
 
         if (empty($schema)) {
             // Sem o formulário recebido não há campo de upload a gravar — mas a
@@ -7864,7 +8051,7 @@ class MadForm
                     $this->warnChildRowsGone([], [self::_storedFileLabel($base['path'])]);
                 }
             } else {
-                $this->_discardFile($current, $record);
+                $this->_discardFile($current, $record, $fieldName);
                 $record->$fieldName = null;
                 if ($nameColumn !== '') {
                     $record->$nameColumn = null;
@@ -7894,22 +8081,18 @@ class MadForm
             return;
         }
 
-        $folder   = $this->_normalizeUploadFolder((string) ($props['folder'] ?? 'uploads'));
-        $fileName = $this->_buildFileName($originalName, $props['fileName'] ?? 'prefix', $record);
-        $relPath  = $this->_uploadKey($folder, $fileName, $props);   // path relativo gravado no banco
-
         $upload = $this->_optimizedUpload($file['tmp_name'], $props);
         try {
-            $stored = $this->_storeFile($upload['path'], $relPath, $record, self::_uniqueFileNames($props['fileName'] ?? 'prefix'));
+            $relPath = $this->_storeUpload($upload['path'], $originalName, $props, $record, $record, $fieldName);   // path relativo gravado no banco
         } finally {
             $this->_releaseUpload($upload);
         }
-        if (!$stored) {
+        if ($relPath === null) {
             return;
         }
         // O antigo sai quando a transação confirmar (e não sai se o novo
         // ocupou o mesmo caminho — `file-name="original"` / `"record"`).
-        $this->_discardFile($current, $record);
+        $this->_discardFile($current, $record, $fieldName);
 
         $record->$fieldName = $relPath;
         if ($nameColumn !== '') {
@@ -7974,6 +8157,26 @@ class MadForm
      * @return object O próprio record (para encadeamento)
      */
     public function save(object $record, array|\Closure $extra = []): object
+    {
+        if ($this->_storing) {
+            return $this->_storeRecord($record, $extra);
+        }
+        // Sem transação, os arquivos trocados e removidos só são conferidos com
+        // tudo gravado; se o Salvar falhar no meio, nenhum sai.
+        $this->_storing = true;
+        try {
+            $this->_storeRecord($record, $extra);
+            $this->_releaseFiles($this->_discards);
+        } finally {
+            $this->_storing  = false;
+            $this->_discards = [];
+        }
+
+        return $record;
+    }
+
+    /** O save(), do preenchimento às linhas filhas. */
+    private function _storeRecord(object $record, array|\Closure $extra): object
     {
         // Antes de gravar qualquer coisa: a página mostra os anexos deste registro?
         $this->_confirmUploadLists($record);
@@ -9249,89 +9452,51 @@ class MadForm
 
     /**
      * Impressão de cada arquivo recebido ('' = arquivo da lista, que tem
-     * identificador, numa página que não gravou nada sem ser avisada) e, com nome
-     * fixo, o caminho em que ele grava.
+     * identificador, numa página que não gravou nada sem ser avisada).
      *
      * @param  array<string,mixed> $files `$_FILES` do campo
      * @param  list<string>        $ids   identificadores dos arquivos da lista
      * @param  bool                $all   confere também os que têm identificador
-     * @return array{0:array<int,string>, 1:array<int,string>} pelo índice do envio
+     * @return array<int,string> pelo índice do envio
      */
-    private function _sentFiles(array $files, int $count, array $ids, ?int $kind, bool $all, bool $fixed, string $folder, array $props, object $record): array
+    private static function _sentFiles(array $files, int $count, array $ids, bool $all): array
     {
-        $prints = $paths = [];
+        $prints = [];
         for ($i = 0; $i < $count; $i++) {
             if (empty($files['tmp_name'][$i]) || $files['error'][$i] !== UPLOAD_ERR_OK) {
                 continue;
             }
             $prints[$i] = $all || ($ids[$i] ?? '') === '' ? self::_uploadPrint((string) $files['name'][$i], $files['tmp_name'][$i]) : '';
-            if ($fixed && ($kind !== 0 || $prints[$i] !== '')) {
-                $paths[$i] = $this->_uploadKey($folder, $this->_buildFileName((string) $files['name'][$i], (string) $props['fileName'], $record), $props);
-            }
         }
 
-        return [$prints, $paths];
+        return $prints;
     }
 
     /**
-     * O que o Salvar faz com cada arquivo recebido (_sentFiles):
-     *
-     *  - `new`: grava o arquivo e acrescenta o anexo;
-     *  - `skip`: o anexo já existe e nada muda — o arquivo é o que está no disco,
-     *    ou outro deste envio, depois dele, grava no mesmo caminho;
-     *  - `cover`: o anexo já existe, mas outro de mesmo nome gravou por cima
-     *    dele: o conteúdo volta ao caminho, sem anexo novo.
-     *
-     * Assim cada caminho termina com o conteúdo do último arquivo do envio que
-     * grava nele, e salvar de novo sem mexer não grava nada.
+     * Quais dos arquivos recebidos (_sentFiles) já são anexos gravados: não
+     * viram outro. Os demais são novos. Quem diz é a impressão, e não o
+     * caminho: o arquivo pode estar gravado com outro nome.
      *
      * @param  array<int,string>          $prints
-     * @param  array<int,string>          $paths
-     * @param  array<string,list<string>> $attached o que o botão já gravou (_attachedFiles)
-     * @return array<int,string>
+     * @param  array<string,list<string>> $attached o que a página já gravou, por caminho
+     * @return array<int,bool>
      */
-    private static function _attachPlan(array $prints, array $paths, array $attached): array
+    private static function _attachPlan(array $prints, array $attached): array
     {
         $plan = [];
-        $last = array_flip($paths);   // caminho => o último índice que grava nele
-        $disk = array_map(static fn (array $list): string => (string) end($list), $attached);
         foreach ($prints as $i => $print) {
-            $path = $paths[$i] ?? null;
-            $has  = false;
-            foreach ($print === '' ? [] : ($path === null ? array_keys($attached) : [$path]) as $key) {
-                $at = array_search($print, $attached[$key] ?? [], true);
+            $plan[$i] = false;
+            foreach ($print === '' ? [] : array_keys($attached) as $key) {
+                $at = array_search($print, $attached[$key], true);
                 if ($at !== false) {
                     unset($attached[$key][$at]);   // cada anexo responde por um arquivo
-                    $has = true;
+                    $plan[$i] = true;
                     break;
                 }
-            }
-            $plan[$i] = match (true) {
-                !$has                                                        => 'new',
-                $path === null, $last[$path] !== $i, $disk[$path] === $print => 'skip',
-                default                                                      => 'cover',
-            };
-            if ($path !== null && $plan[$i] !== 'skip') {
-                $disk[$path] = $print;
             }
         }
 
         return $plan;
-    }
-
-    /**
-     * As impressões do caminho depois de o arquivo ocupá-lo: a dele por último.
-     *
-     * @param  list<string> $list
-     * @return list<string>
-     */
-    private static function _attachNoted(array $list, string $print, string $plan): array
-    {
-        if ($plan === 'cover') {
-            unset($list[array_search($print, $list, true)]);
-        }
-
-        return [...array_values($list), $print];
     }
 
     /**
@@ -9354,6 +9519,23 @@ class MadForm
     }
 
     /**
+     * O arquivo recebido e onde a linha dele entra. O arquivo é o do envio, e não
+     * o nome nem o conteúdo: dois iguais escolhidos de propósito são dois anexos.
+     */
+    private static function _addedUploadKey(object $child, string $foreignKey, mixed $parentId, string $fieldName, int $i, string $tmpPath): string
+    {
+        return implode("\0", [get_class($child), self::_recordHome($child), $foreignKey, (string) $parentId, $fieldName, $i, $tmpPath]);
+    }
+
+    /** A linha que o arquivo já criou neste pedido, se continua neste pai: a de um Salvar desfeito não serve. */
+    private function _addedUpload(string $slot, string $foreignKey, mixed $parentId): ?object
+    {
+        $child = $this->_uploadsAdded[$slot] ?? null;
+
+        return $child !== null && $child->newQuery()->whereKey($child->getKey())->where($foreignKey, $parentId)->exists() ? $child : null;
+    }
+
+    /**
      * Processa upload de múltiplos arquivos.
      *
      * storage="disk":
@@ -9366,16 +9548,12 @@ class MadForm
     private function _processMultiFileUpload(object $record, string $fieldName, array $props): void
     {
         $storage    = $props['storage'] ?? 'disk';
-        $rawFolder  = (string) ($props['folder'] ?? 'uploads');
         $mode       = $props['mode'] ?? 'comma';
         $nameColumn = $props['nameColumn'] ?? '';
 
         if (!in_array($storage, ['disk', 'db'])) {
             return;
         }
-
-        // Normaliza folder uma vez (rejeita .., paths absolutos, null bytes)
-        $folder = ($storage === 'disk') ? $this->_normalizeUploadFolder($rawFolder) : $rawFolder;
 
         // Lista (0), botão de anexo (1), os dois na tela (2), tela de antes (null).
         $button = $this->_attachButtonKind($fieldName, $props);
@@ -9438,17 +9616,16 @@ class MadForm
             $newPaths = [];
             $saved    = [];   // o que o campo recebe de volta (files_saved)
             $prints   = [];
-            $unique   = self::_uniqueFileNames($props['fileName'] ?? 'prefix');
             $files = $_FILES[$fieldName] ?? [];
             if (!empty($files['tmp_name']) && is_array($files['tmp_name'])) {
                 $count = count($files['tmp_name']);
                 $ids   = $button === 1 ? [] : $this->_newFileIds($fieldName, $count);
-                [$prints, $paths] = $this->_sentFiles($files, $count, $ids, $button, $untold !== [] || ($button === 2 && $attached), !$unique, $folder, $props, $record);
-                foreach (self::_attachPlan($prints, $paths, $attached + $untold) as $i => $plan) {
-                    if ($plan === 'skip') {
+                $prints = self::_sentFiles($files, $count, $ids, $untold !== [] || ($button === 2 && $attached));
+                foreach (self::_attachPlan($prints, $attached + $untold) as $i => $has) {
+                    if ($has) {
                         // O arquivo que continuou no campo: já está gravado. A página
                         // que o manda com identificador fica sabendo disso.
-                        $filePath = ($ids[$i] ?? '') !== '' ? (self::_tellFile($untold, $prints[$i], $paths[$i] ?? null) ?? self::_tellFile($attached, $prints[$i], $paths[$i] ?? null)) : null;
+                        $filePath = ($ids[$i] ?? '') !== '' ? (self::_tellFile($untold, $prints[$i], null) ?? self::_tellFile($attached, $prints[$i], null)) : null;
                         if ($filePath !== null) {
                             $newPaths[] = $filePath;
                             $told[]     = [$filePath, null];
@@ -9458,21 +9635,22 @@ class MadForm
                         continue;
                     }
                     $print = $prints[$i];
-                    // _buildFileName ja sanitiza e bloqueia extensoes proibidas.
-                    $fileName  = $this->_buildFileName($files['name'][$i], $props['fileName'] ?? 'prefix', $record);
-                    $filePath  = $this->_uploadKey($folder, $fileName, $props);   // relativo (banco)
+                    // _storeUpload sanitiza o nome e bloqueia extensoes proibidas.
                     $upload = $this->_optimizedUpload($files['tmp_name'][$i], $props);
                     try {
-                        $this->_storeFile($upload['path'], $filePath, $record, $unique);
+                        $filePath = $this->_storeUpload($upload['path'], $files['name'][$i], $props, $record, $record, $fieldName, $final);   // relativo (banco)
                     } finally {
                         $this->_releaseUpload($upload);
                     }
+                    if ($filePath === null) {
+                        continue;
+                    }
                     $loose = ($ids[$i] ?? '') === '';   // a resposta não tem como contar à página que ele foi gravado
                     if ($loose && $button !== 0) {
-                        $attached[$filePath] = self::_attachNoted($attached[$filePath] ?? [], $print, $plan);
+                        $attached[$filePath][] = $print;
                     }
                     if ($loose && !$button) {
-                        $untold[$filePath] = self::_attachNoted($untold[$filePath] ?? [], $print, $plan);
+                        $untold[$filePath][] = $print;
                     }
                     if (!$loose) {
                         self::_tellFile($untold, $print, $filePath);
@@ -9620,14 +9798,13 @@ class MadForm
             }
             $untold = $button === 1 ? [] : $this->_filesUntold($fieldName, $record, array_map('strval', array_keys($alive)));
             $told   = [];   // gravados que a resposta conta à página
-            $unique = self::_uniqueFileNames($props['fileName'] ?? 'prefix');
-            [$prints, $paths] = $this->_sentFiles($files, $count, $ids, $button, $untold !== [] || ($button === 2 && $attached), $storage === 'disk' && !$unique, $folder, $props, $record);
-            foreach (self::_attachPlan($prints, $paths, $attached + $untold) as $i => $plan) {
+            $prints = self::_sentFiles($files, $count, $ids, $untold !== [] || ($button === 2 && $attached));
+            foreach (self::_attachPlan($prints, $attached + $untold) as $i => $has) {
                 $loose = ($ids[$i] ?? '') === '';   // a resposta não tem como contar à página que ele foi gravado
-                if ($plan === 'skip') {
+                if ($has) {
                     // O arquivo que continuou no campo: já está gravado. A página
                     // que o manda com identificador fica sabendo disso.
-                    $key = $loose ? null : (self::_tellFile($untold, $prints[$i], $paths[$i] ?? null) ?? self::_tellFile($attached, $prints[$i], $paths[$i] ?? null));
+                    $key = $loose ? null : (self::_tellFile($untold, $prints[$i], null) ?? self::_tellFile($attached, $prints[$i], null));
                     if ($key !== null && isset($rows[$key])) {
                         $row     = $rows[$key];
                         $label   = $nameColumn ? (string) $row->$nameColumn : self::_storedFileLabel($key);
@@ -9644,69 +9821,70 @@ class MadForm
                 }
                 $originalName = $files['name'][$i];
                 $print        = $prints[$i];
-                if ($plan === 'cover' && !isset($removed[$paths[$i]])) {
-                    $upload = $this->_optimizedUpload((string) $files['tmp_name'][$i], $props);
-                    try {
-                        $this->_storeFile($upload['path'], $paths[$i], new $model());
-                    } finally {
-                        $this->_releaseUpload($upload);
-                    }
-                    if (isset($attached[$paths[$i]])) {
-                        $attached[$paths[$i]] = self::_attachNoted($attached[$paths[$i]], $print, $plan);
-                    } else {
-                        $untold[$paths[$i]] = self::_attachNoted($untold[$paths[$i]], $print, $plan);
-                    }
-                    continue;
-                }
                 // Sanitiza upfront — usado tanto no fs quanto no nameColumn.
                 $cleanName    = $this->_sanitizeUploadName($originalName);
 
-                $child = new $model();
-                $child->$foreignKey = $parentId;
-                // O anexo vai para a unidade do registro (fw#483).
-                \Mad\Database\ParentUnit::fill($child, $record);
+                // O código da tela pode gravar dois registros com o mesmo
+                // formulário. Com a mesma chave nas duas tabelas, os anexos dos
+                // dois são os mesmos: a linha que este arquivo já criou serve.
+                $slot  = self::_addedUploadKey(new $model(), $foreignKey, $parentId, $fieldName, $i, (string) $files['tmp_name'][$i]);
+                $child = $this->_addedUpload($slot, $foreignKey, $parentId);
+                $added = $child === null;
+                if ($added) {
+                    $child = new $model();
+                    $child->$foreignKey = $parentId;
+                    // O anexo vai para a unidade do registro (fw#483).
+                    \Mad\Database\ParentUnit::fill($child, $record);
 
-                if ($nameColumn) {
-                    $child->$nameColumn = $cleanName;
-                }
-
-                // Metadados do upload (original_name / size / mime_type / disk).
-                // Tabelas de anexo do mundo real declaram essas colunas NOT NULL
-                // — antes o INSERT saía só com (fk, name, path) e estourava
-                // "NOT NULL constraint failed: ticket_attachments.original_name",
-                // empurrando o dev pro upload manual. Mapeamento explícito via
-                // props (`original-name-column` etc.) ou, sem prop, por
-                // CONVENÇÃO quando a coluna existe na tabela filha.
-                // Imagem otimizada (fórum #269): o tamanho gravado é o do arquivo que vai
-                // para o disco. Só `storage="disk"`; no banco o arquivo segue como veio.
-                $upload = $storage === 'disk'
-                    ? $this->_optimizedUpload((string) $files['tmp_name'][$i], $props)
-                    : ['path' => (string) $files['tmp_name'][$i], 'size' => 0, 'temp' => false];
-                try {
-                    $this->_fillUploadMeta($child, $props, [
-                        'original' => $originalName,
-                        'size'     => $upload['temp'] ? $upload['size'] : (int) ($files['size'][$i] ?? 0),
-                        'mime'     => (string) ($files['type'][$i] ?? ''),
-                        'tmp'      => $upload['path'],
-                    ]);
-
-                    if ($storage === 'disk') {
-                        $fileName = $this->_buildFileName($originalName, $props['fileName'] ?? 'prefix', $record);
-                        $filePath = $this->_uploadKey($folder, $fileName, $props);   // relativo (banco)
-                        $this->_storeFile($upload['path'], $filePath, $child, $unique);
+                    if ($nameColumn) {
+                        $child->$nameColumn = $cleanName;
                     }
-                } finally {
-                    $this->_releaseUpload($upload);
+
+                    // Metadados do upload (original_name / size / mime_type / disk).
+                    // Tabelas de anexo do mundo real declaram essas colunas NOT NULL
+                    // — antes o INSERT saía só com (fk, name, path) e estourava
+                    // "NOT NULL constraint failed: ticket_attachments.original_name",
+                    // empurrando o dev pro upload manual. Mapeamento explícito via
+                    // props (`original-name-column` etc.) ou, sem prop, por
+                    // CONVENÇÃO quando a coluna existe na tabela filha.
+                    // Imagem otimizada (fórum #269): o tamanho gravado é o do arquivo que vai
+                    // para o disco. Só `storage="disk"`; no banco o arquivo segue como veio.
+                    $upload = $storage === 'disk'
+                        ? $this->_optimizedUpload((string) $files['tmp_name'][$i], $props)
+                        : ['path' => (string) $files['tmp_name'][$i], 'size' => 0, 'temp' => false];
+                    try {
+                        $this->_fillUploadMeta($child, $props, [
+                            'original' => $originalName,
+                            'size'     => $upload['temp'] ? $upload['size'] : (int) ($files['size'][$i] ?? 0),
+                            'mime'     => (string) ($files['type'][$i] ?? ''),
+                            'tmp'      => $upload['path'],
+                        ]);
+
+                        if ($storage === 'disk') {
+                            $filePath = $this->_storeUpload($upload['path'], $originalName, $props, $record, $child, $pathColumn, [], $removed);   // relativo (banco)
+                            if ($filePath === null) {
+                                continue;
+                            }
+                        }
+                    } finally {
+                        $this->_releaseUpload($upload);
+                    }
+                } elseif ($storage === 'disk') {
+                    $filePath = (string) $child->$pathColumn;
                 }
 
                 if ($storage === 'disk') {
-                    $child->$pathColumn = $filePath;
-                    $child->save();
+                    if ($added) {
+                        $child->$pathColumn = $filePath;
+                        $child->save();
+                    }
+                    // Uma linha, um arquivo: na reaproveitada a impressão fica uma vez só,
+                    // porque cada uma responde por um arquivo (_attachPlan).
                     if ($loose && $button !== 0) {
-                        $attached[$filePath] = self::_attachNoted($attached[$filePath] ?? [], $print, $plan);
+                        $attached[$filePath] = $added ? [...($attached[$filePath] ?? []), $print] : [$print];
                     }
                     if ($loose && !$button) {
-                        $untold[$filePath] = self::_attachNoted($untold[$filePath] ?? [], $print, $plan);
+                        $untold[$filePath] = $added ? [...($untold[$filePath] ?? []), $print] : [$print];
                     }
                     if (!$loose || !$button) {
                         $newPaths[] = $filePath;
@@ -9719,9 +9897,11 @@ class MadForm
                     $saved[] = ['uid' => $ids[$i] ?? '', 'key' => $filePath, 'name' => $label, 'url' => self::_storedFileUrl($filePath, $label, $child), 'preview' => self::_storedFilePreview($filePath, $child)];
                     $labels[$filePath] = $label;
                 } elseif ($storage === 'db') {
-                    $child->save();
-                    $content = base64_encode(file_get_contents($files['tmp_name'][$i]));
-                    $this->_saveBlobToDb($child, $pathColumn, $content);
+                    if ($added) {
+                        $child->save();
+                        $content = base64_encode(file_get_contents($files['tmp_name'][$i]));
+                        $this->_saveBlobToDb($child, $pathColumn, $content);
+                    }
 
                     if ($loose && $button !== 0) {
                         $attached['id:' . $child->getKey()] = [$print];
@@ -9741,6 +9921,9 @@ class MadForm
                 // logo depois (_autoSaveDetails): esta linha não "faltou" no
                 // formulário dela — acabou de nascer.
                 $this->_rowTouched('created', $child, $foreignKey, $parentId);
+                if ($added && $child->exists) {
+                    $this->_uploadsAdded[$slot] = $child;
+                }
             }
 
             // O campo passa a "ter" os anexos mantidos e os recém-gravados: a tela
@@ -13063,14 +13246,14 @@ class MadForm
      * Ficam com o arquivo: a linha cujo Model recusa a exclusão (`deleting`
      * devolve false), a exclusão lógica (HasMadSoftDeletes com a coluna,
      * SoftDeletes do Laravel: a linha continua no banco, marcada) e o caminho
-     * que outra linha da mesma tabela ainda usa (o "Duplicar" da listagem copia
-     * o caminho; `file-name="original"` repete o nome). Arquivo no banco (BLOB)
-     * não tem o que apagar no disco.
+     * que outra linha da mesma tabela ainda usa ({@see _discardFile()}). Arquivo
+     * no banco (BLOB) não tem o que apagar no disco.
      *
      * @param array<string, mixed> $fileColumns coluna => meta do arquivo (`kind`/`storage`/`multi`) ou 'f'|'m'
      */
     private function _deleteRowWithFiles(object $row, array $fileColumns): void
     {
+        $this->_noteDiskColumns($row, $fileColumns, true);
         $paths = $this->_rowFilePaths($row, $fileColumns);
         $grand = $row instanceof \Illuminate\Database\Eloquent\Model ? $this->_grandchildFiles($row, $fileColumns) : [];
 
@@ -13081,20 +13264,17 @@ class MadForm
             return;
         }
         // Exclusão lógica: a linha continua no banco (com ou sem escopo).
-        if ($row->newQueryWithoutScopes()->whereKey($row->getKey())->exists()) {
+        if ($row->newQueryWithoutScopes()->whereKey($row->getKey())->toBase()->useWritePdo()->exists()) {
             return;
         }
         foreach ($paths as [$column, $path]) {
-            if (!$this->_storedPathInUse($row, $column, $path)) {
-                $this->_discardFile($path, $row);
-            }
+            $this->_discardFile($path, $row, $column);
         }
         // Anexos da tabela neta (coluna Arquivos): só os que o banco levou junto
         // (`on delete cascade`). O anexo que continua no banco fica com o arquivo.
         foreach ($grand as [$child, $column, $path]) {
-            if (!$child->newQueryWithoutScopes()->whereKey($child->getKey())->exists()
-                && !$this->_storedPathInUse($child, $column, $path)) {
-                $this->_discardFile($path, $child);
+            if (!$child->newQueryWithoutScopes()->whereKey($child->getKey())->toBase()->useWritePdo()->exists()) {
+                $this->_discardFile($path, $child, $column);
             }
         }
     }
@@ -13159,25 +13339,6 @@ class MadForm
         }
 
         return $out;
-    }
-
-    /**
-     * Outra linha da mesma tabela ainda aponta para `$path` na coluna? Conta a
-     * linha na lixeira (exclusão lógica): restaurada, ela volta com o arquivo.
-     */
-    private function _storedPathInUse(\Illuminate\Database\Eloquent\Model $row, string $column, string $path): bool
-    {
-        $candidates = $row->newQueryWithoutScopes()
-            ->whereKeyNot($row->getKey())
-            ->where($column, 'like', '%' . basename($path) . '%')
-            ->pluck($column);
-        foreach ($candidates as $value) {
-            if (in_array($path, self::_cellPaths($value), true)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -13677,6 +13838,7 @@ class MadForm
         ?array      $values = null
     ): object {
         $rowId = (string) ($row['__id'] ?? '');
+        $this->_noteDiskColumns($instance, $fileColumns, true);
 
         // O que a linha atribui vai pelo fill(), para RESPEITAR o
         // $fillable/$guarded do model (defesa de mass-assignment): o cliente NÃO
@@ -13740,8 +13902,6 @@ class MadForm
             }
 
             // disco
-            $folder  = $this->_normalizeUploadFolder((string) ($meta['folder'] ?? 'uploads'));
-            $unique  = self::_uniqueFileNames($meta['fileName'] ?? 'prefix');
             $current = '';
             $hash    = '';
             if (!$multi) {
@@ -13761,11 +13921,10 @@ class MadForm
             }
             $paths = [];
             foreach ($files as $file) {
-                $fileName = $this->_buildFileName($file['name'], $meta['fileName'] ?? 'prefix', $instance);
                 // Mesmo caminho do campo do formulário: com `public`, a pasta
                 // pública e o endereço fixo (fórum #274).
-                $dest     = $this->_uploadKey($folder, $fileName, $meta);   // relativo (banco)
-                if ($this->_storeFile($file['tmp_name'], $dest, $instance, $unique)) {
+                $dest = $this->_storeUpload($file['tmp_name'], $file['name'], $meta, $instance, $instance, (string) $field, $paths);   // relativo (banco)
+                if ($dest !== null) {
                     $paths[] = $dest;
                 }
                 if (!$multi) break;
@@ -13776,7 +13935,7 @@ class MadForm
                     // disco quando a transação confirmar. Apagá-lo na hora
                     // deixava, num Salvar que falha depois, a linha de volta
                     // apontando para um arquivo que não existe mais.
-                    $this->_discardFile($current, $instance);
+                    $this->_discardFile($current, $instance, $field);
                     $cellFiles[$field] = [$paths[0] => $hash];
                 }
                 $instance->$field = $multi ? implode(',', $paths) : $paths[0];
@@ -13883,7 +14042,7 @@ class MadForm
                 // Mostrado e removido pelo usuário. O arquivo sai do disco quando
                 // a transação confirmar: se o Salvar falhar depois, a linha volta
                 // a listá-lo — e ele tem de estar lá.
-                $this->_discardFile($path, $instance);
+                $this->_discardFile($path, $instance, $field);
                 continue;
             }
             $final[] = $path;
@@ -13914,12 +14073,9 @@ class MadForm
             $saved[]    = ['uid' => (string) $uid, 'key' => $path, 'name' => $label, 'url' => self::_storedFileUrl($path, $label, $instance), 'preview' => self::_storedFilePreview($path, $instance)];
         }
         if ($files) {
-            $folder = $this->_normalizeUploadFolder((string) ($meta['folder'] ?? 'uploads'));
-            $unique = self::_uniqueFileNames($meta['fileName'] ?? 'prefix');
             foreach ($files as $file) {
-                $fileName = $this->_buildFileName($file['name'], $meta['fileName'] ?? 'prefix', $instance);
-                $dest     = $this->_uploadKey($folder, $fileName, $meta);   // relativo (banco)
-                if (!$this->_storeFile($file['tmp_name'], $dest, $instance, $unique)) {
+                $dest = $this->_storeUpload($file['tmp_name'], $file['name'], $meta, $instance, $instance, $field, $final);   // relativo (banco)
+                if ($dest === null) {
                     continue;
                 }
                 if ($file['print'] !== '') {
@@ -14085,6 +14241,7 @@ class MadForm
         $alive     = [];
         $rows      = [];   // chave => linha neta
         $keptShown = [];   // mantidos que a célula de fato mostrou
+        $dropped   = [];   // caminhos das linhas excluídas aqui
         foreach ($existing as $gf) {
             $gkey = ($storage === 'db') ? ('id:' . $gf->id) : (string) ($gf->$pathColumn ?? '');
             if ($gkey === '') {
@@ -14110,7 +14267,8 @@ class MadForm
             if ($storage === 'disk') {
                 // Só quando a transação confirmar: se o Salvar falhar depois, a
                 // linha volta — com o arquivo dela.
-                $this->_discardFile($gkey, $gf);
+                $this->_discardFile($gkey, $gf, $pathColumn);
+                $dropped[$gkey] = true;
             }
         }
 
@@ -14144,13 +14302,10 @@ class MadForm
         if (empty($files)) {
             // nada a inserir
         } elseif ($storage === 'disk') {
-            $folder = $this->_normalizeUploadFolder((string) ($meta['folder'] ?? 'uploads'));
-            $unique = self::_uniqueFileNames($meta['fileName'] ?? 'prefix');
             foreach ($files as $file) {
-                $fileName = $this->_buildFileName($file['name'], $meta['fileName'] ?? 'prefix', $itemInstance);
-                $dest     = $this->_uploadKey($folder, $fileName, $meta);   // relativo (banco)
-                $gc       = new $model();
-                if ($this->_storeFile($file['tmp_name'], $dest, $gc, $unique)) {
+                $gc   = new $model();
+                $dest = $this->_storeUpload($file['tmp_name'], $file['name'], $meta, $itemInstance, $gc, $pathColumn, [], $dropped);   // relativo (banco)
+                if ($dest !== null) {
                     $gc->$fk = $itemId;
                     \Mad\Database\ParentUnit::fill($gc, $itemInstance);
                     if ($useStorageCol) {

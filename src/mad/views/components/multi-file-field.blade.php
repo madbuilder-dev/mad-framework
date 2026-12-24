@@ -194,8 +194,10 @@
         <template x-for="(ef, ei) in existingFiles" :key="'ex_'+ei">
             <input type="hidden" :name="'__mad_existing_files[{{ $name }}][]'" :value="ef.path">
         </template>
+        {{-- O nome vem do estado do campo, como o dos mantidos: os dois vão juntos no
+             pedido, ou não vai nenhum. --}}
         @if($_listSeal !== '')
-            <input type="hidden" name="__mad_upload_list[{{ $name }}]" value="{{ $_listSeal }}">
+            <input type="hidden" :name="existingFiles && '__mad_upload_list[{{ $name }}]'" value="{{ $_listSeal }}">
         @endif
         {{-- Identificador de cada arquivo NOVO, na ordem em que eles vão no POST.
              A resposta do Salvar devolve, por identificador, onde o arquivo foi

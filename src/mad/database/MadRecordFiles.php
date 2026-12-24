@@ -32,8 +32,9 @@ use Mad\Ui\MadRecordInUse;
  *    com a coluna, SoftDeletes) não apaga nada, nem dele nem das filhas;
  *  - exclusão recusada (`deleting` devolve false), que lança erro ou cuja
  *    transação é desfeita: nada sai;
- *  - o caminho não é usado por outra linha da mesma tabela, em nenhuma das
- *    colunas declaradas (a linha na lixeira conta: restaurada, volta com ele);
+ *  - nenhuma linha da mesma tabela cita o caminho, em nenhuma das colunas
+ *    declaradas ({@see stillCited()}; a linha na lixeira conta: restaurada,
+ *    volta com ele);
  *  - o caminho é um arquivo do disco de uploads: `data:`/BLOB, endereço
  *    `http(s)://`, caminho absoluto ou com `..` ficam de fora;
  *  - o arquivo público sai com a pasta própria (fórum #269).
@@ -46,6 +47,9 @@ use Mad\Ui\MadRecordInUse;
  * {@see MAX_DEPTH} níveis; cada uma só tem o arquivo apagado se a linha dela
  * de fato sumiu. Exclusão em massa pela consulta (`Model::where()->delete()`)
  * não passa pelo Model e não apaga arquivo.
+ *
+ * A conferência do caminho é uma só para tudo o que tira arquivo do disco: o
+ * Salvar do formulário e o bloco de anexos passam por {@see release()}.
  */
 final class MadRecordFiles
 {
@@ -55,14 +59,58 @@ final class MadRecordFiles
     /** Linhas filhas lidas por exclusão; acima disso os arquivos delas ficam (e vai para o log). */
     public const MAX_ROWS = 2000;
 
+    /** Arquivos procurados por consulta em {@see stillCited()}. */
+    private const PATHS_PER_QUERY = 50;
+
+    /** Linhas lidas antes de percorrer todas: quase sempre a primeira já responde. */
+    private const FIRST_ROWS = 100;
+
     /** @var \WeakMap<Model, list<array{0:class-string<Model>,1:?string,2:mixed,3:string,4:string}>>|null */
     private static ?\WeakMap $pending = null;
+
+    /** @var list<\Closure> O que espera o fim da requisição ({@see atRequestEnd()}). */
+    private static array $atEnd = [];
 
     /** Liga os listeners (MadServiceProvider). */
     public static function listen(\Illuminate\Contracts\Events\Dispatcher $events): void
     {
         $events->listen('eloquent.deleting: *', [self::class, 'onDeleting']);
         $events->listen('eloquent.deleted: *', [self::class, 'onDeleted']);
+
+        // Fim do pedido web ANTES do terminate dos middlewares: o da empresa com
+        // banco próprio devolve a conexão ao banco padrão.
+        $events->listen(\Illuminate\Foundation\Http\Events\RequestHandled::class, static fn () => self::flush());
+        // O worker de fila não passa pelo fim de requisição. O job síncrono roda
+        // no meio da tela, e espera por ela.
+        foreach ([\Illuminate\Queue\Events\JobProcessed::class, \Illuminate\Queue\Events\JobExceptionOccurred::class] as $end) {
+            $events->listen($end, static function (object $e): void {
+                if ($e->connectionName !== 'sync') {
+                    self::flush();
+                }
+            });
+        }
+    }
+
+    /**
+     * Roda `$callback` no fim da requisição, do job ou do comando: o registro
+     * preenchido e gravado pelo código da tela, sem transação e sem o save() do
+     * formulário, só então está gravado.
+     */
+    public static function atRequestEnd(\Closure $callback): void
+    {
+        self::$atEnd[] = $callback;
+    }
+
+    /** @internal Roda o que esperava o fim da requisição. O que não é pedido web nem job chega aqui pelo `terminating`. */
+    public static function flush(): void
+    {
+        while (($callback = array_shift(self::$atEnd)) !== null) {
+            try {
+                $callback();
+            } catch (\Throwable $e) {
+                error_log('[MadRecordFiles] a conferência do fim da requisição falhou (' . $e::class . ').');
+            }
+        }
     }
 
     /** O Model declara `$madFiles` (mesmo vazio)? */
@@ -178,7 +226,7 @@ final class MadRecordFiles
             self::cascaded($model, 1, $found, $rows);
         } catch (\Throwable $e) {
             // Sem a lista, nada é apagado: o arquivo fica.
-            error_log('[MadRecordFiles] não deu para ler os arquivos de ' . $model::class . ': ' . $e->getMessage());
+            error_log('[MadRecordFiles] não deu para ler os arquivos de ' . $model::class . ' (' . $e::class . ').');
 
             return;
         } finally {
@@ -208,10 +256,318 @@ final class MadRecordFiles
         });
     }
 
+    // ── A conferência ───────────────────────────────────────────────────
+
+    /**
+     * Tira do disco os arquivos que nenhuma linha da tabela de `$row` cita
+     * mais. Chame depois de a gravação estar confirmada: a própria linha também
+     * conta, e só então ela já não cita o que foi trocado.
+     *
+     * Na dúvida o arquivo fica: consulta que falha, valor que não dá para
+     * interpretar, linha sem Model. Nunca lança.
+     *
+     * @param array<string, list<string>> $pathsByColumn coluna que guardava => caminhos
+     * @param string|null                 $database      {@see databaseId()} de quando a linha foi gravada
+     * @param list<string>                $also          outras colunas de arquivo da tela, conferidas também
+     */
+    public static function release(object $row, array $pathsByColumn, ?string $database = null, array $also = []): void
+    {
+        $paths = array_values(array_unique(array_filter(
+            array_merge([], ...array_values($pathsByColumn)),
+            static fn (string $path): bool => $path !== '' && ! str_starts_with($path, 'data:')
+        )));
+        if ($paths === [] || ! $row instanceof Model) {
+            return;
+        }
+        $columns = array_values(array_filter(array_map('strval', array_keys($pathsByColumn)), static fn (string $c): bool => $c !== ''));
+        try {
+            if ($database !== null && $database !== self::databaseId($row)) {
+                throw new \RuntimeException('a conexão aponta para outro banco');
+            }
+            $cited = self::stillCited($row, $columns, $paths, null, $also);
+        } catch (\Throwable $e) {
+            self::logKept($row, $columns, $e);
+
+            return;
+        }
+        foreach (array_diff($paths, $cited) as $path) {
+            try {
+                MadUploadStorage::delete($path);
+            } catch (\Throwable $e) {
+                // O banco já confirmou: o que sobra é um arquivo sem dono, no log.
+                self::logKept($row, $columns, $e);
+            }
+        }
+    }
+
+    /**
+     * O banco para o qual a conexão da linha aponta agora: na empresa com banco
+     * próprio a conexão mantém o nome e troca de banco.
+     */
+    public static function databaseId(object $row): string
+    {
+        if (! $row instanceof Model) {
+            return '';
+        }
+        $connection = $row->getConnection();
+
+        return sha1((string) json_encode([
+            $connection->getDatabaseName(),
+            $connection->getTablePrefix(),
+            DataScope::databaseIdentity((array) $connection->getConfig()),
+        ], JSON_PARTIAL_OUTPUT_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
+    }
+
+    /**
+     * {@see release()} quando a transação da linha confirmar (desfeita, nada
+     * sai). Sem transação aberta, roda já.
+     *
+     * @param array<string, list<string>> $pathsByColumn
+     */
+    public static function releaseAfterCommit(Model $row, array $pathsByColumn): void
+    {
+        self::afterCommit($row, static fn () => self::release($row, $pathsByColumn));
+    }
+
+    /**
+     * Quais de `$paths` alguma linha da tabela de `$row` ainda cita, nas
+     * colunas pedidas ou nas declaradas em `$madFiles`.
+     *
+     * Sem os filtros do Model (lixeira, unidade, dono): a linha escondida
+     * também usa o arquivo. Lança se a consulta falhar — quem chama decide, e a
+     * decisão é ficar com o arquivo.
+     *
+     * @param list<string> $columns
+     * @param list<string> $paths
+     * @param mixed        $exceptKey chave de uma linha que não conta
+     * @param list<string> $also      outras colunas de arquivo da tela; a que a tabela não tem é ignorada
+     * @return list<string>
+     */
+    public static function stillCited(Model $row, array $columns, array $paths, mixed $exceptKey = null, array $also = []): array
+    {
+        $columns = array_values(array_unique(array_merge($columns, self::columns($row))));
+        $columns = array_merge($columns, self::inTable($row, $also, $columns));
+        if ($columns === []) {
+            return $paths;   // sem coluna para conferir: ficam todos
+        }
+        $connection = $row->getConnection();
+        $cited      = [];
+        foreach (array_chunk($paths, self::PATHS_PER_QUERY) as $chunk) {
+            $search = static fn (): array => self::citedIn($row, $columns, $chunk, $exceptKey);
+            // Transação aberta por outro motivo: num savepoint, para a consulta
+            // que falha não derrubá-la (PostgreSQL).
+            $cited = array_merge($cited, $connection->transactionLevel() > 0 ? $connection->transaction($search) : $search());
+        }
+
+        return $cited;
+    }
+
+    /**
+     * As colunas de `$names` que a tabela de `$row` tem, com o nome que ela dá,
+     * fora as de `$except`. Lança se a consulta falhar.
+     *
+     * @param  list<string> $names
+     * @param  list<string> $except
+     * @return list<string>
+     */
+    private static function inTable(Model $row, array $names, array $except): array
+    {
+        $names = array_diff(array_map('strtolower', $names), array_map('strtolower', $except));
+        if ($names === []) {
+            return [];
+        }
+        $connection = $row->getConnection();
+        $list       = static fn (): array => $connection->getSchemaBuilder()->getColumnListing($row->getTable());
+        $table      = $connection->transactionLevel() > 0 ? $connection->transaction($list) : $list();
+        if ($table === []) {
+            throw new \RuntimeException('não deu para ler as colunas da tabela');
+        }
+
+        return array_values(array_filter($table, static fn (string $column): bool => in_array(strtolower($column), $names, true)));
+    }
+
+    /**
+     * De quem é `$path` antes de gravar nele um arquivo novo da coluna `$column`
+     * de `$row`, pelo que está no banco agora (a linha na lixeira conta):
+     *
+     *  - `free`: ninguém o cita;
+     *  - `own`: só essa coluna dessa linha;
+     *  - `other`: outra linha ou outra coluna de arquivo, ou não deu para saber.
+     *
+     * Não olha o disco: o caminho citado pode estar sem o arquivo. Sem coluna de
+     * arquivo a conferir, `free`. Nunca lança.
+     *
+     * @param list<string> $also outras colunas de arquivo da tela
+     */
+    public static function holder(?object $row, string $column, string $path, array $also = []): string
+    {
+        if (! $row instanceof Model) {
+            return 'free';
+        }
+        try {
+            $columns = self::inTable($row, array_filter([$column, ...self::columns($row), ...$also], static fn (string $c): bool => $c !== ''), []);
+            if ($columns === []) {
+                return 'free';
+            }
+            $key    = $row->exists ? $row->getKey() : null;
+            $holder = 'free';
+            if ($key !== null) {
+                $connection = $row->getConnection();
+                $read       = static fn (): ?object => $row->newInstance()->newQueryWithoutScopes()->toBase()->useWritePdo()
+                    ->select($columns)->where($row->getKeyName(), $key)->first();
+                foreach ((array) ($connection->transactionLevel() > 0 ? $connection->transaction($read) : $read()) as $name => $value) {
+                    if (self::cites($value, $path)) {
+                        if (strcasecmp((string) $name, $column) !== 0) {
+                            return 'other';
+                        }
+                        $holder = 'own';
+                    }
+                }
+            }
+
+            return self::stillCited($row, $columns, [$path], $key) === [] ? $holder : 'other';
+        } catch (\Throwable) {
+            return 'other';
+        }
+    }
+
+    /**
+     * @param list<string> $columns
+     * @param list<string> $paths
+     * @return list<string>
+     */
+    private static function citedIn(Model $row, array $columns, array $paths, mixed $exceptKey): array
+    {
+        $names = [];
+        foreach ($paths as $path) {
+            // `\` é escape no LIKE, e `[` abre uma lista no SQL Server: viram o
+            // curinga de um caractere. O curinga só traz linhas a mais; quem
+            // decide é cites().
+            $base    = basename($path);
+            $names[] = str_replace(['\\', '['], '_', $base);
+            // Em JSON o acento é gravado escapado.
+            $names[] = str_replace(['\\', '['], '_', trim((string) json_encode($base), '"'));
+        }
+        $names = array_values(array_unique(array_filter($names, static fn (string $n): bool => $n !== '')));
+
+        // Pela conexão de escrita: numa réplica atrasada, a linha recém-gravada
+        // que usa o arquivo ainda não aparece.
+        $query = $row->newInstance()->newQueryWithoutScopes()->toBase()->useWritePdo()->select($columns)
+            ->where(static function ($q) use ($columns, $names): void {
+                foreach ($columns as $column) {
+                    foreach ($names as $name) {
+                        $q->orWhere($column, 'like', '%' . $name . '%');
+                    }
+                }
+            });
+        if ($exceptKey !== null) {
+            $query->where($row->getKeyName(), '!=', $exceptKey);
+        }
+
+        $left  = array_combine($paths, $paths);
+        $check = static function (iterable $rows) use (&$left): int {
+            $read = 0;
+            foreach ($rows as $found) {
+                $read++;
+                foreach ((array) $found as $value) {
+                    foreach ($left as $key => $path) {
+                        if (self::cites($value, (string) $path)) {
+                            unset($left[$key]);
+                        }
+                    }
+                }
+                if ($left === []) {
+                    break;
+                }
+            }
+
+            return $read;
+        };
+        // Um arquivo procurado: a primeira linha que o cita encerra a leitura.
+        // Só percorre o resto quando as primeiras eram de nomes parecidos.
+        $read = $check((clone $query)->limit(self::FIRST_ROWS)->get());
+        if ($left !== [] && $read === self::FIRST_ROWS) {
+            $check($query->cursor());
+        }
+
+        return array_values(array_diff($paths, $left));
+    }
+
+    /**
+     * O valor da coluna cita `$path`? Um caminho só, lista por vírgula ou JSON
+     * de qualquer formato. O valor que contém o caminho e não dá para
+     * interpretar (JSON quebrado, texto livre, endereço completo) conta como
+     * citação: o arquivo fica.
+     */
+    public static function cites(mixed $value, string $path): bool
+    {
+        if (is_resource($value)) {
+            $value = stream_get_contents($value);
+        }
+        if (! is_string($value) || $path === '') {
+            return false;
+        }
+        $value = trim($value);
+        if ($value === '' || str_starts_with($value, 'data:')) {
+            return false;
+        }
+        if ($value === $path) {
+            return true;
+        }
+        if (in_array($value[0], ['[', '{', '"'], true)) {
+            $data = json_decode($value, true);
+            if ($data === null) {
+                return str_contains($value, basename($path));
+            }
+
+            return self::citesIn($data, $path);
+        }
+        foreach (explode(',', $value) as $part) {
+            $part = trim($part);
+            if ($part === $path) {
+                return true;
+            }
+            if (! self::isUploadPath($part) && str_contains($part, $path)) {
+                return true;
+            }
+        }
+        // O caminho inteiro solto no texto (ou com vírgula no nome): nem
+        // `a.pdf` dentro de `aa.pdf`, nem dentro de outra pasta.
+        return preg_match('#(?<![\p{L}\p{N}_./\-])' . preg_quote($path, '#') . '(?![\p{L}\p{N}_./\-])#u', $value) !== 0
+            && str_contains($value, $path);
+    }
+
+    /** {@see cites()} em cada texto (chaves inclusive) de um JSON já lido. */
+    private static function citesIn(mixed $data, string $path): bool
+    {
+        if (is_array($data)) {
+            foreach ($data as $key => $item) {
+                if ((is_string($key) && self::cites($key, $path)) || self::citesIn($item, $path)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return is_string($data) && self::cites($data, $path);
+    }
+
+    /**
+     * O arquivo ficou no disco. Sem o caminho e sem a mensagem do erro: a do
+     * banco traz o SQL com o nome do arquivo.
+     *
+     * @param list<string> $columns
+     */
+    private static function logKept(Model $row, array $columns, \Throwable $e): void
+    {
+        error_log('[MadRecordFiles] arquivo mantido no disco: ' . $row->getTable() . '.' . implode(',', $columns) . ' (' . $e::class . ').');
+    }
+
     // ── Internos ────────────────────────────────────────────────────────
 
     /**
-     * Os caminhos do próprio registro.
+     * As colunas de arquivo do próprio registro, com o valor gravado.
      *
      * @return list<array{0:class-string<Model>,1:?string,2:mixed,3:string,4:string}>
      */
@@ -223,8 +579,9 @@ final class MadRecordFiles
             return [];
         }
         foreach (self::columns($model) as $column) {
-            foreach (self::paths($model->getRawOriginal($column, $model->getAttribute($column))) as $path) {
-                $out[] = [$model::class, $model->getConnectionName(), $key, $column, $path];
+            $value = $model->getRawOriginal($column, $model->getAttribute($column));
+            if (self::paths($value) !== []) {
+                $out[] = [$model::class, $model->getConnectionName(), $key, $column, $value];
             }
         }
 
@@ -232,8 +589,8 @@ final class MadRecordFiles
     }
 
     /**
-     * As filhas que o BANCO vai apagar junto (`on delete cascade`), com os
-     * caminhos das que declaram arquivos.
+     * As filhas que o BANCO vai apagar junto (`on delete cascade`), com o valor
+     * das colunas das que declaram arquivos.
      *
      * @param list<array{0:class-string<Model>,1:?string,2:mixed,3:string,4:string}> $found
      */
@@ -269,8 +626,9 @@ final class MadRecordFiles
                         return;
                     }
                     foreach ($columns as $column) {
-                        foreach (self::paths($row->getRawOriginal($column)) as $path) {
-                            $found[] = [$child::class, $row->getConnectionName(), $row->getKey(), $column, $path];
+                        $value = $row->getRawOriginal($column);
+                        if (self::paths($value) !== []) {
+                            $found[] = [$child::class, $row->getConnectionName(), $row->getKey(), $column, $value];
                         }
                     }
                 }
@@ -296,29 +654,32 @@ final class MadRecordFiles
                 return;
             }
         } catch (\Throwable $e) {
-            error_log('[MadRecordFiles] não deu para conferir ' . $rootClass . ': ' . $e->getMessage());
+            error_log('[MadRecordFiles] não deu para conferir ' . $rootClass . ' (' . $e::class . ').');
 
             return;
         }
 
-        $gone = [];   // classe|chave => a linha sumiu?
-        $done = [];
-        foreach ($found as [$class, $conn, $key, , $path]) {
-            if (isset($done[$path]) || ! self::isUploadPath($path)) {
-                continue;
-            }
+        $gone  = [];   // classe|chave => a linha sumiu?
+        $files = [];   // classe|conexão => coluna => caminhos
+        foreach ($found as [$class, $conn, $key, $column, $value]) {
             try {
                 $id = $class . '|' . $conn . '|' . (string) $key;
                 $gone[$id] ??= ! self::rowExists($class, $conn, $key);
-                if (! $gone[$id] || self::inUse($class, $conn, $path) || ! MadUploadStorage::exists($path)) {
+                if (! $gone[$id]) {
                     continue;
                 }
-                MadUploadStorage::delete($path);
-                $done[$path] = true;
+                foreach (self::storedFiles($value) as $path) {
+                    if (self::isUploadPath($path)) {
+                        $files[$class . '|' . $conn] ??= [self::instance($class, $conn), []];
+                        $files[$class . '|' . $conn][1][$column][] = $path;
+                    }
+                }
             } catch (\Throwable $e) {
-                // O banco já confirmou: o que sobra é um arquivo sem dono, no log.
-                error_log('[MadRecordFiles] o arquivo "' . $path . '" não saiu do disco: ' . $e->getMessage());
+                error_log('[MadRecordFiles] não deu para conferir ' . $class . ' (' . $e::class . ').');
             }
+        }
+        foreach ($files as [$model, $pathsByColumn]) {
+            self::release($model, $pathsByColumn);
         }
     }
 
@@ -329,7 +690,7 @@ final class MadRecordFiles
             return true;   // sem chave não dá para conferir: o arquivo fica
         }
 
-        return self::instance($class, $conn)->newQueryWithoutScopes()->whereKey($key)->exists();
+        return self::instance($class, $conn)->newQueryWithoutScopes()->whereKey($key)->toBase()->useWritePdo()->exists();
     }
 
     /** @param class-string<Model> $class */
@@ -341,29 +702,6 @@ final class MadRecordFiles
         }
 
         return $model;
-    }
-
-    /**
-     * Outra linha da tabela (a da lixeira conta) ainda aponta para `$path` em
-     * alguma das colunas declaradas?
-     *
-     * @param class-string<Model> $class
-     */
-    private static function inUse(string $class, ?string $conn, string $path): bool
-    {
-        $model = self::instance($class, $conn);
-        foreach (self::columns($model) as $column) {
-            $candidates = $model->newQueryWithoutScopes()
-                ->where($column, 'like', '%' . basename($path) . '%')
-                ->pluck($column);
-            foreach ($candidates as $value) {
-                if (in_array($path, self::paths($value), true)) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -390,6 +728,33 @@ final class MadRecordFiles
         }
 
         return array_values(array_filter(array_map('trim', explode(',', $value)), static fn (string $p): bool => $p !== ''));
+    }
+
+    /**
+     * {@see paths()} do que vai sair do disco. A vírgula separa a lista de
+     * vários arquivos, mas também cabe no nome de um arquivo só: o valor inteiro
+     * que existe no disco é um caminho, e a parte sem pasta é pedaço de nome —
+     * aí nada sai. Lança se o disco não responder.
+     *
+     * @return list<string>
+     */
+    private static function storedFiles(mixed $value): array
+    {
+        $paths = self::paths($value);
+        $whole = is_string($value) ? trim($value) : '';
+        if (count($paths) < 2 || str_starts_with($whole, '[')) {
+            return $paths;
+        }
+        if (self::isUploadPath($whole) && MadUploadStorage::exists($whole)) {
+            return [$whole];
+        }
+        foreach ($paths as $path) {
+            if (! str_contains($path, '/')) {
+                return [];
+            }
+        }
+
+        return $paths;
     }
 
     /** Caminho relativo do disco de uploads (nada de `data:`, URL, absoluto ou `..`)? */

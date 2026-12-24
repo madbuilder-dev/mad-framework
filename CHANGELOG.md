@@ -12,6 +12,29 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.431.9] — 2026-12-24
+
+### Melhorias
+
+- **Upload Múltiplo:** tirar um anexo agora vale também quando a pessoa salva por um botão com ação própria (`mad:click`), em formulário que tem envio (`submit`). Não é mais preciso ter um botão de envio na tela.
+- **Upload Múltiplo:** o número máximo de arquivos agora conta os que já estão gravados também no botão com ação própria.
+
+### Correções
+
+- **Upload Múltiplo:** em telas que gravam dois cadastros no mesmo Salvar, um arquivo novo podia aparecer repetido na lista de anexos. Agora ele é gravado uma vez só.
+- **Upload Múltiplo:** salvar com a tela carregada pela metade, por falha na rede, podia apagar os anexos do registro. Agora os anexos ficam.
+
+### Atenção
+
+- **Upload Múltiplo:** publique de novo cada aplicativo e peça para as pessoas recarregarem as telas abertas. Numa página aberta antes, o botão com ação própria continua sem tirar anexos.
+
+## [5.431.7] — 2026-12-24
+
+### Correções
+
+- **Upload:** depois de duplicar um cadastro, trocar ou remover um arquivo na cópia mantém o arquivo do original.
+- **Upload:** com `file-name="original"` ou `"record"`, se já existe um arquivo com o mesmo nome na pasta, o novo é gravado com outro nome. Trocar o arquivo do próprio registro mantém o nome. Se outro sistema lê esses arquivos pelo nome, use o caminho gravado no registro.
+
 ## [5.431.4] — 2026-12-24
 
 ### Correções

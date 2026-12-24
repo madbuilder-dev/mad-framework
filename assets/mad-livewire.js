@@ -802,6 +802,42 @@ const MadWire = (() => {
         return out;
     }
 
+    /**
+     * O que os campos de Upload Múltiplo põem na página para contar quais
+     * anexos ela mostra: o valor cifrado (`__mad_upload_list[campo]`), os
+     * mantidos e os identificadores dos novos.
+     *
+     * Num clique o pedido não é de formulário nenhum, e os outros ocultos do
+     * `<form>` com envio ficam de fora (`__mad_file_removed` entre eles). Estes
+     * vão, porque o servidor confere pelo valor cifrado de que formulário e de
+     * que registro a lista é. Campo sem o valor cifrado não manda nada.
+     *
+     * O mesmo nome em dois formulários da tela: vai a lista do formulário em
+     * que a pessoa clicou; clique fora deles, nenhuma.
+     *
+     * @returns {Set<HTMLInputElement>}
+     */
+    function _clickUploadLists(wrapper, clickForm) {
+        const formOf = (n) => _closestAcross(n, 'form[data-mad-submit], [data-mad-block-form]');
+        const hidden = _componentNodes(wrapper, 'input[type="hidden"][name^="__mad_"]')
+            .filter((n) => _closestAcross(n, '[mad-component]') === wrapper);
+        const owners = new Map();   // campo => formulários da tela que o têm
+        hidden.forEach((n) => {
+            const m = /^__mad_upload_list\[([^\]]+)\]$/.exec(n.name);
+            if (m && n.value) owners.set(m[1], (owners.get(m[1]) || []).concat(formOf(n)));
+        });
+        const out = new Set();
+        if (!owners.size) return out;
+        hidden.forEach((n) => {
+            const m = /^__mad_(?:upload_list|existing_files|new_files)\[([^\]]+)\](?:\[\])?$/.exec(n.name);
+            const forms = m && owners.get(m[1]);
+            if (!forms) return;
+            const form = forms.length === 1 ? forms[0] : forms.find((f) => f && f === clickForm);
+            if (form && formOf(n) === form) out.add(n);
+        });
+        return out;
+    }
+
     /** Primeiro nó do componente que casa `sel` (ver _ownedNodes). */
     function _ownedNode(wrapper, sel) {
         return _ownedNodes(wrapper, sel)[0] || null;
@@ -1923,13 +1959,20 @@ const MadWire = (() => {
         // IMPORTANTE: pula inputs que estao dentro de OUTRO <form data-mad-submit>
         // que nao seja o sourceForm (evita coletar state de outros mad-db-blocks
         // na mesma pagina). Sem sourceForm, coleta tudo (comportamento legado).
+        // Num clique, dos formulários com envio só vai a lista dos Upload Múltiplo.
+        const isClick = !sourceForm && action && !opts.changeField && !opts.background;
+        let clickLists = null;
         _componentNodes(wrapper, 'input[type="hidden"][name^="__mad_"]').forEach(function(input) {
             var val = input.value;
             if (val === undefined || val === '') return;
             // Se o input esta dentro de um form data-mad-submit, so usa se for o sourceForm
             var parentForm = _closestAcross(input, 'form[data-mad-submit], [data-mad-block-form]');
             if (parentForm && sourceForm && parentForm !== sourceForm) return;
-            if (parentForm && !sourceForm) return; // ignora forms se nao foi submit
+            if (parentForm && !sourceForm) {
+                if (!isClick) return;
+                clickLists = clickLists || _clickUploadLists(wrapper, opts.clickForm || null);
+                if (!clickLists.has(input)) return;
+            }
             body.append(input.name, val);
         });
 
@@ -2742,7 +2785,7 @@ const MadWire = (() => {
         const dlg    = typeof MadDialog !== 'undefined' ? MadDialog : null;
         if (dlg) dlg._focusHome = home;
         try {
-            await _markBusy(el, _request(wrapper, action, params, {}, null, { tokenForm, dfScope: _dfEditScope(el), onStart }));
+            await _markBusy(el, _request(wrapper, action, params, {}, null, { tokenForm, dfScope: _dfEditScope(el), onStart, clickForm: el.closest('form[data-mad-submit], [data-mad-block-form]') }));
         } finally {
             if (dlg && dlg._focusHome === home) dlg._focusHome = null;
         }
