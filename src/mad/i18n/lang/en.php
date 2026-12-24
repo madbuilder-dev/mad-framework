@@ -441,6 +441,7 @@ return [
             // Single-value field (combo, search, radio) holding the key of a record the user cannot see.
             'option_invalid'         => 'The selected option is not in your list or no longer exists.',
             'option_invalid_in'      => 'The option selected in :field is not in your list or no longer exists.',
+            'login_taken'            => 'A user with this login is already registered',
             // Upload com endereço público (fórum #274): imagem, PDF e JSON.
             'upload_public_kind' => 'The file :file was not saved: only images (PNG, JPG, GIF, WebP), PDF and JSON can have a public address, for security reasons.',
             'upload_public_json' => 'The file :file was not saved: its content is not valid JSON.',

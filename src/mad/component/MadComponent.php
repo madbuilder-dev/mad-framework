@@ -450,6 +450,8 @@ abstract class MadComponent
      */
     public function show(array $params = []): void
     {
+        \Mad\Security\OwnerScreen::guard(static::class, array_merge($_REQUEST, $params));
+
         try {
             if (static::_requestIsRowAttach()) {
                 $this->_rowAttach = true;
@@ -1282,8 +1284,7 @@ abstract class MadComponent
             // Estado da tela em lista (`wizardSectionIds`: seção => id do
             // registro): `mad_model[<seção>]=<id>` caía aqui dentro. O estado
             // próprio da tela (`_lockedStateProps`) também, caso seja array.
-            || in_array($propName, self::_MODEL_STATE_LOCKED, true)
-            || in_array($propName, $this->_lockedStateProps(), true)) {
+            || $this->_isLockedState($propName)) {
             return true;
         }
 
@@ -2101,6 +2102,38 @@ abstract class MadComponent
     ];
 
     /**
+     * Estado e opções da tela de login: só o servidor escreve, e o que a pessoa
+     * digita vai para o formulário. Vale para a LoginForm e quem estende dela,
+     * somada ao `_lockedStateProps()` da tela; em outra tela os mesmos nomes
+     * seguem ligáveis.
+     */
+    private const _LOGIN_SCREEN = 'App\\Control\\Iam\\LoginForm';
+
+    private const _LOGIN_STATE_LOCKED = [
+        'multiunit', 'multiDatabase', 'multiLang', 'recaptchaEnabled', 'requireTerms',
+        'requestUnitAfterLogin', 'userRegisterEnabled', 'resetPasswordEnabled', 'singleUserSession',
+        'termPolicy', 'recaptchaKey', 'langOptions',
+        'formTitle', 'formSubtitle', 'buttonLabel', 'customHtml', 'bigLogo',
+        'loginVariant', 'rememberEnabled', 'loginLabel', 'loginPlaceholder',
+        'loginInputField', 'lgpdNotice', 'contactAdminText', 'contactAdminUrl',
+        'socialProviders', 'socialError',
+        'pendingLogin', 'pendingPassword', 'pendingAttempt', 'pendingUnitId', 'pendingTenantId',
+        'pendingLangId', 'pendingTwoFactor', 'pendingTermsAccepted', 'pendingRemember',
+        'pendingTwoFactorVerified', 'pendingPasswordChanged', 'pendingSocial',
+        'pendingProvisionOffered',
+        'passwordChangeReason', 'loginNotice',
+        'previousClass', 'previousMethod', 'previousParameters',
+    ];
+
+    /** A prop é estado que só o servidor escreve, pelo nome, pela tela ou por ser do login? */
+    private function _isLockedState(string $prop): bool
+    {
+        return in_array($prop, self::_MODEL_STATE_LOCKED, true)
+            || in_array($prop, $this->_lockedStateProps(), true)
+            || (in_array($prop, self::_LOGIN_STATE_LOCKED, true) && is_a($this, self::_LOGIN_SCREEN));
+    }
+
+    /**
      * Estado/config PRÓPRIO da tela que o cliente também não escreve — o degrau
      * declarativo acima do `_MODEL_STATE_LOCKED` (que só conhece os nomes do
      * gerador). A tela devolve os nomes das suas props públicas de estado em vez
@@ -2248,9 +2281,7 @@ abstract class MadComponent
             // `_lockedStateProps()` estende a lista com o estado/config PRÓPRIO
             // da tela (ex.: as props `pending*` do login) sem redeclarar este
             // método nome a nome.
-            if (in_array($prop, self::_MODEL_STATE_LOCKED, true)
-                || in_array($prop, $this->_lockedStateProps(), true)
-                || $this->_isAutoLockedId($prop)) {
+            if ($this->_isLockedState($prop) || $this->_isAutoLockedId($prop)) {
                 return false;
             }
             if ($this->_isInitialized($prop) && is_object($this->$prop)) {
@@ -2481,8 +2512,7 @@ abstract class MadComponent
      */
     private function _warnLockedStateWrite(string $prop, mixed $value): void
     {
-        $locked = in_array($prop, self::_MODEL_STATE_LOCKED, true)
-            || in_array($prop, $this->_lockedStateProps(), true)
+        $locked = $this->_isLockedState($prop)
             || ($this->_isPublicProp($prop) && $this->_isAutoLockedId($prop));
         if (!$locked || !$this->_isPublicProp($prop)) {
             return;

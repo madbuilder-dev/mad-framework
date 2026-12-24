@@ -257,6 +257,10 @@ class MadServiceProvider extends ServiceProvider
         \Mad\Rest\ImportTemplateRules::listen($this->app['events']);
         // Restaurar (SoftDeletes do Laravel) traz as filhas da mesma exclusão (fw#643).
         \Mad\Ui\MadRecordInUse::listen($this->app['events']);
+        // Reação do chat: só texto curto, sem marcação.
+        \Mad\Security\ChatReaction::listen($this->app['events']);
+        // Cada login é de um cadastro só.
+        \Mad\Security\UniqueLogin::listen($this->app['events']);
         $this->bootVibePreview();
         $this->bootApiRequestLog();
         $this->bootAppNotFound();

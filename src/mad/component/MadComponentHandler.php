@@ -562,6 +562,11 @@ class MadComponentHandler
             ];
         }
 
+        // Central de Comando: a regra do aplicativo, antes de criar o componente.
+        if (\Mad\Security\OwnerScreen::refuses($class)) {
+            return MadForbidden::wirePayload() + ['status' => 403];
+        }
+
         // ── 3. Hidratar componente ─────────────────────────────────────────────
         /** @var MadComponent $component */
         $component = new $class();

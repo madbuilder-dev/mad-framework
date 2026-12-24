@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Route;
 use Mad\Http\Controllers\MadAppController;
 use Mad\Security\ClassSource;
+use Mad\Security\OwnerAdmin;
 use Mad\Site\SiteRegistry;
 
 /**
@@ -564,9 +565,10 @@ class MadRoutes
             $path = '/' . $class . ($method !== '' && $method !== 'show' ? '/' . $method : '');
         }
 
-        $qs = http_build_query($params);
+        $qs  = http_build_query($params);
+        $url = $base . $path . ($qs !== '' ? '?' . $qs : '');
 
-        return $base . $path . ($qs !== '' ? '?' . $qs : '');
+        return self::isPasswordLink($class, $params) ? self::onAppDomain($url) : $url;
     }
 
     /**
@@ -679,6 +681,70 @@ class MadRoutes
     }
 
     // ─── Internos ─────────────────────────────────────────────────────────────
+
+    /** Tela de definir a senha, cujo link vai por e-mail. */
+    private const PASSWORD_SCREEN = 'PasswordResetForm';
+
+    /** Terminações de nome usadas só em rede interna. */
+    private const INTERNAL_SUFFIXES = [
+        '.local', '.localhost', '.localdomain', '.internal', '.intranet', '.lan', '.test', '.home.arpa',
+    ];
+
+    /** É o link de definir a senha, com o código que vai na mensagem? */
+    private static function isPasswordLink(string $class, array $params): bool
+    {
+        return class_basename($class) === self::PASSWORD_SCREEN
+            && is_string($params['token'] ?? null) && $params['token'] !== '';
+    }
+
+    /**
+     * O link de senha sai no endereço do app (APP_URL). Fica o caminho, sem o
+     * domínio, quando o app está aberto nesse mesmo domínio, quando o APP_URL
+     * não é um endereço público e quando quem está na tela é o administrador
+     * do dono, que usa o app no endereço em que o abriu.
+     */
+    private static function onAppDomain(string $path): string
+    {
+        $origin = self::appOrigin();
+        if ($origin === null) {
+            return $path;
+        }
+
+        $app = self::domainKey((string) parse_url($origin, PHP_URL_HOST));
+        if (! self::isPublicHost($app) || $app === self::requestDomainKey() || OwnerAdmin::session()) {
+            return $path;
+        }
+
+        return $origin . $path;
+    }
+
+    /** Domínio do pedido, comparável; vazio quando o pedido não traz um domínio válido. */
+    private static function requestDomainKey(): string
+    {
+        try {
+            return self::domainKey((string) app('request')->getHost());
+        } catch (\Throwable) {
+            return '';
+        }
+    }
+
+    /** Domínio em minúsculas, sem ponto no fim e sem `www.`: com e sem ele é o mesmo. */
+    private static function domainKey(string $host): string
+    {
+        $host = rtrim(trim(strtolower($host), '[]'), '.');
+
+        return str_starts_with($host, 'www.') ? substr($host, 4) : $host;
+    }
+
+    /** Endereço que se abre de fora da rede: IP público, ou nome com ponto que não é de rede interna. */
+    private static function isPublicHost(string $host): bool
+    {
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+        }
+
+        return str_contains($host, '.') && ! \Illuminate\Support\Str::endsWith($host, self::INTERNAL_SUFFIXES);
+    }
 
     /**
      * FQCN da página de site. O gerador escreve o BASENAME do control

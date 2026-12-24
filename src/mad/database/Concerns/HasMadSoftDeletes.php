@@ -121,6 +121,8 @@ trait HasMadSoftDeletes
             throw new \RuntimeException('Soft delete não está ativo em ' . static::class);
         }
 
+        \Mad\Security\UniqueLogin::onRestoring($this);
+
         // As filhas que foram junto para a lixeira na MESMA exclusão voltam
         // junto, na mesma transação (fw#643). A marca é lida antes de a
         // coluna ser apagada.

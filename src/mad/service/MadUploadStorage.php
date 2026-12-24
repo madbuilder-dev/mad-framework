@@ -540,6 +540,12 @@ final class MadUploadStorage
      * Passe SEMPRE Content-Type explícito nos $headers (derivado da extensão
      * pelo caller — nunca confiar em metadata remota) e Content-Length quando
      * conhecido (evita um HEAD extra no S3).
+     *
+     * Anexo do chat aberto na página (`inline`): imagem, áudio, vídeo e PDF
+     * saem como sempre; os demais (SVG, HTML, XML, texto) saem com
+     * `Content-Security-Policy: sandbox`: o navegador mostra o conteúdo, sem
+     * ligação com o aplicativo. O SVG dentro de `<img>` não muda. Vale o
+     * cabeçalho do chamador, se ele mandar um. Nas outras pastas nada muda.
      */
     public static function response(
         string $relPath,
@@ -547,7 +553,28 @@ final class MadUploadStorage
         array $headers = [],
         string $disposition = 'inline'
     ): StreamedResponse {
-        return self::disk()->response($relPath, $name, $headers, $disposition);
+        $response = self::disk()->response($relPath, $name, $headers, $disposition);
+
+        if (str_starts_with($relPath, self::CHAT_DIR)
+            && $disposition !== 'attachment'
+            && ! $response->headers->has('Content-Security-Policy')
+            && ! self::isPlainMedia((string) $response->headers->get('Content-Type'))) {
+            $response->headers->set('Content-Security-Policy', 'sandbox');
+        }
+
+        return $response;
+    }
+
+    /** Pasta dos anexos do chat. */
+    private const CHAT_DIR = 'files/chat/';
+
+    /** Imagem comum (não SVG), áudio, vídeo ou PDF? O leitor de PDF não abre em `sandbox`. */
+    private static function isPlainMedia(string $contentType): bool
+    {
+        $type = strtolower(trim(explode(';', $contentType, 2)[0]));
+
+        return $type === 'application/pdf'
+            || preg_match('#^(image|audio|video)/(?!.*xml)[a-z0-9.+-]+$#', $type) === 1;
     }
 
     private static function disk(): FilesystemAdapter
