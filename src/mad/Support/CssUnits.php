@@ -91,6 +91,24 @@ final class CssUnits
         return $fallback;
     }
 
+    /**
+     * Medida em px que só aceita INTEIRO e tem faixa: `'300'` → `'300px'`.
+     *
+     * Mais estrita que `length()`: sem unidade, sem função, sem palavra-chave.
+     * Inteiro positivo fora da faixa vai para o limite mais próximo. Vazio, zero,
+     * negativo, decimal, flag nua ou qualquer outro texto devolve '' — o caller
+     * omite a declaração.
+     */
+    public static function intPx(mixed $v, int $min, int $max): string
+    {
+        $v = is_int($v) || is_string($v) ? trim((string) $v) : '';
+        if (!preg_match('/^[0-9]+\z/', $v) || (int) $v === 0) {
+            return '';
+        }
+
+        return max($min, min($max, (int) $v)) . 'px';
+    }
+
     /** Ligado só durante fullPercent(): percentual em width/max-width do campo vale 100%. */
     private static bool $fullPercent = false;
 

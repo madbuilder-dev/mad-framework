@@ -456,6 +456,16 @@ return [
             // Lista numa Consulta, sem formulário que a carregue e grave (fórum #625).
             'no_form_title'   => 'Esta lista não é gravada',
             'no_form'         => 'A tela é uma Consulta, que só mostra o registro: as linhas já gravadas não aparecem aqui e o que for adicionado, alterado ou removido não é salvo. Para lançar itens, monte a lista num Formulário.',
+            // Upload Múltiplo: a página mostra os anexos de outro registro, ou o que foi tirado continua gravado.
+            'other_record_title' => 'O formulário não foi salvo',
+            'other_record' => 'Os anexos que estão na tela são de outro registro. Para não misturar os arquivos, este formulário não foi gravado. Feche esta tela, abra o registro de novo e confira os anexos.',
+            // Aviso no topo do formulário: a lista (ou os anexos) ficou em branco.
+            'not_loaded_items' => 'Os itens não foram carregados. Confira os itens e o total antes de salvar.',
+            'not_loaded_files' => 'Os anexos não foram carregados. Confira os anexos antes de salvar.',
+            'files_kept_title' => 'Anexos continuam gravados',
+            'files_kept' => 'O registro foi salvo, mas os anexos que você tirou continuam gravados.',
+            'files_kept_reload' => 'Recarregue a página e tire de novo.',
+            'files_kept_submit' => 'Recarregue a página, tire de novo e use o botão de envio do formulário.',
             'gone_title'      => 'Itens já removidos',
             'gone_rows_one'   => 'A linha :rows da lista já tinha sido removida em outra aba ou por outra pessoa e não foi gravada de novo.',
             'gone_rows_many'  => 'As linhas :rows da lista já tinham sido removidas em outra aba ou por outra pessoa e não foram gravadas de novo.',
@@ -1168,6 +1178,7 @@ return [
             'pagination_next'           => 'Próxima página',
             'pagination_prev'           => 'Página anterior',
             'preview_unavailable'       => 'Preview não disponível para este tipo de arquivo.',
+            'reload_to_download'        => 'Recarregue a página para baixar o arquivo.',
             'public'                    => 'Público',
             'pwd_lower'                 => 'Pelo menos 1 letra minúscula',
             'pwd_number'                => 'Pelo menos 1 número',

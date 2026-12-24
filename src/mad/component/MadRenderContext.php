@@ -236,16 +236,46 @@ class MadRenderContext
     }
 
     /**
+     * O arquivo que um campo `storage="db"` mostra: nome e endereços. Quem
+     * responde é o formulário da tela que guarda o valor recebido (uma tela
+     * pode ter mais de um). Null = não há arquivo.
+     *
+     * `reload`: a tela precisa ser recarregada para baixar o arquivo.
+     *
+     * @return array{name: string, url: string, preview: string, reload: bool}|null
+     */
+    public static function dbFile(string $name, mixed $value, string $nameColumn, string $shownName): ?array
+    {
+        $comp = self::getComponent();
+        if (!$comp) {
+            return null;
+        }
+        $forms = array_values(array_filter(get_object_vars($comp), static fn ($p): bool => $p instanceof MadForm));
+        foreach ($forms as $form) {
+            if (($form->fields[$name] ?? null) === $value) {
+                return $form->dbFile($name, $value, $nameColumn, $shownName, get_class($comp));
+            }
+        }
+        // O mesmo campo desenhado outra vez no mesmo pedido: o formulário já
+        // trocou o conteúdo pelo marcador.
+        foreach ($forms as $form) {
+            if ($form->showsDbValue($name, $value)) {
+                return $form->dbFile($name, $value, $nameColumn, $shownName, get_class($comp));
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Injeta um valor diretamente no primeiro MadForm público do componente atual.
      *
      * Usa a mesma técnica de reflection que MadFieldListTrait::_injectIntoForm():
      * encontra o MadForm via reflection no componente e seta o campo diretamente.
      *
      * Usado por componentes Blade que precisam transformar valores durante o render.
-     * Ex: file-field com storage="db" detecta base64 bruto, extrai para tmp/,
-     * e injeta o path no MadForm para que o estado serializado fique limpo.
      *
-     *   \Mad\Component\MadRenderContext::injectIntoForm('conteudo_arquivo', $tmpPath);
+     *   \Mad\Component\MadRenderContext::injectIntoForm('situacao', 'aberto');
      */
     public static function injectIntoForm(string $field, mixed $value): void
     {
@@ -284,8 +314,10 @@ class MadRenderContext
             unset(self::$pivotNotices[$field]);
         }
 
-        [$recordId, $foreignKey] = self::pivotParent($foreignKey);
+        [$recordId, $foreignKey] = self::pivotParent($foreignKey, $field, $pivotModel);
         if ($recordId === null) {
+            self::getForm()?->selectionLeftBlank($field);
+
             return [];
         }
 
@@ -348,7 +380,7 @@ class MadRenderContext
             return;
         }
 
-        [$recordId, $foreignKey] = self::pivotParent($foreignKey);
+        [$recordId, $foreignKey] = self::pivotParent($foreignKey, $field, $pivotModel);
         if ($recordId === null) {
             return;
         }
@@ -581,7 +613,7 @@ class MadRenderContext
      *
      * @return array{0: int|string|null, 1: string} [chave do registro (null = cadastro novo), foreign-key ('' = não identificada)]
      */
-    private static function pivotParent(string $foreignKey): array
+    private static function pivotParent(string $foreignKey, string $field = '', string $pivotModel = ''): array
     {
         $comp = self::getComponent();
         if (!$comp) {
@@ -620,6 +652,12 @@ class MadRenderContext
         // MadForm::derivePivotForeignKey — os dois lados têm que concordar.
         if ($foreignKey === '') {
             $foreignKey = MadForm::derivePivotForeignKey(self::getForm()?->getSourceRecord());
+        }
+
+        // Sem a chave numa propriedade, ela é a do registro que preencheu a
+        // tela, e ele pode ser de outro cadastro.
+        if ($pivotModel !== '' && method_exists($comp, '_recordProp') && (string) $comp->_recordProp() === '') {
+            $recordId = self::getForm()?->selectionParentKey($field, $pivotModel, $foreignKey, $recordId) ?? null;
         }
 
         return [$recordId, $foreignKey];

@@ -456,6 +456,16 @@ return [
             // Lista numa Consulta, sem formulário que a carregue e grave (fórum #625).
             'no_form_title'   => 'Esta lista no se graba',
             'no_form'         => 'La pantalla es una Consulta, que solo muestra el registro: las líneas ya grabadas no aparecen aquí y lo que se agregue, cambie o quite no se guarda. Para cargar ítems, arme la lista en un Formulario.',
+            // Upload Múltiplo: a página mostra os anexos de outro registro, ou o que foi tirado continua gravado.
+            'other_record_title' => 'El formulario no se guardó',
+            'other_record' => 'Los adjuntos que están en la pantalla son de otro registro. Para no mezclar los archivos, este formulario no se guardó. Cierra esta pantalla, abre el registro de nuevo y revisa los adjuntos.',
+            // Aviso no topo do formulário: a lista (ou os anexos) ficou em branco.
+            'not_loaded_items' => 'Los ítems no se cargaron. Revise los ítems y el total antes de guardar.',
+            'not_loaded_files' => 'Los adjuntos no se cargaron. Revise los adjuntos antes de guardar.',
+            'files_kept_title' => 'Los adjuntos siguen guardados',
+            'files_kept' => 'El registro se guardó, pero los adjuntos que quitaste siguen guardados.',
+            'files_kept_reload' => 'Recarga la página y quítalos de nuevo.',
+            'files_kept_submit' => 'Recarga la página, quítalos de nuevo y usa el botón de envío del formulario.',
             'gone_title'      => 'Ítems ya eliminados',
             'gone_rows_one'   => 'La línea :rows de la lista ya había sido eliminada en otra pestaña o por otra persona y no se grabó de nuevo.',
             'gone_rows_many'  => 'Las líneas :rows de la lista ya habían sido eliminadas en otra pestaña o por otra persona y no se grabaron de nuevo.',
@@ -1164,6 +1174,7 @@ return [
             'pagination_next'           => 'Página siguiente',
             'pagination_prev'           => 'Página anterior',
             'preview_unavailable'       => 'Vista previa no disponible para este tipo de archivo.',
+            'reload_to_download'        => 'Vuelva a cargar la página para descargar el archivo.',
             'public'                    => 'Público',
             'pwd_lower'                 => 'Al menos 1 letra minúscula',
             'pwd_number'                => 'Al menos 1 número',

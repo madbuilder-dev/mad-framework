@@ -217,6 +217,9 @@ abstract class MadComponent
      */
     private array $_paintedErrors = [];
 
+    /** @var array<string, MadForm> os formulários como vieram do estado da tela (a ação pode trocá-los) */
+    private array $_openedForms = [];
+
     /**
      * Propriedades públicas que a tela entregou com uma DATA no formato do
      * banco e que têm um campo de data com o mesmo nome no formulário (fw#274).
@@ -1469,6 +1472,37 @@ abstract class MadComponent
     }
 
     /**
+     * O HTML do render desta ação não vai para o navegador: a tela continua
+     * mostrando o que mostrava, menos os campos que as ops trocam.
+     *
+     * @internal chamado pelo MadComponentHandler antes de cifrar o estado da resposta
+     *
+     * @param list<array<string,mixed>> $ops
+     */
+    public function _renderDiscarded(array $ops): void
+    {
+        $sent = [];
+        $html = '';
+        foreach (array_filter($ops, 'is_array') as $op) {
+            $kind = (string) ($op['op'] ?? '');
+            $name = $kind === 'fl_rows' ? ($op['target'] ?? null)
+                : ($kind === 'choice_marks' || str_starts_with($kind, 'reload_') ? ($op['name'] ?? null) : null);
+            if (is_string($name)) {
+                $sent[$name] = true;
+            }
+            // Trecho de HTML da tela (ver _noteResponseOps).
+            array_walk_recursive($op, static function (mixed $value) use (&$html): void {
+                if (is_string($value) && str_contains($value, 'data-mad-') && ! str_contains($value, 'mad-component="')) {
+                    $html .= $value;
+                }
+            });
+        }
+        foreach ($this->_forms() as $form) {
+            $form->renderDiscarded($sent, $html);
+        }
+    }
+
+    /**
      * Renderiza o componente envolvido no wrapper que o mad-livewire.js precisa.
      * Chama dehydrate() antes de serializar o estado.
      */
@@ -1662,6 +1696,11 @@ abstract class MadComponent
     /** Retorna todas as propriedades públicas de instância como array. */
     public function _getState(): array
     {
+        foreach ($this->_openedForms as $name => $before) {
+            if ($this->_isInitialized($name) && $this->$name instanceof MadForm && $this->$name !== $before) {
+                $this->$name->keepUploadLists($before);
+            }
+        }
         $state = $this->_publicProps();
         // Só de render: a view as recebe (render() lê _publicProps()), o estado não.
         foreach ($this->_stateExcludedProps() as $renderOnly) {
@@ -1748,6 +1787,7 @@ abstract class MadComponent
                 // Estado de uma tela aberta antes de o formulário anotar o que
                 // declara: segue aceitando do navegador como antes.
                 $this->$key->hydratedFromState();
+                $this->_openedForms[$key] = $this->$key;
                 continue;
             }
 
@@ -2683,6 +2723,27 @@ abstract class MadComponent
     public function _setId(string $id): void       { $this->_id = $id; }
     public function _getId(): string               { return $this->_id; }
     public function _getForwardParams(): array     { return $this->_forwardParams; }
+
+    /**
+     * A propriedade com o registro da tela (`registroId`, `recordId`, `id`):
+     * o valor dela ('' = vazia, null = a tela não a tem). Pode ser a chave, um
+     * número, um código.
+     *
+     * @internal
+     */
+    public function _recordProp(): ?string
+    {
+        $has = false;
+        foreach (['registroId', 'recordId', 'id'] as $prop) {
+            $has = $has || property_exists($this, $prop);
+            if (property_exists($this, $prop) && $this->_isInitialized($prop)
+                && (is_int($this->$prop) || is_string($this->$prop)) && !empty($this->$prop)) {
+                return (string) $this->$prop;
+            }
+        }
+
+        return $has ? '' : null;
+    }
 
     /**
      * O registro que esta tela tem aberto — ou null quando é um cadastro novo.

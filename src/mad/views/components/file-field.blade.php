@@ -70,57 +70,51 @@
     }
     if ($maxSize) $acceptHint .= ($acceptHint ? ' · ' : '') . mad_t('mad.ui.max_size_value', ['size' => (string) $maxSize]);
 
-    // Valor existente (edição) — path do arquivo no servidor ou base64 (storage=db)
+    // Valor existente (edição) — path do arquivo no servidor (storage="disk")
+    // ou o arquivo guardado na própria coluna (storage="db").
     $_ctx = \Mad\Component\MadRenderContext::current();
     $existingPath = '';
     $existingUrl  = '';
     $existingName = '';
-    if ($name && array_key_exists($name, $_ctx) && !empty($_ctx[$name])) {
-        $existingPath = (string) $_ctx[$name];
-        $existingName = basename($existingPath);
-        if (preg_match('/^[a-f0-9]{13}_(.+)$/i', $existingName, $m)) {
-            $existingName = $m[1];
-        }
-    }
-    if ($nameColumn && array_key_exists($nameColumn, $_ctx) && !empty($_ctx[$nameColumn])) {
-        $existingName = (string) $_ctx[$nameColumn];
-    }
-    // storage="disk": o arquivo que este campo está MOSTRANDO. O Salvar só
-    // remove o que consta aqui, e não regrava na coluna o caminho de quando a
-    // tela abriu (ver MadForm::fileShown).
-    if ($storage === 'disk' && $name) {
-        \Mad\Component\MadRenderContext::fileRendered($name, $existingPath);
-    }
-
-    // Auto-extração: se storage="db" e o valor não é um file path, é base64 bruto do banco
-    if ($storage === 'db' && $existingPath && strlen($existingPath) > 100 && !is_file($existingPath)) {
-        $binary = base64_decode($existingPath, true);
-        if ($binary !== false && strlen($binary) > 0) {
-            $fileName = $existingName ?: 'arquivo';
-            $folder = 'tmp/blob_cache/' . md5($name . '_' . strlen($existingPath));
-            // Dois pedidos podem desenhar o mesmo campo pela primeira vez juntos:
-            // quem perde a corrida do mkdir não pode derrubar a tela.
-            if (!is_dir($folder) && !@mkdir($folder, 0777, true) && !is_dir($folder)) {
-                throw new \RuntimeException("Não foi possível criar a pasta {$folder}");
-            }
-            $tmpPath = $folder . '/' . $fileName;
-            file_put_contents($tmpPath, $binary);
-            $existingPath = $tmpPath;
-
-            // Injeta o path direto no MadForm (mesma técnica de MadFieldListTrait::_injectIntoForm)
-            // Isso garante que o estado serializado use o path em vez do base64 gigante
-            \Mad\Component\MadRenderContext::injectIntoForm($name, $tmpPath);
-        }
-    }
-
     // Dois endereços (fórum #460): o Baixar leva o nome e sempre baixa; a
     // prévia vai sem o nome e abre na tela (só PDF e imagem). Com um só, o
     // PDF da prévia era baixado em vez de aparecer no <iframe>.
     $existingPreview = '';
-    if ($existingPath) {
-        $_owner          = \Mad\Component\MadRenderContext::getForm()?->fileOwnerFor((string) $name, $existingPath);
-        $existingUrl     = mad_download_url($existingPath, $existingName ?: null, $_owner);
-        $existingPreview = mad_preview_url($existingPath, $_owner);
+    $_reload = false;
+    $_shownName = $nameColumn && !empty($_ctx[$nameColumn]) && is_scalar($_ctx[$nameColumn]) ? (string) $_ctx[$nameColumn] : '';
+    if ($storage === 'db') {
+        // Quem lê, mostra e entrega é o MadDbFile: o endereço sai do registro
+        // que o servidor abriu, nunca do valor que está no campo.
+        $_db = $name ? \Mad\Component\MadRenderContext::dbFile((string) $name, $_ctx[$name] ?? null, (string) $nameColumn, $_shownName) : null;
+        if ($_db !== null) {
+            $existingPath    = $_db['name'];
+            $existingName    = $_db['name'];
+            $existingUrl     = $_db['url'];
+            $existingPreview = $_db['preview'];
+            $_reload         = $_db['reload'];
+        }
+    } else {
+        if ($name && array_key_exists($name, $_ctx) && !empty($_ctx[$name])) {
+            $existingPath = (string) $_ctx[$name];
+            $existingName = basename($existingPath);
+            if (preg_match('/^[a-f0-9]{13}_(.+)$/i', $existingName, $m)) {
+                $existingName = $m[1];
+            }
+        }
+        if ($_shownName !== '') {
+            $existingName = $_shownName;
+        }
+        // storage="disk": o arquivo que este campo está MOSTRANDO. O Salvar só
+        // remove o que consta aqui, e não regrava na coluna o caminho de quando a
+        // tela abriu (ver MadForm::fileShown).
+        if ($storage === 'disk' && $name) {
+            \Mad\Component\MadRenderContext::fileRendered($name, $existingPath);
+        }
+        if ($existingPath) {
+            $_owner          = \Mad\Component\MadRenderContext::getForm()?->fileOwnerFor((string) $name, $existingPath);
+            $existingUrl     = mad_download_url($existingPath, $existingName ?: null, $_owner);
+            $existingPreview = mad_preview_url($existingPath, $_owner);
+        }
     }
     $fileCfgArr = [
         'existingName'    => $existingName,
@@ -149,6 +143,7 @@
 @endphp
 @php $__rm = \Mad\Form\ReadMode::mode($__env); @endphp
 @if($__rm !== '')
+@if($_reload)<p class="mad-field-hint" data-mad-file-reload>{{ mad_t('mad.ui.reload_to_download') }}</p>@endif
 {{-- Formulário em leitura / modo Visualizar (fórum #351, #382): o arquivo para ver/baixar, sem enviar, trocar, tirar foto nem remover. --}}
 {!! \Mad\Form\ReadMode::fileField($__rm, ['name' => $name, 'label' => $label, 'files' => $existingPath !== '' ? [['name' => $existingName !== '' ? $existingName : basename($existingPath), 'url' => (string) ($existingUrl ?? '')]] : [], 'style' => $_dimStyle ?? '']) !!}
 @else
@@ -236,6 +231,9 @@
             </div>
         </div>
     </div>
+    @if($_reload)
+        <p class="mad-field-hint" data-mad-file-reload>{{ mad_t('mad.ui.reload_to_download') }}</p>
+    @endif
     {!! \Mad\Support\FieldHint::line($name, $hint, $hasError ? $error : null) !!}
 </div>
 {{-- Modal de preview --}}

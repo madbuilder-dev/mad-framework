@@ -463,6 +463,16 @@ return [
             // Lista numa Consulta, sem formulário que a carregue e grave (fórum #625).
             'no_form_title'   => 'This list is not saved',
             'no_form'         => 'This screen is a view-only Consulta that only shows the record: rows already saved don\'t appear here, and anything added, changed or removed is not saved. To enter items, build the list in a Form.',
+            // Upload Múltiplo: a página mostra os anexos de outro registro, ou o que foi tirado continua gravado.
+            'other_record_title' => 'The form was not saved',
+            'other_record' => 'The attachments on the screen belong to another record. To avoid mixing the files, this form was not saved. Close this screen, open the record again and check the attachments.',
+            // Aviso no topo do formulário: a lista (ou os anexos) ficou em branco.
+            'not_loaded_items' => 'The items were not loaded. Check the items and the total before saving.',
+            'not_loaded_files' => 'The attachments were not loaded. Check the attachments before saving.',
+            'files_kept_title' => 'Attachments still saved',
+            'files_kept' => 'The record was saved, but the attachments you removed are still saved.',
+            'files_kept_reload' => 'Reload the page and remove them again.',
+            'files_kept_submit' => 'Reload the page, remove them again and use the form\'s submit button.',
             'gone_title'      => 'Items already removed',
             'gone_rows_one'   => 'Row :rows of the list had already been removed in another tab or by someone else and was not saved again.',
             'gone_rows_many'  => 'Rows :rows of the list had already been removed in another tab or by someone else and were not saved again.',
@@ -1176,6 +1186,7 @@ return [
             'pagination_next'           => 'Next page',
             'pagination_prev'           => 'Previous page',
             'preview_unavailable'       => 'Preview not available for this file type.',
+            'reload_to_download'        => 'Reload the page to download the file.',
             'public'                    => 'Public',
             'pwd_lower'                 => 'At least 1 lowercase letter',
             'pwd_number'                => 'At least 1 number',

@@ -16,6 +16,14 @@
         'vertical'  => ' mad-tabs-vertical',
         default     => '',
     };
+    // list-width (fórum #632): largura da coluna das abas na vertical, em px.
+    // Só inteiro entra no CSS (fora de 120–480 vai para o limite); vazio ou
+    // inválido, nada sai e a coluna fica nos 220px do mad-ui.css. No celular as
+    // abas empilham e a largura não conta.
+    $_listWidth = $variant === 'vertical' ? \Mad\Support\CssUnits::intPx($listWidth ?? null, 120, 480) : '';
+    if ($_listWidth !== '') {
+        $style = '--mad-tabs-list-width:' . $_listWidth . ';' . $style;
+    }
 @endphp
 {{-- x-id: escopo dos ids que ligam aba e painel (aria-controls/aria-labelledby,
      #576) — o mesmo `name` em dois grupos da tela não colide.

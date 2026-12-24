@@ -567,7 +567,17 @@ class MadComponentHandler
         $component = new $class();
         $component->boot();          // toda requisição AJAX
         $component->_setState($state);
+        // Arquivo guardado no banco: o código da tela recebe um caminho que existe.
+        $dbForms = array_filter(get_object_vars($component), static fn ($p): bool => $p instanceof \Mad\Form\MadForm);
+        if ($dbForms !== [] && self::_runsOwnCode($component, (string) ($data['mad_action'] ?? ''))) {
+            foreach ($dbForms as $_dbForm) {
+                $_dbForm->openDbFiles();
+            }
+        }
         $component->hydrate();       // após restaurar o estado
+        foreach ($dbForms as $_dbForm) {
+            $_dbForm->screenOpened($component->_recordId(...));
+        }
         if ($id) {
             $component->_setId($id);
         }
@@ -611,6 +621,11 @@ class MadComponentHandler
             if (is_array($dfData)) {
                 $component->_setFieldListData($dfData);
             }
+        }
+
+        // Campo de arquivo guardado no banco não recebe valor do navegador, por canal nenhum.
+        foreach ($dbForms as $_dbForm) {
+            $_dbForm->keepDbFiles();
         }
 
         // ── 5. Chamar action se fornecida ──────────────────────────────────────
@@ -916,6 +931,8 @@ class MadComponentHandler
                 $depois = $valor['fields'] ?? [];
                 foreach ($depois as $field => $fieldVal) {
                     if (($antes[$field] ?? null) === $fieldVal) continue;
+                    // O marcador do arquivo guardado no banco é do servidor: o campo não o mostra.
+                    if (\Mad\Service\MadDbFile::isPointer($fieldVal)) continue;
                     if (is_scalar($fieldVal) || $fieldVal === null) {
                         $bindOps[] = [
                             'op'      => 'val',
@@ -1171,6 +1188,7 @@ class MadComponentHandler
         $component->_noteResponseOps($allOps);
 
         if (!$precisaRender && !empty($allOps)) {
+            $component->_renderDiscarded($allOps);
             $partial = [
                 'partial'   => true,
                 'id'        => $component->_getId(),
@@ -1405,6 +1423,28 @@ class MadComponentHandler
     public static function isInvokableAction(string $class, string $method): bool
     {
         return self::_isAllowedMethod($class, $method);
+    }
+
+    /**
+     * Este pedido roda código da tela (a ação dela, ou um gancho de valores) e
+     * não só do framework (paginar a listagem, abrir um combo)?
+     */
+    private static function _runsOwnCode(MadComponent $component, string $action): bool
+    {
+        $own = static function (string $method) use ($component): bool {
+            return method_exists($component, $method)
+                && !str_starts_with((new \ReflectionMethod($component, $method))->getDeclaringClass()->getName(), 'Mad\\');
+        };
+        if ($action === '_madDfAddMany' || ($action !== '' && $own($action))) {
+            return true;
+        }
+        foreach (get_class_methods($component) as $method) {
+            if (preg_match('/^(hydrate$|updat(ed|ing))/', $method) && $own($method)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function _isAllowedMethod(string $class, string $method): bool

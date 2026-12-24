@@ -255,6 +255,9 @@ class MadDownloadController
             abort(403);
         }
         foreach ($record->getAttributes() as $value) {
+            if (is_resource($value)) { // coluna `bytea` do PostgreSQL
+                $value = \Mad\Service\MadDbFile::text($value);
+            }
             if (!is_string($value) || $value === '') {
                 continue;
             }

@@ -41,6 +41,10 @@ use Mad\Ui\MadToast;
  */
 class MadForm
 {
+    use MadFormUploadList;
+    use MadFormRowsSource;
+    use MadFormRowsCheck;
+
     /** Nome do formulário — usado como prefixo no contexto de render. */
     public string $name;
 
@@ -218,7 +222,9 @@ class MadForm
      *     as colunas de arquivo (`fc`) e os caminhos entregues nelas (`fd`);
      *     `fv` = os campos de arquivo (nome => 'f' arquivo, 'i' imagem, 'm'
      *     Upload Múltiplo), cujo caminho não é aceito do navegador — ver
-     *     _fileValueRefusal().
+     *     _fileValueRefusal(); `ab` = de cada um desses Uploads, se é o botão de
+     *     anexo — ver _declareAttachButton(). O que o botão gravou fica em `a`,
+     *     na entrada do campo (caminho => impressão do arquivo), fora de `k`.
      *     É por ela que o formulário só aceita do navegador o que a tela tem —
      *     ver takesFromBrowser() e takeRowsFromBrowser() — e que o conteúdo de
      *     um Editor HTML é limpo sem depender do token `__mad_form`, que é o
@@ -268,6 +274,18 @@ class MadForm
     /** Nome reservado, em `$_known`, do que a TELA declarou: campos e colunas dos detalhes (não é nome de campo). */
     private const DECLARED = '@fields';
 
+    /**
+     * Nome reservado, em `$_known`, dos campos de arquivo com `storage="db"`:
+     * de qual registro é o arquivo que a tela mostra (`r`, ver
+     * MadDbFile::reference()) ou a cópia de trabalho dele (`h`, de quem: `u`),
+     * e o tipo (`t`). `old` = o estado não diz de qual registro é: a tela
+     * precisa ser recarregada. Lista vazia = o campo não tem arquivo.
+     */
+    private const DB_FILES = '@db-files';
+
+    /** @var array<string, mixed> o valor dos campos DB_FILES como o servidor os abriu neste pedido */
+    private array $_dbFilesOpened = [];
+
     /** Nome reservado, em `$_known`, do registro que o `save()` gravou por último (`tabela#chave`). */
     private const SAVED = '@saved';
 
@@ -284,6 +302,12 @@ class MadForm
      * padrão literal da tag: `[campo => [hash => ['g' => …, 'u' => …, 'd' => …]]]`.
      */
     private const RO_FOR = '@rofor';
+
+    /** Nome reservado, em `$_known`: o registro que a tela tem aberto. Ver MadFormRowsSource. */
+    private const ROWS_OPEN = '@open';
+
+    /** Nome reservado, em `$_known`: os registros que o formulário gravou. Ver MadFormRowsSource. */
+    private const ROWS_SAVED = '@stored';
 
     /** Tipo com que `<mad-html-editor-field>` se registra (MadFormRegistry::register). */
     private const HTML_EDITOR = 'html-editor';
@@ -637,8 +661,7 @@ class MadForm
      * Aceita array ou objeto (model Eloquent, stdClass, etc.).
      *
      * Campos BLOB (storage="db") são tratados automaticamente durante o render
-     * pelo componente Blade file-field — o base64 bruto é extraído para tmp/
-     * e o path é sincronizado de volta para fields via MadRenderContext::updateField().
+     * pelo componente Blade file-field — ver {@see dbFile()}.
      *
      *   $this->form->fill($pedido);                       // objeto direto
      *   $this->form->fill($pedido, ['frete' => '0']);     // objeto + extras/defaults
@@ -651,8 +674,10 @@ class MadForm
         // e em que ninguém mexeu (ver _untouchedLoaded). Array, objeto que não
         // é Model e registro novo não deixam anotação: são valores que o
         // código está pondo no formulário, e continuam sendo gravados.
-        $ref = null;
-        if (is_object($data)) {
+        $ref    = null;
+        $object = is_object($data) ? $data : null;
+        $this->_rowsFilled($object);
+        if ($object !== null) {
             $this->_sourceRecord = $data;
             $ref  = self::_recordRef($data);
             $data = method_exists($data, 'toArray') ? $data->toArray() : (array) $data;
@@ -670,8 +695,16 @@ class MadForm
             }
         }
         if ($ref !== null) {
-            $this->_known[self::LOADED] = ['p' => $ref, 'k' => $loaded];
+            $this->_known[self::LOADED] = ['p' => $ref, 'k' => $loaded, 'b' => self::_recordHome($this->_sourceRecord), 'c' => $this->_sourceRecord::class];
+            // Há coluna que pode ser arquivo guardado no banco: o campo dela pode
+            // ser desenhado só num pedido seguinte, e precisa saber de onde ler.
+            if ($this->_mayHoldFile($data) && ($origin = \Mad\Service\MadDbFile::reference($this->_sourceRecord, (string) $this->_sourceRecord->getKeyName())) !== null) {
+                $this->_known[self::LOADED]['o'] = $origin;
+            }
             unset($this->_known[self::SAVED]); // abriu outro registro: vale este
+        }
+        if ($object !== null || $this->_sourceRecord === null) {
+            $this->_uploadsFilled(array_map('strval', array_keys($data)), $object, $ref);
         }
 
         // Os extras são do código da tela (padrões, conversões de unidade).
@@ -1222,6 +1255,14 @@ class MadForm
         $schema = MadFormRegistry::fromRequest();
         $this->_saveSchema = is_array($schema) ? $schema : [];
         $dataArray = (array) $data;
+        // O mesmo pelo que a TELA declarou (estado cifrado), sem depender do
+        // formulário recebido. O marcador e o caminho da cópia de trabalho não
+        // são valor de coluna, em campo nenhum.
+        foreach ($dataArray as $fieldName => $value) {
+            if (isset($this->_known[self::DB_FILES][$fieldName]) || \Mad\Service\MadDbFile::isPointer($value)) {
+                unset($dataArray[$fieldName]);
+            }
+        }
         /** @var array<string, array{s?: string, l?: string}> $columnSelections */
         $columnSelections = array_filter((array) ($this->_known[self::DECLARED]['c'] ?? []), 'is_array');
         if (!empty($schema)) {
@@ -2544,6 +2585,236 @@ class MadForm
     public function hydratedFromState(): void
     {
         $this->_openedBefore = !isset($this->_known[self::DECLARED]);
+        // Caminho de trabalho relativo não é lido: antes de o código da tela
+        // rodar, dá lugar a um marcador que não é arquivo.
+        foreach ($this->fields as $name => $value) {
+            if (\Mad\Service\MadDbFile::isOldPath($value)) {
+                $this->fields[$name] = \Mad\Service\MadDbFile::emptyMarker();
+                $this->_known[self::DB_FILES][$name] = ['old' => 1];
+            }
+        }
+        foreach (array_keys((array) ($this->_known[self::DB_FILES] ?? [])) as $name) {
+            $this->_dbFilesOpened[$name] = $this->fields[$name] ?? null;
+        }
+    }
+
+    // ── Arquivo guardado no banco (storage="db") ──────────────────────────────
+
+    /** Alguma coluna do registro pode ser um arquivo (stream do banco, ou texto longo em base64)? */
+    private function _mayHoldFile(array $data): bool
+    {
+        foreach ($data as $value) {
+            if (is_resource($value) || (is_string($value) && strlen($value) > 100
+                && strspn($value, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=', 0, 100) === 100)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * O arquivo que o campo `$name` mostra, com os endereços de baixar e ver.
+     * O registro de onde ele é lido vem do que o servidor abriu (o `fill()`
+     * deste pedido ou o estado cifrado); o valor do campo não o escolhe. O
+     * conteúdo sai do estado da tela e dá lugar a um marcador.
+     *
+     * Formulário preenchido sem o registro (`fill($lista)`): não há o que
+     * conferir na hora de baixar. O nome aparece sem endereço, e o conteúdo que
+     * o código da tela pôs fica numa cópia de trabalho para a ação própria.
+     *
+     * @internal chamado por MadRenderContext::dbFile() (`<mad-file-field>`)
+     *
+     * @return array{name: string, url: string, preview: string, reload: bool}|null
+     */
+    public function dbFile(string $name, mixed $value, string $nameColumn, string $shownName, string $screen = ''): ?array
+    {
+        $db    = \Mad\Service\MadDbFile::class;
+        $entry = (array) ($this->_known[self::DB_FILES][$name] ?? []);
+        $ptr   = $db::isPointer($value);
+
+        if ($value === null || $value === '' || is_array($value) || (is_resource($value) && $db::text($value) === '')) {
+            $this->_known[self::DB_FILES][$name] = [];
+
+            return null;
+        }
+
+        $ref = $this->_dbFileRef($name, $value);
+        if ($ref !== null) {
+            $ref['n'] = $nameColumn;
+            $text  = $ptr ? '' : $db::text($value);
+            $entry = ['r' => $ref, 't' => $ptr ? '' : $db::inlineTypeOf($text), 'c' => $db::version($ref, $text)];
+        } elseif (isset($entry['r']) && ($ptr || $this->showsDbValue($name, $value))) {
+            $entry['r']['n'] = $nameColumn;
+        } elseif (!$ptr && ($this->_sourceRecord !== null || !empty($this->_assignedNow[$name]))
+            && strlen($text = $db::text($value)) > 100 && base64_decode($text, true) !== false) {
+            $bytes = $db::bytes($text);
+            $entry = [
+                'h' => $db::copyOf($bytes, [static::class, $this->name, $name]),
+                'u' => $db::person(),
+                't' => $db::inlineType($bytes),
+            ];
+        } elseif (!$ptr || !(isset($entry['h']) || isset($entry['old']))) {
+            $entry = [];
+        }
+
+        $this->_known[self::DB_FILES][$name] = $entry;
+        if ($entry !== []) {
+            $this->fields[$name] = $this->_dbFileMarker($entry);
+        } elseif ($ptr) {
+            $this->fields[$name] = $db::emptyMarker();
+        } else {
+            $this->fields[$name] = is_string($value) && strlen($value) <= 100 ? $value : '';
+        }
+
+        $type = (string) ($entry['t'] ?? '');
+        $file = ['name' => $db::label($shownName, $type), 'url' => '', 'preview' => '', 'reload' => isset($entry['old'])];
+        if (!isset($entry['r'])) {
+            if ($entry === [] && $shownName === '' && !$ptr) {
+                $file['name'] = $db::label($value);
+            }
+
+            return $file;
+        }
+        // O que ESTA tela gravou depois de abrir: outro arquivo, ou nenhum.
+        $base = $this->_fileBase($name, $db::key($entry['r']));
+        if ($base !== null && $base['path'] === '') {
+            return null;
+        }
+        if ($base !== null) {
+            $file['name'] = $db::label($base['path'], $type);
+        }
+        $file['url'] = $this->_dbFileUrl($name, $entry, false, $screen);
+        if ($type !== '') {
+            $file['preview'] = $this->_dbFileUrl($name, $entry, true, $screen);
+        }
+
+        return $file;
+    }
+
+    /** O registro de onde veio o valor `$value` do campo, ou null se ele não é o que o banco entregou. */
+    private function _dbFileRef(string $name, mixed $value): ?array
+    {
+        $ref = \Mad\Service\MadDbFile::reference($this->_sourceRecord, $name);
+        if ($ref !== null) {
+            return $this->_sourceRecord->getAttribute($name) === $value ? $ref : null;
+        }
+        $origin = $this->_known[self::LOADED]['o'] ?? null;
+        if ($this->_sourceRecord === null && is_array($origin) && is_string($value) && empty($this->_assignedNow[$name])
+            && ($this->_known[self::LOADED]['k'][$name] ?? null) === self::_fingerprint($value)) {
+            return ['f' => $name] + $origin;
+        }
+
+        return null;
+    }
+
+    /** @internal o valor é o conteúdo que este formulário já trocou pelo marcador neste pedido? */
+    public function showsDbValue(string $name, mixed $value): bool
+    {
+        return isset($this->_known[self::DB_FILES][$name]['r'])
+            && \Mad\Service\MadDbFile::isPointer($this->fields[$name] ?? null)
+            && \Mad\Service\MadDbFile::reference($this->_sourceRecord, $name) !== null
+            && $this->_sourceRecord->getAttribute($name) === $value;
+    }
+
+    private function _dbFileMarker(array $entry): string
+    {
+        if (!isset($entry['r']) && !isset($entry['h'])) {
+            return \Mad\Service\MadDbFile::emptyMarker();
+        }
+
+        return \Mad\Service\MadDbFile::marker($entry['r'] ?? ['h' => $entry['h']], (string) ($entry['t'] ?? ''));
+    }
+
+    private function _dbFileUrl(string $name, array $entry, bool $view, string $screen = ''): string
+    {
+        if ($screen === '') {
+            $component = MadFormRegistry::actingScreen();
+            $screen    = $component !== null ? get_class($component) : '';
+        }
+
+        return \Mad\Service\MadDbFile::url($entry['r'], $view, (array) ($this->_known[self::DENIED][$name] ?? []), $screen, (string) ($entry['c'] ?? ''));
+    }
+
+    /**
+     * Antes do código da tela: cada campo `storage="db"` passa a ter o caminho
+     * completo de um arquivo que existe, com o conteúdo do registro lido agora.
+     *
+     * @internal chamado por MadComponentHandler
+     */
+    public function openDbFiles(): void
+    {
+        $db = \Mad\Service\MadDbFile::class;
+        foreach ((array) ($this->_known[self::DB_FILES] ?? []) as $name => $entry) {
+            $name = (string) $name;
+            if (!is_array($entry) || $this->isDenied($name) || !$db::isPointer($this->fields[$name] ?? null)) {
+                continue;
+            }
+            if (isset($entry['h'])) {
+                if (($entry['u'] ?? '') !== '' && $entry['u'] === $db::person()) {
+                    $this->fields[$name] = $db::pathOf($entry['h']);
+                }
+            } elseif (isset($entry['r'])) {
+                $record = $db::record($entry['r']);
+                if ($record === null) {
+                    continue; // não enxerga mais o registro: fica o marcador, que não é arquivo
+                }
+                $text = $db::text($record->getAttribute($entry['r']['f']));
+                $this->fields[$name] = match (true) {
+                    $text === ''             => '',
+                    $db::isStoredPath($text) => $text,
+                    default                  => $db::pathOf($db::copyOf($db::bytes($text), $entry['r'])),
+                };
+            }
+            $this->_dbFilesOpened[$name] = $this->fields[$name];
+        }
+        $this->_dataCache = null;
+    }
+
+    /**
+     * Depois dos valores do navegador: um `<input type="file">` não manda
+     * valor. O que chegou com o nome de um campo `storage="db"` é descartado.
+     *
+     * @internal chamado por MadComponentHandler
+     */
+    public function keepDbFiles(): void
+    {
+        foreach ($this->_dbFilesOpened as $name => $value) {
+            if (empty($this->_assignedNow[$name]) && ($this->fields[$name] ?? null) !== $value) {
+                $this->fields[$name] = $value;
+                $this->_dataCache    = null;
+            }
+        }
+    }
+
+    /**
+     * O que vai para o estado da tela: o marcador no lugar do caminho e do
+     * stream do banco (que não viaja no estado).
+     *
+     * @param  array<string, mixed> $values
+     * @return array<string, mixed>
+     */
+    private function _withDbMarkers(array $values): array
+    {
+        foreach ($values as $name => $value) {
+            if (is_resource($value)) {
+                $ref = $this->_dbFileRef((string) $name, $value);
+                if ($ref === null) {
+                    continue;
+                }
+                $text = \Mad\Service\MadDbFile::text($value);
+                $this->_known[self::DB_FILES][$name] = ['r' => $ref, 't' => \Mad\Service\MadDbFile::inlineTypeOf($text), 'c' => \Mad\Service\MadDbFile::version($ref, $text)];
+            } elseif (!is_string($value) || !isset($this->_known[self::DB_FILES][$name]) || !(
+                \Mad\Service\MadDbFile::isPointer($value) || $value === ($this->_dbFilesOpened[$name] ?? null))) {
+                continue;
+            }
+            $entry = $this->_known[self::DB_FILES][$name];
+            if ($entry !== [] && $value !== '') {
+                $values[$name] = $this->_dbFileMarker($entry);
+            }
+        }
+
+        return $values;
     }
 
     private function _openDeclared(): void
@@ -4467,6 +4738,10 @@ class MadForm
 
                 return;
             }
+        }
+
+        if ($rows === []) {
+            $this->_rowsEmptied[$name] = true;
         }
 
         // Coluna com "Visível para" que nega quem salva (fórum #545): o que o
@@ -7700,6 +7975,9 @@ class MadForm
      */
     public function save(object $record, array|\Closure $extra = []): object
     {
+        // Antes de gravar qualquer coisa: a página mostra os anexos deste registro?
+        $this->_confirmUploadLists($record);
+
         // O que os campos gravados na própria coluna passam a "ter" só vale
         // depois de o registro ser gravado (_applyBaseUpdates, mais abaixo).
         $this->_saving      = true;
@@ -7750,7 +8028,11 @@ class MadForm
         $this->_applyBaseUpdates($record, true);
         $this->_afterStore($record);
         if (($savedRef = self::_recordRef($record)) !== null) {
-            $this->_known[self::SAVED] = ['p' => $savedRef, 'k' => []];
+            $home = self::_recordHome($record);
+            $this->_known[self::SAVED] = ['p' => $savedRef, 'k' => [], 'b' => $home];
+            unset($this->_known[self::DECLARED]['uo']);
+            $this->_recordsSaved[self::_recordPrint($home, (string) self::_existingKey($record))] = true;
+            $this->_noteRowsSaved($record);
         }
         // Rotinas "ao salvar" do registro: depois das linhas filhas gravadas,
         // dentro da transação do onSave() da página (Mad\Routine).
@@ -8003,6 +8285,7 @@ class MadForm
         $this->_declareInlineImage($name, $props);
         $this->_declareColumnSelection($name, $props);
         $this->_declareDateField($name, $props);
+        $this->_declareAttachButton($name, $props);
         $this->_declareFileValue($name, $props);
 
         $print = MadUploadRules::writePrint($props);
@@ -8732,6 +9015,12 @@ class MadForm
             $record->save();
             // Limpa o BLOB no banco via NULL
             $this->_saveBlobToDb($record, $fieldName, '');
+            if (isset($this->_known[self::DB_FILES][$fieldName])) {
+                $this->_afterCommit($record, function () use ($fieldName): void {
+                    $this->fields[$fieldName] = '';
+                    $this->_dataCache = null;
+                });
+            }
             // Daqui em diante esta tela não mostra arquivo ('' = remoção não
             // confirmada até a transação confirmar).
             $this->_remember($fieldName, $parentId, [], $record, ['']);
@@ -8781,10 +9070,23 @@ class MadForm
         $this->_remember($fieldName, $parentId, [$label => sha1($raw)], $record, [$label]);
         $uid = ($props['type'] ?? '') === 'file' ? ($this->_newFileIds($fieldName, 1)[0] ?? '') : '';
         if ($uid !== '' && $parentId !== null) {
-            $url = function_exists('mad_blob_url') && $record instanceof \Illuminate\Database\Eloquent\Model
-                ? (string) mad_blob_url(get_class($record), $parentId, $fieldName, $label)
-                : '';
-            $this->_announceSavedFiles($fieldName, [['uid' => $uid, 'key' => $label, 'name' => $label, 'url' => $url]], $record);
+            $saved = ['uid' => $uid, 'key' => $label, 'name' => $label, 'url' => ''];
+            $ref   = \Mad\Service\MadDbFile::reference($record, $fieldName, (string) $nameColumn, true);
+            if ($ref !== null) {
+                $type  = \Mad\Service\MadDbFile::inlineType($raw);
+                $entry = ['r' => $ref, 't' => $type, 'c' => \Mad\Service\MadDbFile::version($ref, $content)];
+                // Gravado de verdade: a ação seguinte, nesta mesma tela, já lê este arquivo.
+                $this->_afterCommit($record, function () use ($fieldName, $entry): void {
+                    $this->_known[self::DB_FILES][$fieldName] = $entry;
+                    $this->fields[$fieldName] = $this->_dbFileMarker($this->_known[self::DB_FILES][$fieldName]);
+                    $this->_dataCache = null;
+                });
+                $saved['url'] = $this->_dbFileUrl($fieldName, $entry, false);
+                if ($type !== '') {
+                    $saved['preview'] = $this->_dbFileUrl($fieldName, $entry, true);
+                }
+            }
+            $this->_announceSavedFiles($fieldName, [$saved], $record);
         }
     }
 
@@ -8862,17 +9164,193 @@ class MadForm
             return null;
         }
 
-        $lob      = is_string($row[0]) ? $row[0] : stream_get_contents($row[0]);
-        $binary   = base64_decode($lob);
-        $fileName = $row[1] ?? 'arquivo';
-
-        // Scratch de edição via Storage (disco mad_tmp) — chave relativa.
-        $key = "blob/{$table}/{$pkValue}/{$fileName}";
-        \Mad\Service\MadScratchStorage::putContent($key, $binary);
+        // Cópia de trabalho via Storage (disco mad_tmp) — chave relativa, com
+        // nome dado pelo servidor. O nome do arquivo está em `$nameColumn`.
+        $key = \Mad\Service\MadDbFile::copyOf(\Mad\Service\MadDbFile::bytes($row[0]), [
+            (string) $record->getConnectionName(), $table, (string) $pkValue, $blobColumn,
+        ]);
 
         $record->$blobColumn = $key;
+        // A chave é para a tela: gravar o registro não a leva para a coluna.
+        if ($record instanceof \Illuminate\Database\Eloquent\Model) {
+            $record->syncOriginalAttribute($blobColumn);
+        }
 
         return $key;
+    }
+
+    // ── Botão de anexo (`<mad-attach-btn>`) ─────────────────────────────────
+    //
+    // Grava como o Upload Múltiplo, mas só ACRESCENTA: ele não mostra o que já
+    // está gravado, então o arquivo que não volta dele não foi tirado por
+    // ninguém. Clicado depois de salvar, o X dele só limpa a escolha. E o
+    // arquivo escolhido fica nele depois do Salvar e vem de novo no seguinte: o
+    // que ele já gravou nesta tela é reconhecido e não se repete.
+
+    /**
+     * A tela anota o que cada Upload dela é (`$_known[DECLARED]['ab']`): 0 = a
+     * lista do Upload Múltiplo, 1 = o botão, 2 = ela já desenhou os dois com este
+     * nome. Sem anotação, a tela é de antes dela.
+     *
+     * @param array<string,mixed> $props as props registradas do campo
+     */
+    private function _declareAttachButton(string $name, array $props): void
+    {
+        if (($props['type'] ?? '') !== 'multi-file') {
+            return;
+        }
+        $this->_openDeclared();
+        $is    = empty($props['attachBtn']) ? 0 : 1;
+        $noted = $this->_known[self::DECLARED]['ab'][$name] ?? null;
+        if ($noted === null && $is === 1 && isset($this->_known[$name]['k'], $this->_known[$name]['a'])) {
+            // Tela de antes da anotação, já salva: era o botão, que nada mostra.
+            $this->_known[$name]['k'] = array_diff_key($this->_known[$name]['k'], $this->_known[$name]['a']);
+        }
+        $noted ??= $is;
+        $this->_known[self::DECLARED]['ab'][$name] = $noted === $is ? $is : 2;
+    }
+
+    /**
+     * O que é o Upload `$name` neste Salvar (0, 1, 2 ou null — ver
+     * _declareAttachButton). Quem diz é o estado da tela. Só numa tela que tem os
+     * dois com o mesmo nome o formulário recebido (`$props`) desempata, e só para
+     * o lado do botão, que nunca apaga.
+     *
+     * @param array<string,mixed> $props
+     */
+    private function _attachButtonKind(string $name, array $props): ?int
+    {
+        $kind = $this->_known[self::DECLARED]['ab'][$name] ?? null;
+
+        return $kind === 2 && !empty($props['attachBtn']) ? 1 : $kind;
+    }
+
+    /**
+     * O que o botão `$name` já gravou nesta tela e continua gravado (`$alive`):
+     * caminho => impressões dos arquivos gravados nele, na ordem. A última é a do
+     * que está no disco: com `file-name="original"` ou `"record"`, arquivos de
+     * mesmo nome gravam no mesmo caminho.
+     *
+     * @param  array<string,true>         $alive
+     * @return array<string,list<string>>
+     */
+    private function _attachedFiles(string $name, mixed $parentId, array $alive): array
+    {
+        return $this->_knownFor($name, $parentId) === null
+            ? []
+            : array_intersect_key((array) ($this->_known[$name]['a'] ?? []), $alive);
+    }
+
+    /** Impressão de um arquivo enviado: nome e conteúdo. */
+    private static function _uploadPrint(string $name, string $tmpPath): string
+    {
+        return sha1($name . "\0" . sha1_file($tmpPath));
+    }
+
+    /**
+     * Impressão de cada arquivo recebido ('' = arquivo da lista, que tem
+     * identificador, numa página que não gravou nada sem ser avisada) e, com nome
+     * fixo, o caminho em que ele grava.
+     *
+     * @param  array<string,mixed> $files `$_FILES` do campo
+     * @param  list<string>        $ids   identificadores dos arquivos da lista
+     * @param  bool                $all   confere também os que têm identificador
+     * @return array{0:array<int,string>, 1:array<int,string>} pelo índice do envio
+     */
+    private function _sentFiles(array $files, int $count, array $ids, ?int $kind, bool $all, bool $fixed, string $folder, array $props, object $record): array
+    {
+        $prints = $paths = [];
+        for ($i = 0; $i < $count; $i++) {
+            if (empty($files['tmp_name'][$i]) || $files['error'][$i] !== UPLOAD_ERR_OK) {
+                continue;
+            }
+            $prints[$i] = $all || ($ids[$i] ?? '') === '' ? self::_uploadPrint((string) $files['name'][$i], $files['tmp_name'][$i]) : '';
+            if ($fixed && ($kind !== 0 || $prints[$i] !== '')) {
+                $paths[$i] = $this->_uploadKey($folder, $this->_buildFileName((string) $files['name'][$i], (string) $props['fileName'], $record), $props);
+            }
+        }
+
+        return [$prints, $paths];
+    }
+
+    /**
+     * O que o Salvar faz com cada arquivo recebido (_sentFiles):
+     *
+     *  - `new`: grava o arquivo e acrescenta o anexo;
+     *  - `skip`: o anexo já existe e nada muda — o arquivo é o que está no disco,
+     *    ou outro deste envio, depois dele, grava no mesmo caminho;
+     *  - `cover`: o anexo já existe, mas outro de mesmo nome gravou por cima
+     *    dele: o conteúdo volta ao caminho, sem anexo novo.
+     *
+     * Assim cada caminho termina com o conteúdo do último arquivo do envio que
+     * grava nele, e salvar de novo sem mexer não grava nada.
+     *
+     * @param  array<int,string>          $prints
+     * @param  array<int,string>          $paths
+     * @param  array<string,list<string>> $attached o que o botão já gravou (_attachedFiles)
+     * @return array<int,string>
+     */
+    private static function _attachPlan(array $prints, array $paths, array $attached): array
+    {
+        $plan = [];
+        $last = array_flip($paths);   // caminho => o último índice que grava nele
+        $disk = array_map(static fn (array $list): string => (string) end($list), $attached);
+        foreach ($prints as $i => $print) {
+            $path = $paths[$i] ?? null;
+            $has  = false;
+            foreach ($print === '' ? [] : ($path === null ? array_keys($attached) : [$path]) as $key) {
+                $at = array_search($print, $attached[$key] ?? [], true);
+                if ($at !== false) {
+                    unset($attached[$key][$at]);   // cada anexo responde por um arquivo
+                    $has = true;
+                    break;
+                }
+            }
+            $plan[$i] = match (true) {
+                !$has                                                        => 'new',
+                $path === null, $last[$path] !== $i, $disk[$path] === $print => 'skip',
+                default                                                      => 'cover',
+            };
+            if ($path !== null && $plan[$i] !== 'skip') {
+                $disk[$path] = $print;
+            }
+        }
+
+        return $plan;
+    }
+
+    /**
+     * As impressões do caminho depois de o arquivo ocupá-lo: a dele por último.
+     *
+     * @param  list<string> $list
+     * @return list<string>
+     */
+    private static function _attachNoted(array $list, string $print, string $plan): array
+    {
+        if ($plan === 'cover') {
+            unset($list[array_search($print, $list, true)]);
+        }
+
+        return [...array_values($list), $print];
+    }
+
+    /**
+     * O HTML foi entregue em resposta a um pedido que trouxe arquivos: quem os
+     * manda troca a tela por ele. O botão volta vazio — o mesmo arquivo escolhido
+     * de novo é outro anexo — e o que ele gravou passa a ser da lista de mesmo
+     * nome, se a tela a mostra. Numa tela só com o botão nada entra em `k`: ele
+     * não mostra o que gravou.
+     */
+    private function _attachButtonsRedrawn(): void
+    {
+        foreach (array_keys($_FILES) as $name) {
+            if (isset($this->_known[$name]['k'], $this->_known[$name]['a'])) {
+                if (($this->_known[self::DECLARED]['ab'][$name] ?? null) !== 1) {
+                    $this->_known[$name]['k'] += array_fill_keys(array_keys($this->_known[$name]['a']), '');
+                }
+                unset($this->_known[$name]['a']);
+            }
+        }
     }
 
     /**
@@ -8899,6 +9377,9 @@ class MadForm
         // Normaliza folder uma vez (rejeita .., paths absolutos, null bytes)
         $folder = ($storage === 'disk') ? $this->_normalizeUploadFolder($rawFolder) : $rawFolder;
 
+        // Lista (0), botão de anexo (1), os dois na tela (2), tela de antes (null).
+        $button = $this->_attachButtonKind($fieldName, $props);
+
         // ── mode=comma: a lista de caminhos mora na coluna do próprio registro ──
         //
         // Parte do que está na coluna AGORA (o registro lido neste Salvar; o
@@ -8912,14 +9393,6 @@ class MadForm
             $pk       = method_exists($record, 'getKeyName') ? $record->getKeyName() : 'id';
             $parentId = $record->$pk ?? null;
 
-            // Paths existentes que o usuário MANTEVE (enviados via hidden inputs)
-            $kept = $_POST['__mad_existing_files'][$fieldName] ?? [];
-            if (is_string($kept)) {
-                $kept = [$kept];
-            }
-            $kept    = array_values(array_filter(array_map('strval', array_filter((array) $kept, 'is_scalar')), static fn ($v) => $v !== ''));
-            $keptSet = array_fill_keys($kept, true);
-
             // O que está na coluna agora, na ordem em que está.
             $rawValue = (string) ($record->$fieldName ?? '');
             $current  = [];
@@ -8931,58 +9404,60 @@ class MadForm
             }
             $currentSet = array_fill_keys($current, true);
 
-            // O que o campo mostrou. Sem esse registro (tela aberta antes desta
-            // versão): só reconcilia se o POST prova que o campo tinha a lista
-            // — algum caminho mantido está na coluna.
-            $shown = $this->_knownFor($fieldName, $parentId);
-            if ($shown === null && array_intersect($current, $kept)) {
-                $shown = $currentSet;
-            }
-            $shown ??= [];
-
-            $final     = [];
-            $keptShown = [];   // mantidos que o campo de fato mostrou e que estão na coluna
-            foreach ($current as $path) {
-                if (array_key_exists($path, $shown) && !isset($keptSet[$path])) {
-                    // Mostrado e removido pelo usuário. O arquivo sai do disco
-                    // quando a transação confirmar: se o Salvar falhar depois, a
-                    // coluna volta a listá-lo — e ele tem de estar lá.
-                    $this->_discardFile($path, $record);
-                    continue;
-                }
-                $final[] = $path;
-                if (array_key_exists($path, $shown)) {
-                    $keptShown[] = $path;
+            // O que a pessoa tirou (MadFormUploadList). O arquivo sai do disco
+            // quando a transação confirmar: se o Salvar falhar depois, a coluna
+            // volta a listá-lo — e ele tem de estar lá.
+            $final = [];
+            $taken = $this->_takenOff($fieldName, array_map(static fn (string $path): array => [$path, null], $current));
+            foreach ($current as $i => $path) {
+                if (isset($taken[$i])) {
+                    $this->_discardUploadOf($record, $fieldName, $path, false);
+                } else {
+                    $final[] = $path;
                 }
             }
+            $keptShown = $button === 1 ? [] : $this->_stillShown($fieldName, $final);
 
             // Arquivo que o campo (desatualizado) ainda mostra e que outra tela
             // já removeu: não volta para a coluna — o arquivo não existe mais.
-            // O usuário é avisado; daqui em diante o campo não o "tem". (O
-            // caminho que o campo nunca mostrou não entra na coluna: o
-            // navegador só mantém o que o servidor entregou.)
-            $goneFiles = [];
-            foreach ($kept as $path) {
-                if (!isset($currentSet[$path]) && array_key_exists($path, $shown)) {
-                    $goneFiles[] = self::_storedFileLabel($path);
-                }
+            // O usuário é avisado. (O caminho que o campo nunca mostrou não entra
+            // na coluna: o navegador só mantém o que o servidor entregou.)
+            if ($missing = $this->_missingFiles($fieldName, $currentSet)) {
+                $this->warnChildRowsGone([], array_values($missing));
             }
-            if ($goneFiles) {
-                $this->warnChildRowsGone([], $goneFiles);
+
+            // O que o botão já gravou (e, sendo só ele, tudo o que está na coluna).
+            $attached = $button ? $this->_attachedFiles($fieldName, $parentId, $currentSet) : [];
+            if ($button === 1) {
+                $attached += array_fill_keys($current, []);
             }
+            $untold   = $button === 1 ? [] : $this->_filesUntold($fieldName, $record, $final);
+            $told     = [];   // gravados que a resposta conta à página
 
             // Novos uploads
             $newPaths = [];
             $saved    = [];   // o que o campo recebe de volta (files_saved)
+            $prints   = [];
             $unique   = self::_uniqueFileNames($props['fileName'] ?? 'prefix');
             $files = $_FILES[$fieldName] ?? [];
             if (!empty($files['tmp_name']) && is_array($files['tmp_name'])) {
                 $count = count($files['tmp_name']);
-                $ids   = $this->_newFileIds($fieldName, $count);
-                for ($i = 0; $i < $count; $i++) {
-                    if (empty($files['tmp_name'][$i]) || $files['error'][$i] !== UPLOAD_ERR_OK) {
+                $ids   = $button === 1 ? [] : $this->_newFileIds($fieldName, $count);
+                [$prints, $paths] = $this->_sentFiles($files, $count, $ids, $button, $untold !== [] || ($button === 2 && $attached), !$unique, $folder, $props, $record);
+                foreach (self::_attachPlan($prints, $paths, $attached + $untold) as $i => $plan) {
+                    if ($plan === 'skip') {
+                        // O arquivo que continuou no campo: já está gravado. A página
+                        // que o manda com identificador fica sabendo disso.
+                        $filePath = ($ids[$i] ?? '') !== '' ? (self::_tellFile($untold, $prints[$i], $paths[$i] ?? null) ?? self::_tellFile($attached, $prints[$i], $paths[$i] ?? null)) : null;
+                        if ($filePath !== null) {
+                            $newPaths[] = $filePath;
+                            $told[]     = [$filePath, null];
+                            $label      = self::_storedFileLabel($filePath);
+                            $saved[]    = ['uid' => $ids[$i], 'key' => $filePath, 'name' => $label, 'url' => self::_storedFileUrl($filePath, $label, $record), 'preview' => self::_storedFilePreview($filePath, $record)];
+                        }
                         continue;
                     }
+                    $print = $prints[$i];
                     // _buildFileName ja sanitiza e bloqueia extensoes proibidas.
                     $fileName  = $this->_buildFileName($files['name'][$i], $props['fileName'] ?? 'prefix', $record);
                     $filePath  = $this->_uploadKey($folder, $fileName, $props);   // relativo (banco)
@@ -8992,7 +9467,20 @@ class MadForm
                     } finally {
                         $this->_releaseUpload($upload);
                     }
-                    $newPaths[] = $filePath;
+                    $loose = ($ids[$i] ?? '') === '';   // a resposta não tem como contar à página que ele foi gravado
+                    if ($loose && $button !== 0) {
+                        $attached[$filePath] = self::_attachNoted($attached[$filePath] ?? [], $print, $plan);
+                    }
+                    if ($loose && !$button) {
+                        $untold[$filePath] = self::_attachNoted($untold[$filePath] ?? [], $print, $plan);
+                    }
+                    if (!$loose) {
+                        self::_tellFile($untold, $print, $filePath);
+                        $told[] = [$filePath, null];
+                    }
+                    if (!$loose || !$button) {
+                        $newPaths[] = $filePath;
+                    }
                     if (!in_array($filePath, $final, true)) {
                         $final[] = $filePath;
                     }
@@ -9012,14 +9500,24 @@ class MadForm
             // é redesenhada depois do Salvar, e é a resposta que conta ao campo
             // que eles já estão gravados (files_saved). Sem isto ele os mandava
             // de novo no Salvar seguinte.
+            $this->_announceUploads($fieldName, $saved, $record);
+            if ($button) {
+                $this->_noteAttached($fieldName, $record, $prints);
+            }
+            $this->_noteUploadList($fieldName, $record, $told, $this->_untoldStillHeld($fieldName, $untold, $prints), $missing);
+            if (!$this->_isPageRecord($fieldName)) {
+                return;   // a página mostra a lista de outro registro, e continua mostrando
+            }
             $this->_remember($fieldName, $parentId, array_fill_keys(array_merge($keptShown, $newPaths), ''), $record);
-            $this->_announceSavedFiles($fieldName, $saved, $record);
+            if ($attached && isset($this->_known[$fieldName])) {
+                $this->_known[$fieldName]['a'] = $attached;
+            }
 
             // O valor que o formulário guarda para o campo passa a ser o que a
             // tela tem (só quando a transação confirmar): é dele que o campo se
             // desenha quando a tela é redesenhada inteira — sem isto o arquivo
             // recém-gravado sumia do campo redesenhado.
-            $has    = array_fill_keys(array_merge($keptShown, $newPaths), true);
+            $has    = array_fill_keys(array_merge($keptShown, $newPaths, array_keys($attached)), true);
             $screen = implode(',', array_values(array_filter($final, static fn (string $path): bool => isset($has[$path]))));
             $before = $this->fields[$fieldName] ?? '';
             if (!is_scalar($before) || (string) $before !== $screen) {
@@ -9049,91 +9547,117 @@ class MadForm
             // os que o usuário removeu. Sem isto, a edição nunca apagava anexos
             // antigos e re-uploads duplicavam.
             //
-            // "Removeu" = o campo MOSTROU o anexo ($_known, gravado pelo Blade ao
-            // carregar a tabela filha) e ele não voltou entre os mantidos. Antes
-            // era "toda linha do pai cujo caminho não veio": com o campo aberto
-            // sem os anexos (leitura que falhou, registro errado no estado) o
-            // Salvar apagava todos — linha E arquivo —, e uma Lista de itens /
-            // Detail Form na mesma tabela perdia as linhas que só ela conhecia.
+            // "Removeu" = a página mostrou aquele anexo, deste registro, e ele não
+            // voltou entre os mantidos (MadFormUploadList).
             $newPaths  = [];
             $keptShown = [];   // mantidos que o campo de fato mostrou
-            if ($storage === 'disk') {
-                $kept = $_POST['__mad_existing_files'][$fieldName] ?? [];
-                if (is_string($kept)) {
-                    $kept = [$kept];
-                }
-                $kept = array_filter(array_map('strval', (array) $kept), fn ($v) => $v !== '');
-
-                $shown    = $this->_knownFor($fieldName, $parentId);
+            $alive     = [];   // o que está gravado para este pai
+            $removed   = [];   // o que este Salvar tirou
+            $missing   = [];   // o que a página ainda mostra e outra tela já removeu
+            $rows      = [];   // caminho (ou `id:<chave>`) => linha
+            if ($storage === 'disk' && $button === 1) {
+                $alive = array_fill_keys(array_map('strval', $model::where($foreignKey, $parentId)->pluck($pathColumn)->all()), true);
+            } elseif ($storage === 'disk') {
                 $children = $model::where($foreignKey, $parentId)->get();
-
-                // Sem registro do que o campo mostrou (tela aberta antes desta
-                // versão): só reconcilia se o POST prova que o campo tinha a
-                // lista — algum caminho mantido é de uma linha deste pai.
-                $proven = false;
-                if ($shown === null) {
-                    foreach ($children as $existingChild) {
-                        if (in_array((string) ($existingChild->$pathColumn ?? ''), $kept, true)) {
-                            $proven = true;
-                            break;
-                        }
+                $stored   = [];
+                foreach ($children as $i => $existingChild) {
+                    $cp = (string) ($existingChild->$pathColumn ?? '');
+                    if ($cp !== '') {   // sem arquivo: não é linha deste campo
+                        $stored[$i] = [$cp, $existingChild->getKey()];
+                        $alive[$cp] = true;
                     }
                 }
-
-                $alive = [];
-                foreach ($children as $existingChild) {
-                    $cp = (string) ($existingChild->$pathColumn ?? '');
-                    if ($cp === '') {
-                        continue;   // sem arquivo: não é linha deste campo
-                    }
-                    $alive[$cp] = true;
-                    if ($shown !== null ? !array_key_exists($cp, $shown) : !$proven) {
-                        continue;   // o campo nunca mostrou esta linha
-                    }
-                    if (in_array($cp, $kept, true)) {
-                        $keptShown[] = $cp;
-                        continue;
-                    }
+                $missing = $this->_missingFiles($fieldName, $alive);
+                $taken   = $this->_takenOff($fieldName, $stored);
+                foreach ($stored as $i => [$cp]) {
+                    $existingChild = $children[$i];
                     // Linha primeiro: o Model que recusa a exclusão fica com o arquivo.
-                    if ($existingChild->delete() === false) {
+                    if (!isset($taken[$i]) || $existingChild->delete() === false) {
+                        $rows[$cp] = $existingChild;
+                        if (isset($taken[$i])) {
+                            $this->_filesKept['stay'] = true;
+                        }
                         continue;
                     }
                     // O arquivo sai do disco quando a transação confirmar: se o
                     // Salvar falhar depois, a linha volta — com o arquivo dela.
-                    $this->_discardFile($cp, $existingChild);
+                    $this->_discardUploadOf($existingChild, $pathColumn, $cp);
+                    $removed[$cp] = true;
                     $this->_rowTouched('gone', $existingChild, $foreignKey, $parentId);
                 }
+                $alive     = array_fill_keys(array_keys($rows), true);
+                $keptShown = $this->_stillShown($fieldName, array_map('strval', array_keys($rows)));
 
                 // Anexo que o campo (desatualizado) ainda mostra e que outra tela
                 // já removeu: não há o que regravar — o arquivo não existe mais.
-                // O usuário é avisado; daqui em diante o campo não o "tem".
-                // Citado pelo nome que o campo mostrava (`name-column`).
-                $goneFiles = [];
-                foreach ($kept as $cp) {
-                    if ($shown !== null && array_key_exists($cp, $shown) && !isset($alive[$cp])) {
-                        $goneFiles[] = is_string($shown[$cp]) && $shown[$cp] !== '' ? $shown[$cp] : self::_storedFileLabel($cp);
-                    }
+                // O usuário é avisado, pelo nome que o campo mostrava.
+                if ($missing) {
+                    $this->warnChildRowsGone([], array_values($missing));
                 }
-                if ($goneFiles) {
-                    $this->warnChildRowsGone([], $goneFiles);
+            } elseif ($storage === 'db') {
+                $stored = [];
+                // Sem a coluna do conteúdo, que pode ser grande.
+                foreach ($model::where($foreignKey, $parentId)->get(array_values(array_filter([(new $model())->getKeyName(), $nameColumn]))) as $child) {
+                    $alive['id:' . $child->getKey()] = true;
+                    $rows['id:' . $child->getKey()]  = $child;
+                    $stored[] = ['id:' . $child->getKey(), $child->getKey()];
+                }
+                // No banco o campo não mostra os anexos ao abrir, nem os tira.
+                if ($button !== 1 && $this->_takenOff($fieldName, $stored)) {
+                    $this->_filesKept['stay'] = true;
                 }
             }
+            $attached = $button ? $this->_attachedFiles($fieldName, $parentId, $alive) : [];
 
             $files  = $_FILES[$fieldName] ?? [];
             $count  = (!empty($files['tmp_name']) && is_array($files['tmp_name'])) ? count($files['tmp_name']) : 0;
-            $ids    = $this->_newFileIds($fieldName, $count);
+            $ids    = $button === 1 ? [] : $this->_newFileIds($fieldName, $count);
             $saved  = [];   // o que o campo recebe de volta (files_saved)
             $labels = [];   // caminho => nome exibido no campo (_uploadKeys)
             foreach ($keptShown as $cp) {
-                $labels[$cp] = is_string($shown[$cp] ?? null) ? $shown[$cp] : '';
+                $label       = $this->_known[$fieldName]['k'][$cp] ?? '';
+                $labels[$cp] = is_string($label) ? $label : '';
             }
+            $untold = $button === 1 ? [] : $this->_filesUntold($fieldName, $record, array_map('strval', array_keys($alive)));
+            $told   = [];   // gravados que a resposta conta à página
             $unique = self::_uniqueFileNames($props['fileName'] ?? 'prefix');
-            for ($i = 0; $i < $count; $i++) {
-                if (empty($files['tmp_name'][$i]) || $files['error'][$i] !== UPLOAD_ERR_OK) {
+            [$prints, $paths] = $this->_sentFiles($files, $count, $ids, $button, $untold !== [] || ($button === 2 && $attached), $storage === 'disk' && !$unique, $folder, $props, $record);
+            foreach (self::_attachPlan($prints, $paths, $attached + $untold) as $i => $plan) {
+                $loose = ($ids[$i] ?? '') === '';   // a resposta não tem como contar à página que ele foi gravado
+                if ($plan === 'skip') {
+                    // O arquivo que continuou no campo: já está gravado. A página
+                    // que o manda com identificador fica sabendo disso.
+                    $key = $loose ? null : (self::_tellFile($untold, $prints[$i], $paths[$i] ?? null) ?? self::_tellFile($attached, $prints[$i], $paths[$i] ?? null));
+                    if ($key !== null && isset($rows[$key])) {
+                        $row     = $rows[$key];
+                        $label   = $nameColumn ? (string) $row->$nameColumn : self::_storedFileLabel($key);
+                        $told[]  = [$key, $row->getKey()];
+                        $saved[] = $storage === 'disk'
+                            ? ['uid' => $ids[$i], 'key' => $key, 'name' => $label, 'url' => self::_storedFileUrl($key, $label, $row), 'preview' => self::_storedFilePreview($key, $row)]
+                            : ['uid' => $ids[$i], 'key' => $key, 'name' => $label, 'url' => ''];
+                        if ($storage === 'disk') {
+                            $newPaths[]   = $key;
+                            $labels[$key] = $label;
+                        }
+                    }
                     continue;
                 }
-
                 $originalName = $files['name'][$i];
+                $print        = $prints[$i];
+                if ($plan === 'cover' && !isset($removed[$paths[$i]])) {
+                    $upload = $this->_optimizedUpload((string) $files['tmp_name'][$i], $props);
+                    try {
+                        $this->_storeFile($upload['path'], $paths[$i], new $model());
+                    } finally {
+                        $this->_releaseUpload($upload);
+                    }
+                    if (isset($attached[$paths[$i]])) {
+                        $attached[$paths[$i]] = self::_attachNoted($attached[$paths[$i]], $print, $plan);
+                    } else {
+                        $untold[$paths[$i]] = self::_attachNoted($untold[$paths[$i]], $print, $plan);
+                    }
+                    continue;
+                }
                 // Sanitiza upfront — usado tanto no fs quanto no nameColumn.
                 $cleanName    = $this->_sanitizeUploadName($originalName);
 
@@ -9178,7 +9702,18 @@ class MadForm
                 if ($storage === 'disk') {
                     $child->$pathColumn = $filePath;
                     $child->save();
-                    $newPaths[] = $filePath;
+                    if ($loose && $button !== 0) {
+                        $attached[$filePath] = self::_attachNoted($attached[$filePath] ?? [], $print, $plan);
+                    }
+                    if ($loose && !$button) {
+                        $untold[$filePath] = self::_attachNoted($untold[$filePath] ?? [], $print, $plan);
+                    }
+                    if (!$loose || !$button) {
+                        $newPaths[] = $filePath;
+                    }
+                    if (!$loose) {
+                        $told[] = [$filePath, $child->getKey()];
+                    }
 
                     $label   = $nameColumn ? $cleanName : self::_storedFileLabel($filePath);
                     $saved[] = ['uid' => $ids[$i] ?? '', 'key' => $filePath, 'name' => $label, 'url' => self::_storedFileUrl($filePath, $label, $child), 'preview' => self::_storedFilePreview($filePath, $child)];
@@ -9187,6 +9722,16 @@ class MadForm
                     $child->save();
                     $content = base64_encode(file_get_contents($files['tmp_name'][$i]));
                     $this->_saveBlobToDb($child, $pathColumn, $content);
+
+                    if ($loose && $button !== 0) {
+                        $attached['id:' . $child->getKey()] = [$print];
+                    }
+                    if ($loose && !$button) {
+                        $untold['id:' . $child->getKey()] = [$print];
+                    }
+                    if (!$loose) {
+                        $told[] = ['id:' . $child->getKey(), $child->getKey()];
+                    }
 
                     // No banco não há caminho: o campo recebe a chave da linha.
                     $saved[] = ['uid' => $ids[$i] ?? '', 'key' => 'id:' . $child->getKey(), 'name' => $cleanName, 'url' => ''];
@@ -9203,10 +9748,20 @@ class MadForm
             // campo que eles já estão gravados (files_saved). Daí em diante ele
             // os manda entre os mantidos — não de novo como arquivo novo, o que
             // fazia cada Salvar apagar a linha do envio anterior e criar outra.
-            if ($storage === 'disk') {
+            $this->_announceUploads($fieldName, $saved, $record);
+            if ($button) {
+                $this->_noteAttached($fieldName, $record, $prints);
+            }
+            $this->_noteUploadList($fieldName, $record, $told, $this->_untoldStillHeld($fieldName, $untold, $prints), $missing);
+            if (!$this->_isPageRecord($fieldName)) {
+                return;   // a página mostra a lista de outro registro, e continua mostrando
+            }
+            if ($storage === 'disk' || $button) {
                 $this->_remember($fieldName, $parentId, self::_uploadKeys(array_merge($keptShown, $newPaths), $labels), $record);
             }
-            $this->_announceSavedFiles($fieldName, $saved, $record);
+            if ($attached && isset($this->_known[$fieldName])) {
+                $this->_known[$fieldName]['a'] = $attached;
+            }
         }
     }
 
@@ -10411,6 +10966,19 @@ class MadForm
         if (!$sourceRecord) {
             return [];
         }
+        $this->_drawing($name);
+
+        // O registro que preencheu a tela pode ser de outro cadastro.
+        if ($sourceRecord instanceof \Illuminate\Database\Eloquent\Model && ($rowModel = $this->_rowModel($model)) !== null) {
+            [$sourceRecord, , $emptied] = $this->_rowsParent($name, $rowModel, $foreignKey);
+            if ($sourceRecord === null) {
+                // Em branco: o Salvar não tira do banco as linhas que a tela mostrava antes.
+                unset($this->_known[$name]);
+            }
+            if ($sourceRecord === null || $emptied) {
+                return [];
+            }
+        }
 
         $pk       = method_exists($sourceRecord, 'getKeyName') ? $sourceRecord->getKeyName() : 'id';
         $parentId = $sourceRecord->$pk ?? null;
@@ -11038,6 +11606,13 @@ class MadForm
         if (!$source || $name === '' || $foreignKey === '' || !$rows) {
             return;
         }
+        if ($source instanceof \Illuminate\Database\Eloquent\Model && ($rowModel = $this->_rowModel($model)) !== null
+            && ($source = $this->_rowsParent($name, $rowModel, $foreignKey)[0]) === null) {
+            return;
+        }
+        if ($source !== $this->_sourceRecord) {
+            $this->_drawing($name);
+        }
         $parentPk = method_exists($source, 'getKeyName') ? $source->getKeyName() : 'id';
         $parentId = $source->$parentPk ?? null;
         if ($parentId === null || $parentId === '') {
@@ -11121,6 +11696,10 @@ class MadForm
         $source = $this->_sourceRecord;
         $entry  = $this->_known[$name] ?? null;
         if (!$source || $name === '' || !is_array($entry) || empty($entry['k']) || !is_array($entry['k'])) {
+            return;
+        }
+        if ($source instanceof \Illuminate\Database\Eloquent\Model && ($rowModel = $this->_rowModel($model)) !== null
+            && ($source = $this->_rowsParent($name, $rowModel, $foreignKey)[0]) === null) {
             return;
         }
         $parentId = (string) ($entry['p'] ?? '');
@@ -11692,22 +12271,6 @@ class MadForm
     }
 
     /**
-     * Arquivos que um Upload Múltiplo em modo tabela está mostrando: as linhas
-     * da tabela filha que ele carregou para este pai. Chamado pelo Blade do
-     * campo — o Salvar só apaga o anexo que consta aqui e que o usuário
-     * removeu do campo.
-     *
-     * @internal chamado pela view do framework (multi-file-field)
-     *
-     * @param list<string>          $paths
-     * @param array<string, string> $labels caminho => nome que o campo exibe
-     */
-    public function rememberUploadFiles(string $name, mixed $parentId, array $paths, array $labels = []): void
-    {
-        $this->_remember($name, $parentId, self::_uploadKeys($paths, $labels));
-    }
-
-    /**
      * Os anexos que o campo mostra: caminho => nome exibido, quando ele não é
      * o do arquivo (`name-column`) — o aviso de anexo já removido cita esse
      * nome, e a linha que o guardava já não existe quando o aviso sai. O nome
@@ -11722,8 +12285,8 @@ class MadForm
         $keys = [];
         foreach ($paths as $path) {
             $path = (string) $path;
-            if ($path === '') {
-                continue;
+            if ($path === '' || !mb_check_encoding($path, 'UTF-8')) {
+                continue;   // fora de UTF-8 não cabe no estado da tela
             }
             $label       = is_scalar($labels[$path] ?? null) ? trim((string) $labels[$path]) : '';
             $keys[$path] = ($label !== '' && $label !== self::_storedFileLabel($path)) ? mb_substr($label, 0, 120) : '';
@@ -11750,14 +12313,12 @@ class MadForm
     }
 
     /**
-     * Arquivos que um Upload Múltiplo em modo tabela está desenhando num
-     * REDESENHO da tela (render depois de uma ação: o formulário veio do
-     * estado, sem o registro) — ou `$paths` null quando a leitura falhou (o
-     * campo sai vazio).
+     * Arquivos que um Upload Múltiplo está desenhando — `$paths` null quando a
+     * leitura falhou (o campo sai vazio).
      *
      * Passa a valer quando o HTML for entregue (renderDelivered): na resposta
      * parcial o render é descartado e o campo continua mostrando o que
-     * mostrava. Leitura que falhou → base VAZIA: o Salvar não apaga anexo.
+     * mostrava.
      *
      * @internal chamado pela view do framework (multi-file-field)
      *
@@ -11771,17 +12332,6 @@ class MadForm
         }
 
         $this->_rendering[$name] = ['p' => (string) $parentId, 'k' => self::_uploadKeys($paths ?? [], $labels)];
-    }
-
-    /**
-     * A carga de `$name` falhou: o formulário deixa de considerar entregue o
-     * que tinha guardado para ele (a tela está mostrando a lista vazia).
-     *
-     * @internal chamado pela view do framework (multi-file-field)
-     */
-    public function forgetChildRows(string $name): void
-    {
-        unset($this->_known[$name]);
     }
 
     // ── O que o render desenhou × o que chegou ao navegador ──────────────────
@@ -11803,6 +12353,8 @@ class MadForm
      */
     public function renderDelivered(): void
     {
+        $this->_beforeDraw = $this->_uploadsNoted = [];
+
         // As opções que os campos de seleção múltipla ofereceram neste render.
         foreach ($this->_renderingOffered as $name => $entry) {
             $this->_openDeclared();
@@ -11853,6 +12405,9 @@ class MadForm
             $this->_applyHandBase((string) $name);
         }
 
+        $this->_attachButtonsRedrawn();
+        $this->_uploadListsDelivered();
+
         foreach (array_keys($this->_rendering) as $name) {
             $this->_deliverRendered((string) $name);
         }
@@ -11871,7 +12426,15 @@ class MadForm
             // Só acrescenta: as marcas do registro (`u`) ficam como estão.
             $this->_known[$name]['k'] = $this->_known[$name]['k'] + $entry['k'];
         } else {
+            $attached = $this->_knownFor($name, $entry['p']) !== null ? ($this->_known[$name]['a'] ?? []) : [];
+            $untold   = $this->_knownFor($name, $entry['p']) !== null ? ($this->_known[$name]['w'] ?? []) : [];
             $this->_remember($name, $entry['p'], $entry['k']);
+            if ($untold && isset($this->_known[$name])) {
+                $this->_known[$name]['w'] = $untold;   // a célula recriada reencontra o arquivo novo e o manda de novo
+            }
+            if ($attached && isset($this->_known[$name])) {
+                $this->_known[$name]['a'] = $attached;   // o arquivo pode ainda estar no botão
+            }
             if (array_key_exists('v', $entry) && isset($this->_known[$name])) {
                 $this->_known[$name]['v'] = (string) $entry['v'];
             }
@@ -12112,7 +12675,7 @@ class MadForm
         $shown = [];
         foreach ($keys ?? [] as $key) {
             $key = (string) $key;
-            if ($key !== '') {
+            if ($key !== '' && mb_check_encoding($key, 'UTF-8')) {   // fora de UTF-8 não cabe no estado da tela
                 $shown[$key] = '';
             }
         }
@@ -13240,7 +13803,7 @@ class MadForm
         foreach ($multiCells as $field => $cell) {
             $key = self::_existingKey($instance);
             if ($key !== null) {
-                $this->_remember(self::_cellKnownName($detailName, (string) $field, $key), $key, array_fill_keys($cell['has'], ''), $instance);
+                $this->_rememberCell(self::_cellKnownName($detailName, (string) $field, $key), $key, $cell['has'], $cell['untold'], $instance);
             }
             $this->_announceSavedFiles($cell['cell'], $cell['saved'], $instance);
         }
@@ -13270,23 +13833,24 @@ class MadForm
      * os arquivos enviados agora: os que estavam lá saíam do registro e
      * sobravam no disco, e o X da célula não chegava ao servidor.
      *
-     * A remoção só vale quando a célula mandou a lista (o hidden em branco que
-     * ela põe quando conhece os caminhos): sem ela (tela aberta antes desta
-     * versão, linha montada sem os caminhos) o Salvar só acrescenta.
+     * A remoção só vale quando a célula mandou a lista (_cellSpoke, ou algum
+     * mantido): sem ela (linha montada sem os caminhos, formulário em leitura,
+     * botão com ação própria) o Salvar só acrescenta.
      *
      * Chamado ANTES de gravar a linha (atribui a coluna); o que a célula passa
      * a ter e o aviso `files_saved` são aplicados depois (_persistDetailInstance).
      *
      * @param list<array{name:string,tmp_name:string,error:int,size:int,uid:string}> $files
-     * @return array{cell: string, has: list<string>, saved: list<array<string,mixed>>}
+     * @return array{cell: string, has: list<string>, untold: array<string,string>, saved: list<array<string,mixed>>}
      */
     private function _rowMultiFiles(object $instance, string $detailName, string $rowId, string $field, array $meta, array $files): array
     {
         $cellKey = "{$detailName}__{$rowId}__{$field}";
 
         $posted = $_POST['__mad_existing_files'] ?? [];
-        $spoke  = is_array($posted) && array_key_exists($cellKey, $posted);
-        $kept   = $spoke ? $posted[$cellKey] : [];
+        $listed = is_array($posted) && array_key_exists($cellKey, $posted);
+        $kept   = $listed ? $posted[$cellKey] : [];
+        $spoke  = $listed || self::_cellSpoke($cellKey);
         if (is_string($kept)) {
             $kept = [$kept];
         }
@@ -13310,15 +13874,12 @@ class MadForm
         if ($shown === null && array_intersect($current, $kept)) {
             $shown = $currentSet;
         }
-        if (!$spoke) {
-            $shown = [];   // a célula não disse o que mantém: nada sai
-        }
         $shown ??= [];
 
         $final     = [];
         $keptShown = [];   // mantidos que a célula de fato mostrou e que estão na coluna
         foreach ($current as $path) {
-            if (array_key_exists($path, $shown) && !isset($keptSet[$path])) {
+            if ($spoke && array_key_exists($path, $shown) && !isset($keptSet[$path])) {
                 // Mostrado e removido pelo usuário. O arquivo sai do disco quando
                 // a transação confirmar: se o Salvar falhar depois, a linha volta
                 // a listá-lo — e ele tem de estar lá.
@@ -13346,6 +13907,12 @@ class MadForm
         // Novos uploads: entram no fim da lista.
         $newPaths = [];
         $saved    = [];   // o que a célula recebe de volta (files_saved)
+        [$files, $told, $untold] = $this->_cellNewFiles(self::_cellKnownName($detailName, $field, (string) $rowKey), $rowKey, $files, array_fill_keys($final, true), $kept, $spoke);
+        foreach ($told as $uid => $path) {
+            $newPaths[] = $path;
+            $label      = self::_storedFileLabel($path);
+            $saved[]    = ['uid' => (string) $uid, 'key' => $path, 'name' => $label, 'url' => self::_storedFileUrl($path, $label, $instance), 'preview' => self::_storedFilePreview($path, $instance)];
+        }
         if ($files) {
             $folder = $this->_normalizeUploadFolder((string) ($meta['folder'] ?? 'uploads'));
             $unique = self::_uniqueFileNames($meta['fileName'] ?? 'prefix');
@@ -13355,7 +13922,11 @@ class MadForm
                 if (!$this->_storeFile($file['tmp_name'], $dest, $instance, $unique)) {
                     continue;
                 }
-                $newPaths[] = $dest;
+                if ($file['print'] !== '') {
+                    $untold[$dest] = $file['print'];
+                } else {
+                    $newPaths[] = $dest;
+                }
                 if (!in_array($dest, $final, true)) {
                     $final[] = $dest;
                 }
@@ -13363,7 +13934,7 @@ class MadForm
                 $saved[] = ['uid' => (string) ($file['uid'] ?? ''), 'key' => $dest, 'name' => $label, 'url' => self::_storedFileUrl($dest, $label, $instance), 'preview' => self::_storedFilePreview($dest, $instance)];
             }
             $nameColumn = (string) ($meta['nameColumn'] ?? '');
-            if ($newPaths && $nameColumn !== '') {
+            if (($newPaths || $untold) && $nameColumn !== '') {
                 $instance->$nameColumn = $this->_sanitizeUploadName($files[0]['name']);
             }
         }
@@ -13373,7 +13944,72 @@ class MadForm
             $instance->$field = $final ? implode(',', $final) : null;
         }
 
-        return ['cell' => $cellKey, 'has' => array_values(array_unique(array_merge($keptShown, $newPaths))), 'saved' => $saved];
+        return ['cell' => $cellKey, 'has' => array_values(array_unique(array_merge($keptShown, $newPaths))), 'untold' => $untold, 'saved' => $saved];
+    }
+
+    /** A célula de arquivos mandou a lista do que mantém, mesmo vazia? */
+    private static function _cellSpoke(string $cellKey): bool
+    {
+        $spoke = $_POST['__mad_cell_files'] ?? null;
+
+        return is_array($spoke) && ($spoke[$cellKey] ?? null) === '1';
+    }
+
+    /**
+     * Separa os arquivos novos de uma célula dos que ela já gravou e mandou de
+     * novo. Num pedido sem os identificadores (botão com ação própria) a
+     * resposta não tem como dizer à célula o que foi gravado, e ela manda o
+     * arquivo outra vez: ele é reconhecido pela impressão, anotada em
+     * `$_known[$known]['w']` (chave gravada => impressão).
+     *
+     * O que foi gravado assim e não veio neste pedido foi tirado da célula:
+     * continua gravado, e a pessoa é avisada.
+     *
+     * @param  list<array{name:string,tmp_name:string,error:int,size:int,uid:string}> $files
+     * @param  array<string,mixed> $alive chaves gravadas para a linha
+     * @param  list<string>        $kept  chaves que a célula mandou como mantidas
+     * @return array{0:list<array<string,mixed>>, 1:array<string,string>, 2:array<string,string>}
+     *         novos; identificador => chave dos que a célula fica sabendo; chave => impressão dos que ela não fica
+     */
+    private function _cellNewFiles(string $known, mixed $rowKey, array $files, array $alive, array $kept, bool $spoke): array
+    {
+        $noted = $this->_knownFor($known, $rowKey) === null ? [] : array_intersect_key((array) ($this->_known[$known]['w'] ?? []), $alive);
+        $new   = $told = $untold = [];
+        foreach ($files as $file) {
+            $uid   = (string) ($file['uid'] ?? '');
+            $print = $noted !== [] || $uid === '' ? self::_uploadPrint((string) $file['name'], $file['tmp_name']) : '';
+            $key   = array_search($print, $noted, true);
+            if ($key === false) {
+                $new[] = $file + ['print' => $uid === '' ? $print : ''];
+                continue;
+            }
+            unset($noted[$key]);
+            if ($uid !== '') {
+                $told[$uid] = (string) $key;
+            } else {
+                $untold[$key] = $print;
+            }
+        }
+        if (array_diff(array_map('strval', array_keys($noted)), $kept)) {
+            $this->_filesKept[$spoke ? 'reload' : 'submit'] = true;
+        }
+
+        return [$new, $told, $untold];
+    }
+
+    /**
+     * Guarda o que a célula tem depois deste Salvar: `$has` ela mostra (ou fica
+     * sabendo agora); `$untold` está gravado e ela ainda o tem como novo.
+     *
+     * @param list<string>         $has
+     * @param array<string,string> $untold
+     */
+    private function _rememberCell(string $known, mixed $rowKey, array $has, array $untold, object $row): void
+    {
+        $this->_remember($known, $rowKey, array_fill_keys($has, ''), $row);
+        if ($untold && isset($this->_known[$known])) {
+            $this->_known[$known]['w'] = $untold;
+        }
     }
 
     /**
@@ -13385,9 +14021,10 @@ class MadForm
      * (chave = path no disk, "id:<n>" no db). Reconcilia: apaga (linha + arquivo
      * no disco) o neto que a célula MOSTROU (`$_known`, gravado pelo Blade ao
      * ler a tabela neta) e que não voltou entre os mantidos; depois insere os
-     * novos. Antes era "todo neto da linha que não veio": com a célula aberta
-     * sem os arquivos (leitura que falhou) o Salvar apagava todos, e o arquivo
-     * que outra pessoa anexou depois sumia no Salvar de uma tela desatualizada.
+     * novos. Só tira quando a célula mandou a lista (_cellSpoke): sem ela
+     * (formulário em leitura, botão com ação própria, página aberta por uma
+     * versão que não a mandava) o Salvar só acrescenta, e avisa quando dá para
+     * saber que a pessoa tirou algum.
      *
      * Se o model do neto tem coluna `storage`, ela discrimina o subconjunto desta
      * coluna (permite 2 colunas — disco e banco — compartilharem a mesma tabela).
@@ -13444,7 +14081,9 @@ class MadForm
             }
         }
 
+        $spoke     = self::_cellSpoke($cellKey);
         $alive     = [];
+        $rows      = [];   // chave => linha neta
         $keptShown = [];   // mantidos que a célula de fato mostrou
         foreach ($existing as $gf) {
             $gkey = ($storage === 'db') ? ('id:' . $gf->id) : (string) ($gf->$pathColumn ?? '');
@@ -13452,15 +14091,20 @@ class MadForm
                 continue;   // sem arquivo: não é um arquivo desta célula
             }
             $alive[$gkey] = true;
+            $rows[$gkey]  = $gf;
             if ($shown !== null ? !array_key_exists($gkey, $shown) : !$proven) {
                 continue;   // a célula nunca mostrou este arquivo
             }
-            if (in_array($gkey, $kept, true)) {
+            if (in_array($gkey, $kept, true) || !$spoke) {
                 $keptShown[] = $gkey;
+                if ($kept && !in_array($gkey, $kept, true)) {
+                    $this->_filesKept['reload'] = true;
+                }
                 continue;
             }
             // Linha primeiro: o Model que recusa a exclusão fica com o arquivo.
             if ($gf->delete() === false) {
+                $this->_filesKept['stay'] = true;
                 continue;
             }
             if ($storage === 'disk') {
@@ -13486,7 +14130,16 @@ class MadForm
         // ── 2) Insere os novos uploads ──────────────────────────────────────
         $newKeys = [];
         $saved   = [];   // o que a célula recebe de volta (files_saved)
-        $files   = $this->_madFlFilesFor($detailName, $rowId, $field);
+        [$files, $told, $untold] = $this->_cellNewFiles($known, $itemId, $this->_madFlFilesFor($detailName, $rowId, $field), $alive, $kept, $spoke);
+        foreach ($told as $uid => $gkey) {
+            $gf        = $rows[$gkey];
+            $newKeys[] = $gkey;
+            $label     = $nameColumn ? (string) $gf->$nameColumn : ($storage === 'db' ? 'arquivo_' . $gf->id : basename($gkey));
+            $saved[]   = ['uid' => (string) $uid, 'id' => (int) $gf->id, 'key' => $gkey, 'name' => $label]
+                + ($storage === 'db'
+                    ? ['url' => function_exists('mad_blob_url') ? (string) mad_blob_url($model, (int) $gf->id, $pathColumn, $label) : '']
+                    : ['url' => self::_storedFileUrl($gkey, $label, $gf), 'preview' => self::_storedFilePreview($gkey, $gf)]);
+        }
 
         if (empty($files)) {
             // nada a inserir
@@ -13508,7 +14161,11 @@ class MadForm
                         $gc->$nameColumn = $this->_sanitizeUploadName($file['name']);
                     }
                     $gc->save();
-                    $newKeys[] = $dest;
+                    if ($file['print'] !== '') {
+                        $untold[$dest] = $file['print'];
+                    } else {
+                        $newKeys[] = $dest;
+                    }
 
                     $label   = $nameColumn ? (string) $gc->$nameColumn : basename($dest);
                     $saved[] = ['uid' => (string) ($file['uid'] ?? ''), 'id' => (int) $gc->id, 'key' => $dest, 'name' => $label, 'url' => self::_storedFileUrl($dest, $label, $gc), 'preview' => self::_storedFilePreview($dest, $gc)];
@@ -13528,7 +14185,11 @@ class MadForm
                 $gc->save();
                 $content = base64_encode((string) file_get_contents($file['tmp_name']));
                 $this->_saveBlobToDb($gc, $pathColumn, $content);
-                $newKeys[] = 'id:' . $gc->id;
+                if ($file['print'] !== '') {
+                    $untold['id:' . $gc->id] = $file['print'];
+                } else {
+                    $newKeys[] = 'id:' . $gc->id;
+                }
 
                 $label   = $nameColumn ? (string) $gc->$nameColumn : ('arquivo_' . $gc->id);
                 $saved[] = ['uid' => (string) ($file['uid'] ?? ''), 'id' => (int) $gc->id, 'key' => 'id:' . $gc->id, 'name' => $label, 'url' => function_exists('mad_blob_url') ? (string) mad_blob_url($model, (int) $gc->id, $pathColumn, $label) : ''];
@@ -13540,7 +14201,7 @@ class MadForm
         // eles já estão gravados (files_saved). Daí em diante ela os manda
         // entre os mantidos — não de novo como arquivo novo, o que fazia cada
         // Salvar apagar a linha do envio anterior e criar outra, com outra chave.
-        $this->_remember($known, $itemId, array_fill_keys(array_merge($keptShown, $newKeys), ''), $itemInstance);
+        $this->_rememberCell($known, $itemId, array_merge($keptShown, $newKeys), $untold, $itemInstance);
         $this->_announceSavedFiles($cellKey, $saved, $itemInstance);
     }
 
@@ -13633,6 +14294,11 @@ class MadForm
         // tinha removido: o usuário precisa saber, qualquer que seja a
         // resposta que o código da tela devolveu.
         if ($notice = $this->_goneNoticeOp()) {
+            $ops[] = $notice;
+        }
+
+        // Anexo que a pessoa tirou e que continua gravado.
+        if ($notice = $this->_filesKeptOp()) {
             $ops[] = $notice;
         }
 
@@ -13834,7 +14500,7 @@ class MadForm
             // "Visível para" (fórum #346): o valor do campo que o usuário não
             // vê não vai ao navegador, nem cifrado.
             // Idem para a coluna de detalhe com "Visível para" (fórum #545).
-            'fields'          => $this->_withoutDeniedDetailKeys($this->_withoutDenied($this->fields)),
+            'fields'          => $this->_withDbMarkers($this->_withoutDeniedDetailKeys($this->_withoutDenied($this->fields))),
             'items'           => $this->items,
             'placeholders'    => $this->placeholders,
             'hidden'          => $this->hidden,

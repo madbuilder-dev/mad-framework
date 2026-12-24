@@ -27,6 +27,8 @@
             'pathColumn' => $pathColumn,
             'nameColumn' => $nameColumn,
             'fileName'   => $fileName ?? 'prefix',
+            // Só acrescenta: não mostra o que já está gravado (MadForm::_declareAttachButton).
+            'attachBtn'  => true,
         ]);
     }
 @endphp

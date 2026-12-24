@@ -12,6 +12,51 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.431.4] — 2026-12-24
+
+### Correções
+
+- Correção de segurança; atualize todos os aplicativos.
+
+## [5.431.3] — 2026-12-24
+
+### Correções
+
+- **Upload Múltiplo:** salvar o formulário podia apagar anexos que ninguém tirou. Acontecia em três casos: na tela em que o formulário tem botão de envio e outro botão com ação própria (`mad:click`) também salva; com o formulário em leitura, quando um botão da tela salva, como Aprovar; e depois que uma ação abria outro registro na mesma tela. Agora só sai o anexo que a pessoa tirou.
+- **Upload Múltiplo:** tirar um anexo não apaga mais o arquivo que outro registro da mesma tabela também usa, como depois de duplicar.
+- **Lista de itens:** o mesmo acontecia com os arquivos da coluna do tipo Arquivos. Agora só sai o arquivo que a pessoa tirou da linha.
+- **Botão de anexo:** depois que uma ação abria outro registro na mesma tela, o arquivo já gravado no registro anterior podia ser gravado também no que foi aberto. Agora o Salvar avisa e não grava o mesmo arquivo nos dois.
+
+### Atenção
+
+- **Anexos:** atualize o framework do projeto, publique de novo cada aplicativo e peça para as pessoas recarregarem as telas abertas. Numa página aberta antes da atualização, tirar um anexo só vale depois de recarregar. A atualização não recupera o que já foi apagado: confira os registros e, se preciso, anexe outra vez.
+- **Upload Múltiplo:** se o formulário tem envio (`submit`), tire anexos salvando pelo botão de envio. Pelo botão com ação própria os anexos novos são gravados, mas o anexo que já estava gravado continua, mesmo tirado da tela, e nenhum aviso aparece. O aviso só aparece quando a pessoa tira um arquivo que ela acabou de gravar naquela mesma página. Formulário sem `submit` não muda: tirar anexo funciona no botão com ação própria.
+- **Upload Múltiplo:** se o formulário tem `submit` mas a tela não mostra nenhum botão de envio, por enquanto não dá para tirar anexos nela. Até a próxima versão, ponha um botão de envio no formulário.
+- **Upload Múltiplo:** se a tela ainda mostra os anexos de outro registro e a pessoa põe ou tira algum, o Salvar avisa e o formulário não é gravado. Basta fechar a tela e abrir o registro de novo. Em tela que preenche o formulário com `fill([...])`, o Salvar pode não perceber a troca: na ação que abre o outro registro, use `fill($registro)`, com o próprio registro, e chame `$this->forceFullRender()`.
+
+## [5.431.0] — 2026-12-24
+
+### Melhorias
+
+- **Layout:** nas abas verticais, `list-width` define a largura da coluna das abas em px, de 120 a 480: `<mad-tabs variant="vertical" list-width="300">`. Sem ele, a coluna continua com 220 px. No celular nada muda.
+
+### Correções
+
+- **Layout:** Abas dentro de outras abas passam a mostrar a variante escolhida em cada grupo. Quem tinha abas em linha dentro de abas verticais vai vê-las em linha depois de atualizar o framework.
+- **Upload:** a imagem mostrada depois de salvar é a nova.
+
+## [5.430.13] — 2026-12-24
+
+### Correções
+
+- **Botão de anexo:** correção ao salvar mais de uma vez na mesma tela.
+
+## [5.430.12] — 2026-12-24
+
+### Correções
+
+- Correção de segurança; atualize todos os aplicativos.
+
 ## [5.430.11] — 2026-12-24
 
 ### Melhorias

@@ -2316,7 +2316,10 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
    18. COMPONENTE — TABS
    ═══════════════════════════════════════════════════════════════════ */
 
-.mad-tabs { display: flex; flex-direction: column; }
+/* --mad-tabs-list-width: coluna das abas na vertical (`list-width`, fórum #632).
+   O padrão mora em cada .mad-tabs para um grupo dentro do painel de outro não
+   herdar a largura de fora. */
+.mad-tabs { display: flex; flex-direction: column; --mad-tabs-list-width: 220px; }
 
 /* Wrapper do strip — ancora os botões de navegação e limita a largura */
 .mad-tabs-list-wrap {
@@ -2380,13 +2383,18 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
   transform: translateY(-50%) scale(1);
 }
 
+/* Cada variante vale só para o próprio grupo (fórum #656): um grupo dentro do
+   painel de outro não herda a cara de fora. O `:where(...)` no fim dos
+   seletores de `wrap`, `underline` e `vertical` diz isso sem somar peso: casa
+   a aba que está na lista do grupo, ou qualquer uma que não tenha, no caminho
+   até ele, um grupo de outra variante. */
 /* <mad-tabs wrap>: as abas quebram linha em vez de rolar (sem setas nem máscara). */
-.mad-tabs-wrap .mad-tabs-list {
+.mad-tabs-wrap .mad-tabs-list:where(.mad-tabs-wrap > *, .mad-tabs-wrap > .mad-tabs-list-wrap > *, :not(.mad-tabs-wrap .mad-tabs:not(.mad-tabs-wrap) *)) {
   flex-wrap: wrap;
   overflow: visible;
 }
-.mad-tabs-wrap .mad-tabs-list-wrap { padding-left: 0; padding-right: 0; }
-.mad-tabs-wrap .mad-tabs-nav { display: none !important; }
+.mad-tabs-wrap .mad-tabs-list-wrap:where(.mad-tabs-wrap > *, :not(.mad-tabs-wrap .mad-tabs:not(.mad-tabs-wrap) *)) { padding-left: 0; padding-right: 0; }
+.mad-tabs-wrap .mad-tabs-nav:where(.mad-tabs-wrap > .mad-tabs-list-wrap > *, :not(.mad-tabs-wrap .mad-tabs:not(.mad-tabs-wrap) *)) { display: none !important; }
 .mad-tabs-nav:hover {
   background: var(--mad-primary);
   color: #fff;
@@ -2424,7 +2432,7 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
 .mad-tab-content { margin-top: var(--mad-s4); }
 
 /* Tabs underline (variante) */
-.mad-tabs-underline .mad-tabs-list {
+.mad-tabs-underline .mad-tabs-list:where(.mad-tabs-underline > *, .mad-tabs-underline > .mad-tabs-list-wrap > *, :not(.mad-tabs-underline .mad-tabs:not(.mad-tabs-underline) *)) {
   background: transparent;
   border-radius: 0;
   padding: 0;
@@ -2432,12 +2440,12 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
      (border-bottom + margin negativo eram clipados e sumiam o underline). */
   box-shadow: inset 0 -2px 0 var(--mad-border);
 }
-.mad-tabs-underline .mad-tab {
+.mad-tabs-underline .mad-tab:where(.mad-tabs-underline > .mad-tabs-list > *, .mad-tabs-underline > .mad-tabs-list-wrap > .mad-tabs-list > *, :not(.mad-tabs-underline .mad-tabs:not(.mad-tabs-underline) *)) {
   border-radius: 0;
   padding: 8px 16px;
 }
-.mad-tabs-underline .mad-tab-active,
-.mad-tabs-underline .mad-tab[aria-selected="true"] {
+.mad-tabs-underline .mad-tab-active:where(.mad-tabs-underline > .mad-tabs-list > *, .mad-tabs-underline > .mad-tabs-list-wrap > .mad-tabs-list > *, :not(.mad-tabs-underline .mad-tabs:not(.mad-tabs-underline) *)),
+.mad-tabs-underline .mad-tab[aria-selected="true"]:where(.mad-tabs-underline > .mad-tabs-list > *, .mad-tabs-underline > .mad-tabs-list-wrap > .mad-tabs-list > *, :not(.mad-tabs-underline .mad-tabs:not(.mad-tabs-underline) *)) {
   background: transparent;
   /* underline ativo no mesmo 2px do trilho — sobrepõe o cinza */
   box-shadow: inset 0 -2px 0 var(--mad-primary-ink, var(--mad-primary));
@@ -2451,13 +2459,13 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
   align-items: flex-start;
 }
 
-.mad-tabs-vertical .mad-tabs-list-wrap {
+.mad-tabs-vertical .mad-tabs-list-wrap:where(.mad-tabs-vertical > *, :not(.mad-tabs-vertical .mad-tabs:not(.mad-tabs-vertical) *)) {
   flex: 0 0 auto;
   align-items: stretch;
 }
-.mad-tabs-vertical .mad-tabs-list {
+.mad-tabs-vertical .mad-tabs-list:where(.mad-tabs-vertical > *, .mad-tabs-vertical > .mad-tabs-list-wrap > *, :not(.mad-tabs-vertical .mad-tabs:not(.mad-tabs-vertical) *)) {
   flex-direction: column;
-  width: 220px;
+  width: var(--mad-tabs-list-width, 220px);
   flex-shrink: 0;
   /* sem fade/scroll horizontal na vertical */
   -webkit-mask-image: none;
@@ -2469,7 +2477,7 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
   gap: 2px;
 }
 
-.mad-tabs-vertical .mad-tab {
+.mad-tabs-vertical .mad-tab:where(.mad-tabs-vertical > .mad-tabs-list > *, .mad-tabs-vertical > .mad-tabs-list-wrap > .mad-tabs-list > *, :not(.mad-tabs-vertical .mad-tabs:not(.mad-tabs-vertical) *)) {
   width: 100%;
   text-align: left;
   justify-content: flex-start;
@@ -2499,12 +2507,12 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
   overflow-wrap: anywhere;
 }
 
-.mad-tabs-vertical .mad-tab:hover:not(:disabled) {
+.mad-tabs-vertical .mad-tab:hover:not(:disabled):where(.mad-tabs-vertical > .mad-tabs-list > *, .mad-tabs-vertical > .mad-tabs-list-wrap > .mad-tabs-list > *, :not(.mad-tabs-vertical .mad-tabs:not(.mad-tabs-vertical) *)) {
   background: var(--mad-bg-muted);
 }
 
-.mad-tabs-vertical .mad-tab-active,
-.mad-tabs-vertical .mad-tab[aria-selected="true"] {
+.mad-tabs-vertical .mad-tab-active:where(.mad-tabs-vertical > .mad-tabs-list > *, .mad-tabs-vertical > .mad-tabs-list-wrap > .mad-tabs-list > *, :not(.mad-tabs-vertical .mad-tabs:not(.mad-tabs-vertical) *)),
+.mad-tabs-vertical .mad-tab[aria-selected="true"]:where(.mad-tabs-vertical > .mad-tabs-list > *, .mad-tabs-vertical > .mad-tabs-list-wrap > .mad-tabs-list > *, :not(.mad-tabs-vertical .mad-tabs:not(.mad-tabs-vertical) *)) {
   background: var(--mad-bg-muted);
   box-shadow: none;
   font-weight: 500;
@@ -2512,7 +2520,7 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
 
 /* Fórum #605: o conteúdo ocupa toda a largura ao lado da coluna, como nas
    horizontais (antes parava em 640px e o editor ficava na metade da área). */
-.mad-tabs-vertical .mad-tab-content {
+.mad-tabs-vertical .mad-tab-content:where(.mad-tabs-vertical > *, :not(.mad-tabs-vertical .mad-tabs:not(.mad-tabs-vertical) *)) {
   flex: 1;
   min-width: 0;
   margin-top: 0;
@@ -2520,18 +2528,18 @@ button.mad-form-errors-link:focus-visible { outline: 2px solid currentColor; out
 
 @media (max-width: 768px) {
   .mad-tabs-vertical { flex-direction: column; gap: 16px; }
-  .mad-tabs-vertical .mad-tabs-list {
+  .mad-tabs-vertical .mad-tabs-list:where(.mad-tabs-vertical > *, .mad-tabs-vertical > .mad-tabs-list-wrap > *, :not(.mad-tabs-vertical .mad-tabs:not(.mad-tabs-vertical) *)) {
     width: 100%;
     flex-direction: row;
     flex-wrap: wrap;
     gap: 4px;
   }
-  .mad-tabs-vertical .mad-tab { width: auto; flex: 0 0 auto; }
+  .mad-tabs-vertical .mad-tab:where(.mad-tabs-vertical > .mad-tabs-list > *, .mad-tabs-vertical > .mad-tabs-list-wrap > .mad-tabs-list > *, :not(.mad-tabs-vertical .mad-tabs:not(.mad-tabs-vertical) *)) { width: auto; flex: 0 0 auto; }
   .mad-tabs-vertical > .mad-tabs-list-wrap > .mad-tabs-list > .mad-tab,
   .mad-tabs-vertical > .mad-tabs-list > .mad-tab { max-width: 100%; }
   /* empilhada, o conteúdo também ocupa a largura toda (o align-items:flex-start
      da vertical o encolhia para o tamanho do texto) */
-  .mad-tabs-vertical .mad-tab-content { align-self: stretch; max-width: 100%; }
+  .mad-tabs-vertical .mad-tab-content:where(.mad-tabs-vertical > *, :not(.mad-tabs-vertical .mad-tabs:not(.mad-tabs-vertical) *)) { align-self: stretch; max-width: 100%; }
 }
 
 /* Tab disabled */

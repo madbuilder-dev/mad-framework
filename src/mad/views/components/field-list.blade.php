@@ -991,10 +991,12 @@
                                          continuam na célula (o X tira daqui) e o identificador de
                                          cada arquivo novo, na ordem do envio — a resposta do Salvar
                                          devolve, por identificador, onde ele foi gravado (op
-                                         files_saved). O hidden em branco diz ao servidor que a
-                                         célula conhece a lista: sem ele o Salvar só acrescenta. --}}
+                                         files_saved). `__mad_cell_files` diz ao servidor que a
+                                         célula mandou a lista, mesmo vazia: sem ele o Salvar só
+                                         acrescenta. Leva valor porque o navegador não manda
+                                         hidden em branco. --}}
                                     <template x-if="listKnown()">
-                                        <input type="hidden" :name="'__mad_existing_files[' + keyFor() + '][]'" value="">
+                                        <input type="hidden" :name="'__mad_cell_files[' + keyFor() + ']'" value="1">
                                     </template>
                                     <template x-for="(ef, i) in keptKeys()" :key="'k'+i">
                                         <input type="hidden" :name="'__mad_existing_files[' + keyFor() + '][]'" :value="ef">
@@ -1025,7 +1027,9 @@
                                     <span x-text="count() ? (count() + ' arquivo(s)') : 'Arquivos'"></span>
                                 </button>
 
-                                {{-- Hidden: chaves dos netos MANTIDOS (reconcile no save) --}}
+                                {{-- Hidden: a célula mandou a lista (mesmo vazia) — sem ele o
+                                     Salvar só acrescenta — e as chaves dos netos MANTIDOS. --}}
+                                <input type="hidden" :name="'__mad_cell_files[' + keyFor() + ']'" value="1">
                                 <template x-for="(ef, i) in existing" :key="'k'+i">
                                     <input type="hidden" :name="'__mad_existing_files[' + keyFor() + '][]'" :value="ef.key">
                                 </template>

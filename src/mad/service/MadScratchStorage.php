@@ -13,7 +13,8 @@ use Illuminate\Support\Facades\Storage;
  *   - mad_uploads/  → staging de $_FILES pelo MadComponentHandler (pré-persistência)
  *   - import/       → cópia de trabalho do CSV de importação de dados
  *   - output/       → exports da grade (CSV/XLSX/PDF), purgados por mad:grid:purge-exports
- *   - blob/         → scratch de edição do MadForm::loadBlob (BLOB do banco → arquivo)
+ *   - db-file/      → cópia de trabalho de arquivo guardado no banco (MadDbFile), uma pasta por dia
+ *   - anteriores/   → arquivos de trabalho guardados (MadWorkFilesKeeper); nenhuma limpeza passa por aqui
  *
  * SEMPRE local (nunca segue MAD_UPLOAD_DISK): é scratch por-request/por-nó —
  * mandar staging pro S3 só adicionaria latência e lixo remoto. Uploads

@@ -237,6 +237,8 @@ class MadServiceProvider extends ServiceProvider
         $this->bootRestDriver();
         $this->bootPublishing();
         $this->bootPublicAssets();
+        // Fim de cada pedido e de cada comando (o agendador incluído).
+        $this->app->terminating(static fn () => \Mad\Service\MadWorkFilesKeeper::run());
         $this->bootTrace();
         $this->bootSqlLog();
         $this->bootSchedulePause();
@@ -1182,6 +1184,12 @@ class MadServiceProvider extends ServiceProvider
         Route::middleware(['web', 'mad.auth'])
             ->get('/app/_mad-blob', MadBlobDownloadController::class)
             ->name('mad.blob');
+
+        // Arquivo guardado numa coluna do registro (campo com storage="db"):
+        // endereço assinado, conferido e lido do banco a cada pedido.
+        Route::middleware(['web', 'mad.auth', 'signed:relative'])
+            ->get('/app/_mad-db-file', \Mad\Http\Controllers\MadDbFileController::class)
+            ->name('mad.db-file');
 
         // Arquivo PÚBLICO de upload (campo com `public`, #244): sem login e
         // fora do `web` (sem sessão/cookie — cacheável). Só `_public/…` com

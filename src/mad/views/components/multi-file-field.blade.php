@@ -39,6 +39,7 @@
     // Arquivos existentes (edição) — mode=comma: CSV de paths
     $_ctx = \Mad\Component\MadRenderContext::current();
     $existingFiles = [];
+    $_rowKeys      = [];   // chave da linha de cada um, no mode=table
     if ($name && array_key_exists($name, $_ctx) && !empty($_ctx[$name])) {
         $val = (string) $_ctx[$name];
         $paths = array_filter(array_map('trim', explode(',', $val)));
@@ -67,19 +68,9 @@
     if ($mode === 'table' && $storage === 'disk' && empty($existingFiles)
         && $model && $foreignKey && $pathColumn) {
         $_form = \Mad\Component\MadRenderContext::getForm();
-        $_src  = $_form ? $_form->getSourceRecord() : null;
-        $_pid  = null;
-        if ($_src) {
-            $_pk  = method_exists($_src, 'getKeyName') ? $_src->getKeyName() : 'id';
-            $_pid = $_src->$_pk ?? null;
-        } elseif ($_form) {
-            // REDESENHO (render depois de uma ação): o formulário veio do estado,
-            // sem o registro. O campo saía VAZIO — e, se o HTML fosse entregue
-            // (ação que redesenha a tela inteira), o Salvar seguinte apagava
-            // todos os anexos como "removidos pelo usuário". O registro é o que
-            // o formulário guardou quando entregou os anexos deste campo.
-            $_pid = $_form->knownParent($name);
-        }
+        // O registro aberto; num redesenho depois de uma ação, o último que o
+        // formulário gravou ou abriu.
+        $_pid  = $_form?->uploadListParent($name, (string) $model, (string) $foreignKey);
         if ($_pid) {
             try {
                 foreach ($model::where($foreignKey, $_pid)->get() as $_row) {
@@ -91,30 +82,29 @@
                         $nm = preg_match('/^[a-f0-9]{13,16}_(.+)$/i', $bn, $m) ? $m[1] : $bn;
                     }
                     // Dono (fw#537/#713): a linha da tabela filha que guarda o caminho.
+                    $_rowKeys[] = $_row->getKey();
                     $existingFiles[] = ['name' => $nm, 'path' => $p, 'url' => mad_download_url($p, $nm, $_row), 'preview' => mad_preview_url($p, $_row)];
                 }
-                // O que este campo está MOSTRANDO: o Salvar só apaga o anexo
-                // que consta aqui e que o usuário removeu. No redesenho só vale
-                // se o HTML for entregue (o render de uma resposta parcial é
-                // descartado, e o campo continua mostrando o que mostrava).
                 // Com o nome exibido: é por ele que o aviso de anexo já removido o cita.
-                $_src
-                    ? $_form->rememberUploadFiles($name, $_pid, array_column($existingFiles, 'path'), array_column($existingFiles, 'name', 'path'))
-                    : $_form->noteUploadFiles($name, $_pid, array_column($existingFiles, 'path'), array_column($existingFiles, 'name', 'path'));
+                $_form->noteUploadFiles($name, $_pid, array_column($existingFiles, 'path'), array_column($existingFiles, 'name', 'path'));
             } catch (\Throwable $e) {
                 // Tabela ausente / sem conexão no render: o campo abre SEM os
-                // anexos. Não é inofensivo — "nenhum anexo mantido" no Salvar
-                // seguinte apagaria todas as linhas e os arquivos do registro.
-                // O formulário esquece o que tinha deste campo, e o Salvar
-                // não apaga o que ele não mostrou.
+                // anexos, e o Salvar não apaga o que ele não mostrou.
                 $existingFiles = [];
-                $_src ? $_form->forgetChildRows($name) : $_form->noteUploadFiles($name, $_pid, null);
+                $_rowKeys      = [];
+                $_form->noteUploadFiles($name, $_pid, null);
                 error_log('[mad-multi-file-field] falha ao carregar os anexos de "' . $name
                     . '" (model=' . $model . ', fk=' . $foreignKey . ', parent=' . $_pid
                     . ') — o campo abre vazio e o Salvar NAO vai apagar anexos: ' . $e->getMessage());
             }
         }
     }
+    // De quem é a lista que este HTML mostra: volta com o formulário, e é a prova
+    // de que o Salvar precisa para tirar um anexo (MadFormUploadList).
+    $_listSeal = $storage === '' ? '' : (string) \Mad\Component\MadRenderContext::getForm()?->uploadListSeal((string) $name, [
+        'mode' => $mode, 'storage' => $storage, 'model' => $model, 'foreignKey' => $foreignKey, 'pathColumn' => $pathColumn,
+    ], array_map(static fn ($f, $k) => [(string) $f['path'], $k], $existingFiles, $_rowKeys ?: array_fill(0, count($existingFiles), null)),
+        \Mad\Component\MadRenderContext::recordId());
     $fileCfgArr = [
         'maxFiles'        => $maxFiles,
         'maxSize'         => $maxSize,
@@ -132,7 +122,7 @@
     if ($_compress !== null) {
         $fileCfgArr['compress'] = $_compress;
     }
-    $fileCfg    = json_encode($fileCfgArr);
+    $fileCfg    = json_encode($fileCfgArr, JSON_INVALID_UTF8_SUBSTITUTE);
     // `public` (#244): grava em _public/ com endereço fixo e sem login
     // (mad_public_url). Sem ela, o arquivo segue privado.
     $public = !empty($public ?? false) && $public !== 'false';
@@ -204,6 +194,9 @@
         <template x-for="(ef, ei) in existingFiles" :key="'ex_'+ei">
             <input type="hidden" :name="'__mad_existing_files[{{ $name }}][]'" :value="ef.path">
         </template>
+        @if($_listSeal !== '')
+            <input type="hidden" name="__mad_upload_list[{{ $name }}]" value="{{ $_listSeal }}">
+        @endif
         {{-- Identificador de cada arquivo NOVO, na ordem em que eles vão no POST.
              A resposta do Salvar devolve, por identificador, onde o arquivo foi
              gravado (op files_saved), e o campo deixa de tratá-lo como novo:

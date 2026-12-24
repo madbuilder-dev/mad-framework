@@ -11,7 +11,8 @@ use Mad\Service\MadScratchStorage;
  *
  * O MadGridExporter grava cada export como output/<uniqid>.<ext> e nunca
  * limpa — sem isto o diretório cresce sem limite em produção. Agendado diário
- * em routes/console.php. Todo IO via Storage.
+ * em routes/console.php. Todo IO via Storage. Na mesma passada saem as cópias
+ * de trabalho vencidas do MadDbFile.
  */
 class GridPurgeExportsCommand extends Command
 {
@@ -49,6 +50,11 @@ class GridPurgeExportsCommand extends Command
             } else {
                 $kept++;
             }
+        }
+
+        // Cópias de trabalho de arquivos guardados no banco (MadDbFile).
+        if (!$dry) {
+            \Mad\Service\MadDbFile::purge();
         }
 
         $this->info(sprintf(
