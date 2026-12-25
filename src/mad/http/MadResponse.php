@@ -395,9 +395,9 @@ class MadResponse
      * Recarrega os items de um `<mad-checklist-field>` / `<mad-dbchecklist-field>`.
      *
      * Os items devem ser arrays associativos compatíveis com as colunas declaradas
-     * no render (mesmo formato que o model->toArray() geraria). Transforms
-     * server-side NÃO são reaplicados — se o checklist usa `transform` em colunas,
-     * prefira um full re-render via energize/navigate.
+     * no render (mesmo formato que o model->toArray() geraria). As colunas com
+     * `transform` ou `{campo}` são desenhadas para eles como na tag; a célula que
+     * já vier pronta no item (`__html_col_<n>`) vale.
      *
      *   $response->reloadChecklist('grupos', $rows, selected: ['1','3']);
      *

@@ -437,6 +437,34 @@ class MadForm
     private bool $_drawingCells = false;
     private bool $_cellsOfAnother = false;
 
+    /** O checklist cujas células estão sendo desenhadas, e se são as das linhas que a resposta leva (ver checklistRowsSent). */
+    private string $_cellsField = '';
+    private bool $_cellsSent = false;
+
+    /** A célula em desenho esconderia um valor que a pessoa pôs e ainda não salvou? E os campos que ela declarou. */
+    private bool $_cellHides = false;
+    private array $_cellNames = [];
+
+    /** @var array<string,true> o HTML das células que declararam campo, ou `checklist|item` da que não foi (ver cellHides) */
+    private array $_fieldCells = [];
+
+    /** @var array<string,string> lista de marcas => o registro dela antes desta requisição */
+    private array $_marksBefore = [];
+
+    /** @var array<string,true> campos que este render desenhou fora das células: a célula de mesmo nome não os toma (ver declareField) */
+    private array $_outsideCells = [];
+
+    /** As linhas de checklist que a resposta leva: campo => [itens, coluna da chave, lista]. Ver _noteBareRows. */
+    private array $_rowsDelivered = [];
+
+    /**
+     * As linhas que o `reloadChecklist()` da ação leva, por checklist, e as
+     * mesmas com as células prontas.
+     *
+     * @var array<string, array{sent: list<mixed>, marks: bool, rows?: list<array<string,mixed>>}>
+     */
+    private array $_checklistsSent = [];
+
     /**
      * O que a ação desta requisição fez com o formulário: os campos antes dela
      * (já com o que o navegador mandou) e depois, os que o código pôs, e o
@@ -1637,7 +1665,7 @@ class MadForm
      *
      * @param array<int|string, mixed> $values
      */
-    public function valuesLoaded(string $source, array $values): void
+    public function valuesLoaded(string $source, array $values, ?array $columns = null): void
     {
         if ($source === '') {
             return;
@@ -1649,7 +1677,7 @@ class MadForm
             $known[(string) $key] = self::_valuePrint($value);
         }
 
-        $this->_known[$name] = ['p' => $source, 'k' => $known];
+        $this->_known[$name] = ['p' => $source, 'k' => $known, 'c' => $columns ?? $this->_known[$name]['c'] ?? []];
     }
 
     /**
@@ -1724,6 +1752,12 @@ class MadForm
      */
     private const MARK_NOT_DRAWN = 'n';
 
+    /** Prefixo reservado, em `$_known`, das linhas que uma recarga entregou sem nenhum campo (ver _noteBareRows). */
+    private const BARE_ROWS = '@bare:';
+
+    /** HTML que pode ter, ou montar no navegador, um campo que o servidor não vê. */
+    private const MAY_HOLD_FIELD = '/<(?:input|select|textarea|template|script|iframe|[a-z]+-[\w-]+)\b|[\s"\'](?:name|x-(?:model|html|data|init)[\w.:-]*)\s*=|contenteditable|mad-component|(?:wire|mad):|mad-model/i';
+
     /** Nome reservado, em `$_known[DECLARED]`, dos checklists que a tela desenhou fora do `mode="table"` (ver checklistDrawn). */
     private const DRAWN_CHECKLISTS = 'cl';
 
@@ -1743,6 +1777,7 @@ class MadForm
             return;
         }
 
+        $this->_marksBefore[$list] ??= (string) ($this->_known[self::MARKS . $list]['p'] ?? '');
         $this->_rendering[self::MARKS . $list] = [
             'p' => (string) $parentId,
             'k' => array_fill_keys(self::selectionKeys($items), ''),
@@ -1764,6 +1799,100 @@ class MadForm
                 unset($this->_rendering[$name]);
             }
         }
+        foreach ($this->_rowsDelivered as $field => [$items, $key, $list]) {
+            $this->_noteBareRows((string) $field, $items, $key, $list);
+        }
+    }
+
+    /**
+     * As linhas do checklist `$field` chegaram ao navegador. A já ligada que
+     * foi sem NENHUM campo (o `transform` não a desenhou) não tem o que a
+     * pessoa mudar nem o que o Salvar receber: fica anotada, no estado cifrado,
+     * para o `saveChecklist()` manter o gravado nas colunas que o `$mapExtra`
+     * mostra. Só o que o servidor entregou decide, nunca a falta no POST; na
+     * dúvida, não anota. Cada entrega recomeça a anotação. Sem `$reload`
+     * (redesenho completo com a lista que já estava), nenhuma linha entra.
+     */
+    private function _noteBareRows(string $field, array $items, string $key, ?string $list, bool $reload = true): void
+    {
+        $had = $this->_known[self::BARE_ROWS . $field] ?? ['p' => '', 'l' => '', 'k' => []];
+        unset($this->_known[self::BARE_ROWS . $field]); // antes de qualquer saída: a de antes nunca sobra
+        $rows = $with = [];
+        foreach ($items as $item) {
+            $id        = (int) ($item[$key] ?? 0);
+            $rows[$id] = '';
+            foreach ([$field . '|' . $id, ...array_filter($item, static fn ($v, $k): bool => is_string($v) && str_starts_with((string) $k, '__html_col_'), ARRAY_FILTER_USE_BOTH)] as $cell) {
+                if (isset($this->_fieldCells[$cell])) {
+                    $with[$id] = true;
+                } elseif ($this->unknownField($cell)) {
+                    return;
+                }
+            }
+        }
+        $known = $this->_known[self::DECLARED] ?? [];
+        $drawn = $known[self::DRAWN_CHECKLISTS] ?? [];
+        $list  = (string) ($list ?? $drawn[$field]['L'] ?? $had['l']);
+        $marks = $this->_known[self::MARKS . $list] ?? ['p' => '', 'k' => []];
+        $data  = $this->_known[self::VALUES . 'checklist:' . $list . '#' . $marks['p']] ?? [];
+        $lists = array_map(static fn (array $of): string => $of['L'] ?? $list, $drawn + [$field => []]);
+        if (isset($known['cr']) || empty($known['ci'][$field]) || empty($data['c']) || array_keys($lists, $list, true) !== [$field]) {
+            return; // não dá para saber que lista é esta, que colunas as células mostram ou que campos elas têm
+        }
+        // A caixa com valor diferente do gravado: a pessoa mudou e não salvou, ou o código pôs.
+        $same = ($this->_marksBefore[$list] ?? $marks['p']) === $marks['p'];
+        foreach ($reload ? $known['ci'][$field] : [] as $name => $id) {
+            $value  = $same || !isset($this->_outsideCells[$name]) ? $this->fields[$name] ?? ($same ? $this->_action['before'][$name] ?? null : null) : null;
+            $keys   = self::selectionKeys($value);
+            $prints = array_map(self::_valuePrint(...), $keys ? [$value, json_encode($keys), implode(',', $keys)] : ['', '[]']);
+            if ($value !== null && (count($data['c']) > 1 || !in_array($data['k'][$id . '|' . key($data['c'])] ?? null, $prints, true))) {
+                $with[$id] = true;
+            }
+        }
+        $was  = [$had['p'], $had['l']] === [$marks['p'], $list] ? $had['k'] : [];
+        $bare = array_diff_key(array_intersect_key($rows, $reload ? $marks['k'] : $was), $with);
+        if ($bare) {
+            $this->_known[self::BARE_ROWS . $field] = ['p' => $marks['p'], 'l' => $list, 'k' => $bare, 'c' => $data['c']];
+        }
+    }
+
+    /**
+     * `$html`, que vai para a tela, pode pôr nela um campo que o formulário não
+     * sabe de que linha é? Então nenhuma linha fica anotada nesta tela.
+     *
+     * @internal chamado por MadComponent::_noteResponseOps()
+     */
+    public function unknownField(string $html): bool
+    {
+        if (preg_match(self::MAY_HOLD_FIELD, $html) === 0) {
+            return false;
+        }
+        if ($this->_openedBefore) {
+            return true; // sem a lista de campos não há linha anotada: a tela segue aceitando tudo (ver accept)
+        }
+        $this->_openDeclared();
+        $this->_known[self::DECLARED]['cr'] = 1;
+        $this->_known = array_filter($this->_known, static fn ($k): bool => !str_starts_with((string) $k, self::BARE_ROWS), ARRAY_FILTER_USE_KEY);
+
+        return true;
+    }
+
+    /**
+     * As linhas de `$list` que a tela mostra sem nenhum campo, para este pai:
+     * item => colunas que as células mostram (ver _noteBareRows).
+     *
+     * @internal usado por MadChecklistTrait::saveChecklist()
+     *
+     * @return array<int|string,array<string,true>>
+     */
+    public function bareRows(string $list, mixed $parentId): array
+    {
+        foreach ($this->_known as $name => $entry) {
+            if (str_starts_with((string) $name, self::BARE_ROWS) && $entry['l'] === $list) {
+                return array_map(static fn (): array => $entry['c'], $this->_knownFor((string) $name, $parentId) ?? []);
+            }
+        }
+
+        return [];
     }
 
     // ── Checklist recarregado por uma ação (fórum #650) ──────────────────────
@@ -1904,8 +2033,16 @@ class MadForm
             $asked   = array_keys(array_filter($responseOps, static fn ($op): bool => is_array($op)
                 && ($op['op'] ?? '') === 'reload_checklist' && (string) ($op['name'] ?? '') === $field));
 
+            if ($this->_restartsCells($field)) {
+                $this->_forgetCells($field);
+            }
+
             if ($asked && !$byForm) {
                 foreach ($asked as $i) {
+                    $sent = $this->_checklistsSent[$field] ?? [];
+                    if (isset($sent['rows']) && $responseOps[$i]['items'] === $sent['sent']) {
+                        $responseOps[$i]['items'] = $sent['rows'];
+                    }
                     if (empty($responseOps[$i]['keep_marks'])) {
                         continue; // a resposta disse as marcas
                     }
@@ -2042,8 +2179,79 @@ class MadForm
     public function cellsOfOtherRecord(?string $field): void
     {
         $this->_drawingCells   = $field !== null;
-        $this->_cellsOfAnother = $field !== null && $this->_action !== null && ($this->_openedOtherRecord($field)
-            || ($this->_action['to'] === '' && isset($this->_action['asked'][$field])));
+        $this->_cellNames      = [];
+        $this->_cellsField     = (string) $field;
+        $this->_cellsSent      = false;
+        $this->_cellsOfAnother = $field !== null && $this->_restartsCells($field);
+    }
+
+    /** As ações por linha do checklist `$field` recomeçam nesta ação? */
+    private function _restartsCells(string $field): bool
+    {
+        return $this->_action !== null && ($this->_openedOtherRecord($field)
+            || ($this->_action['to'] === '' && (isset($this->_action['asked'][$field]) || !empty($this->_checklistsSent[$field]['marks']))));
+    }
+
+    /**
+     * As ações por linha recomeçam: sai do formulário o valor que o navegador
+     * mandou para elas, em todas as linhas que o checklist já desenhou, também
+     * as que a lista de agora não tem. Fica o que a ação pôs.
+     */
+    private function _forgetCells(string $field): void
+    {
+        $owner = array_search($field, (array) ($this->_known[self::DECLARED]['cf'] ?? []), true);
+        if ($owner === false) {
+            return;
+        }
+        foreach ($this->_known[self::DECLARED]['k'] as $name => $of) {
+            if ($of === $owner + 2 && !$this->_actionSetMarks((string) $name)) {
+                unset($this->fields[$name]);
+            }
+        }
+        $this->_dataCache = null;
+    }
+
+    /**
+     * As linhas que a ação mandou com `reloadChecklist()`, para o checklist
+     * desenhar as células delas com as mesmas colunas da tag. Null sem recarga.
+     *
+     * @internal chamado por MadRenderContext::checklistRowsSent()
+     *
+     * @return list<mixed>|null
+     */
+    public function checklistRowsSent(string $field): ?array
+    {
+        $this->_cellsSent = isset($this->_checklistsSent[$field]);
+
+        return $this->_checklistsSent[$field]['sent'] ?? null;
+    }
+
+    /** @internal as linhas de checklistRowsSent() com as células prontas */
+    public function checklistRowsDrawn(string $field, array $rows): void
+    {
+        $this->_checklistsSent[$field]['rows'] = array_values($rows);
+    }
+
+    /**
+     * O que a pessoa pôs na ação por linha `$field` e ainda não salvou, quando
+     * a recarga redesenha a linha com o mesmo registro aberto. Null = nada.
+     */
+    public function heldCell(string $field): mixed
+    {
+        return $this->_cellsSent && !$this->_cellsOfAnother ? ($this->fields[$field] ?? null) : null;
+    }
+
+    /** A célula de `$item` que acabou de ser desenhada esconde um valor não salvo? Pergunta e zera. */
+    public function cellHides(int|string $item = '', mixed $html = ''): bool
+    {
+        [$hides, $this->_cellHides] = [$this->_cellHides, false];
+        if ($this->_cellNames) {
+            $this->_fieldCells[$hides ? $this->_cellsField . '|' . (int) $item : (string) $html] = true;
+            $this->_known[self::DECLARED]['ci'][$this->_cellsField] = array_fill_keys($this->_cellNames, (int) $item) + ($this->_known[self::DECLARED]['ci'][$this->_cellsField] ?? []);
+            $this->_cellNames = [];
+        }
+
+        return $hides;
     }
 
     /** O valor que o formulário guarda para `$field` é de uma linha do registro anterior? */
@@ -2087,6 +2295,7 @@ class MadForm
             }
             $offered[] = $value;
         }
+        $this->_rowsDelivered[$field] = [array_map(static fn ($item): array => (array) $item, $items), $key, null];
         $offered = array_fill_keys(self::_markKeys($offered), true);
         if ($fresh && isset($this->_known[$field]['k'])) {
             $this->_known[$field]['k'] = array_intersect_key($this->_known[$field]['k'], $offered);
@@ -2111,6 +2320,7 @@ class MadForm
         if (count($matches) !== 1) {
             return;
         }
+        $this->_rowsDelivered[$field][2] = substr($matches[0], strlen(self::MARKS));
         foreach (array_keys($this->_rendering[$matches[0]]['k']) as $mark) {
             $this->_rendering[$matches[0]]['k'][$mark] = isset($offered[(string) $mark]) ? '' : self::MARK_NOT_DRAWN;
         }
@@ -3051,7 +3261,15 @@ class MadForm
             return;
         }
         $this->_openDeclared();
-        $this->_known[self::DECLARED]['k'][$name] = 1;
+        if ($this->_drawingCells) {
+            $this->_cellNames[] = $name;
+        } else {
+            $this->_outsideCells[$name] = true;
+        }
+        $this->_known[self::DECLARED]['k'][$name] = isset($this->_outsideCells[$name]) ? 1 : $this->_cellOwner();
+        if ($type !== 'checkbox-group' && $this->heldCell($name) !== null) {
+            $this->_cellHides = true; // só o grupo de caixas desenha o valor não salvo (heldCell)
+        }
         // Desenhado por uma tag de campo (`<mad-*-field>`), não só ligado por
         // `mad:model` na marcação: é campo do formulário mesmo quando a tela tem
         // propriedade com o mesmo nome — ver declaresField().
@@ -3068,6 +3286,19 @@ class MadForm
                 unset($this->_known[self::DECLARED]['z']);
             }
         }
+    }
+
+    /** Anotação do campo desenhado numa célula: de que checklist ele é (`cf`), a partir de 2. Ver _forgetCells. */
+    private function _cellOwner(): int
+    {
+        $lists = (array) ($this->_known[self::DECLARED]['cf'] ?? []);
+        $at    = array_search($this->_cellsField, $lists, true);
+        if ($at === false) {
+            $at = count($lists);
+            $this->_known[self::DECLARED]['cf'][] = $this->_cellsField;
+        }
+
+        return $at + 2;
     }
 
     /** @internal o `<mad-detail-fields>` de `$detail` começa a ser desenhado (detail-form.blade) */
@@ -4046,7 +4277,7 @@ class MadForm
         $foreign = [];   // ligado na tela, mas não a este formulário
         foreach ($bound['fields'] as $name => $times) {
             if ($times > ($skip['fields'][$name] ?? 0)) {
-                $this->_known[self::DECLARED]['k'][$name] = 1;
+                $this->_known[self::DECLARED]['k'][$name] ??= 1;
             } elseif (!isset($this->_known[self::DECLARED]['k'][$name])) {
                 $foreign[$name] = 1;
             }
@@ -4284,6 +4515,10 @@ class MadForm
     {
         foreach ($ops as $op) {
             $kind = is_array($op) ? (string) ($op['op'] ?? '') : '';
+            if ($kind === 'reload_checklist' && is_array($op['items'] ?? null)) {
+                $this->_checklistsSent[(string) ($op['name'] ?? '')] = ['sent' => $op['items'], 'marks' => empty($op['keep_marks'])];
+                continue;
+            }
             if ($kind !== 'reload_combo' && $kind !== 'reload_radio' && $kind !== 'combo_add_option') {
                 continue;
             }
@@ -12621,6 +12856,13 @@ class MadForm
             $this->_deliverRendered((string) $name);
         }
         $this->_rendering = [];
+
+        foreach (preg_filter('/^' . self::BARE_ROWS . '/', '', array_keys($this->_known)) as $field) {
+            $this->_checklistsDrawn += isset($this->_rowsDelivered[$field]) ? [] : [$field => ['items' => [], 'key' => '']]; // fora deste render: sai
+        }
+        foreach ($this->_checklistsDrawn as $field => $drawn) {
+            $this->_noteBareRows((string) $field, $drawn['items'], $drawn['key'], null, $this->_action !== null && isset($this->_choiceSetNow[$field]));
+        }
     }
 
     /** O que este render desenhou para `$name` vira o que o formulário entregou. */

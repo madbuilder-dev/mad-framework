@@ -106,67 +106,86 @@
     // O índice no nome da chave evita conflito quando a `key` contém
     // caracteres como `{`, `}` ou espaços que quebrariam a expressão Alpine.
     \Mad\Component\MadRenderContext::checklistCells($name);
-    foreach ($columns as $_idx => &$_col) {
-        $_colKey = $_col['key'] ?? '';
-        $_tf     = $_col['transform'] ?? null;
-        $_isMask = is_string($_colKey) && strpos($_colKey, '{') !== false && strpos($_colKey, '}') !== false;
-        $_storeKey = '__html_col_' . $_idx;
+    $_drawCells = static function (array &$_rows, array $_objects) use (&$columns, $idCol): void {
+        foreach ($columns as $_idx => &$_col) {
+            $_colKey = $_col['key'] ?? '';
+            $_tf     = $_col['transform'] ?? null;
+            $_isMask = is_string($_colKey) && strpos($_colKey, '{') !== false && strpos($_colKey, '}') !== false;
+            $_storeKey = '__html_col_' . $_idx;
 
-        if ($_tf && is_callable($_tf)) {
-            $_col['_renderedKey'] = $_storeKey;
-            $_lastObj = null;
-            foreach ($normalizedItems as $_iidx => &$_item) {
-                $_val = $_item[$_colKey] ?? '';
-                $_obj = $rawObjects[$_iidx] ?? (object) $_item;
-                $_item[$_storeKey] = call_user_func(
-                    $_tf,
-                    $_val,
-                    $_obj,
-                    $_item,
-                    $_col,
-                    $_lastObj
-                );
-                $_lastObj = $_obj;
-            }
-            unset($_item);
-        } elseif ($_isMask) {
-            $_col['_renderedKey'] = $_storeKey;
-            foreach ($normalizedItems as $_iidx => &$_item) {
-                $_obj = $rawObjects[$_iidx] ?? null;
-                if ($_obj && method_exists($_obj, 'render')) {
-                    // Model com método render() resolve `{a}` / `{fk->b}` contra o
-                    // próprio modelo (com JOINs lazy). É o caminho usado pelo
-                    // dbchecklist quando o picker grava um mask em `key`.
-                    $_item[$_storeKey] = $_obj->render($_colKey);
-                } else {
-                    // Sem método render() — o caso do model Eloquent e dos items
-                    // manuais via prop $items: substituição segura, token a token.
-                    // `{campo}` lê a row; `{fk->campo}` percorre as relações do
-                    // objeto original da linha (lazy-load e FK por convenção,
-                    // o mesmo resolvedor do <mad-grid>). Antes a cadeia lia a row
-                    // achatada, onde `fk->campo` não existe: a coluna de outra
-                    // tabela (ex.: "Fornecedor") saía vazia no dbchecklist.
-                    $_item[$_storeKey] = preg_replace_callback(
-                        '/\{([^{}]+)\}/',
-                        function ($m) use ($_item, $_obj) {
-                            $path = trim($m[1]);
-                            if (array_key_exists($path, $_item)) {
-                                $val = $_item[$path];
-                            } elseif (is_object($_obj) && str_contains($path, '->')) {
-                                $val = \Mad\Grid\GridRenderHelpers::resolveObjectPath($_obj, $path);
-                            } else {
-                                $val = '';
-                            }
-                            return htmlspecialchars(is_scalar($val) ? (string) $val : '', ENT_QUOTES, 'UTF-8');
-                        },
-                        $_colKey
+            if ($_tf && is_callable($_tf)) {
+                $_col['_renderedKey'] = $_storeKey;
+                $_lastObj = null;
+                foreach ($_rows as $_iidx => &$_item) {
+                    $_val = $_item[$_colKey] ?? '';
+                    $_obj = $_objects[$_iidx] ?? (object) $_item;
+                    $_item[$_storeKey] = call_user_func(
+                        $_tf,
+                        $_val,
+                        $_obj,
+                        $_item,
+                        $_col,
+                        $_lastObj
                     );
+                    if (\Mad\Component\MadRenderContext::cellHides((string) ($_item[$idCol] ?? ''), $_item[$_storeKey])) {
+                        unset($_item[$_storeKey]);
+                    }
+                    $_lastObj = $_obj;
                 }
+                unset($_item);
+            } elseif ($_isMask) {
+                $_col['_renderedKey'] = $_storeKey;
+                foreach ($_rows as $_iidx => &$_item) {
+                    $_obj = $_objects[$_iidx] ?? null;
+                    if ($_obj && method_exists($_obj, 'render')) {
+                        // Model com método render() resolve `{a}` / `{fk->b}` contra o
+                        // próprio modelo (com JOINs lazy). É o caminho usado pelo
+                        // dbchecklist quando o picker grava um mask em `key`.
+                        $_item[$_storeKey] = $_obj->render($_colKey);
+                    } else {
+                        // Sem método render() — o caso do model Eloquent e dos items
+                        // manuais via prop $items: substituição segura, token a token.
+                        // `{campo}` lê a row; `{fk->campo}` percorre as relações do
+                        // objeto original da linha (lazy-load e FK por convenção,
+                        // o mesmo resolvedor do <mad-grid>). Antes a cadeia lia a row
+                        // achatada, onde `fk->campo` não existe: a coluna de outra
+                        // tabela (ex.: "Fornecedor") saía vazia no dbchecklist.
+                        $_item[$_storeKey] = preg_replace_callback(
+                            '/\{([^{}]+)\}/',
+                            function ($m) use ($_item, $_obj) {
+                                $path = trim($m[1]);
+                                if (array_key_exists($path, $_item)) {
+                                    $val = $_item[$path];
+                                } elseif (is_object($_obj) && str_contains($path, '->')) {
+                                    $val = \Mad\Grid\GridRenderHelpers::resolveObjectPath($_obj, $path);
+                                } else {
+                                    $val = '';
+                                }
+                                return htmlspecialchars(is_scalar($val) ? (string) $val : '', ENT_QUOTES, 'UTF-8');
+                            },
+                            $_colKey
+                        );
+                    }
+                }
+                unset($_item);
             }
-            unset($_item);
+        }
+        unset($_col);
+    };
+    $_drawCells($normalizedItems, $rawObjects);
+    // As linhas de um `reloadChecklist()` levam as mesmas células. Se o
+    // transform não aceita a linha, ela vai como o código a mandou.
+    if (array_filter($columns, static fn ($_c) => isset($_c['_renderedKey']))
+        && ($_sent = \Mad\Component\MadRenderContext::checklistRowsSent($name)) !== null) {
+        $_sentRows = $_cellRows = array_map(static fn ($_r) => is_object($_r) && method_exists($_r, 'toArray') ? \Mad\Security\RecordOutput::toArray($_r) : (array) $_r, $_sent);
+        try {
+            $_drawCells($_cellRows, array_filter($_sent, 'is_object'));
+            // Só acrescenta: a célula que o código já mandou pronta vale.
+            \Mad\Component\MadRenderContext::checklistRowsDrawn($name, array_map(static fn ($_r, $_c) => $_r + $_c, $_sentRows, $_cellRows));
+        } catch (\Throwable $_e) {
+            \Illuminate\Support\Facades\Log::warning("Checklist '{$name}': as colunas com transform não foram desenhadas na recarga (" . $_e::class . ').');
         }
     }
-    unset($_col);
     \Mad\Component\MadRenderContext::checklistCells(null);
 
     // mode=table: o que vai MARCADO para o navegador é a base do Salvar.

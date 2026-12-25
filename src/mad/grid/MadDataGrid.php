@@ -1323,8 +1323,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         // Request hydrate
         $req = array_merge($_GET ?? [], $_POST ?? []);
         $this->_svNoteOpenSource($req, $params);
-        $this->hydrateFiltersFromArray($req);
-        $this->hydrateFiltersFromArray($params);
+        $this->_hydrateOpenFilters($req, $params);
         $this->_noteOpenFilterOutside($before);
 
         $this->syncFormFields();
@@ -1444,8 +1443,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         }
         $this->_svNoteOpenSource($link, $params);
         $before = $this->_filterPropValues();
-        $this->hydrateFiltersFromArray($link);
-        $this->hydrateFiltersFromArray($params);
+        $this->_hydrateOpenFilters($link, $params);
         $this->_noteOpenFilterOutside($before);
         $this->syncFormFields();
         $this->_dataLoaded = false;
@@ -4066,6 +4064,8 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             // render) — guardada, sobreviveria à tela que tirou o `required`.
             // A máscara dos campos de filtro (#557), idem.
             unset($state['requiredFilters'], $state['_maskedFilters']);
+            // O que a tela trancou é do servidor: não volta por aqui.
+            $state = array_filter($state, fn ($k): bool => !$this->_filterIsLocked((string) $k), ARRAY_FILTER_USE_KEY);
         }
 
         session([$key => $state]);
@@ -4094,6 +4094,8 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             if (!is_string($name) || !property_exists($this, $name)) continue;
             // Skip props gerenciadas pela trait (form + period state) — restauradas via loadFilterSession()
             if (in_array($name, self::_GRID_RESERVED_FILTER_PROPS, true)) continue;
+            // Estado guardado que ainda traz uma propriedade trancada pela tela.
+            if ($this->_filterIsLocked($name)) continue;
             $rp = new \ReflectionProperty($this, $name);
             if (!$rp->isPublic() || $rp->isStatic()) continue;
             // Skip props com tipo de classe (ex: MadForm) — nao restauraveis via array
@@ -4219,9 +4221,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         $this->_restoreProps(array_intersect_key($grid, array_flip(self::_REMEMBER_PROPS)));
 
         $before = $this->filterStateSnapshot();
-        foreach ($link as $src) {
-            $this->hydrateFiltersFromArray($src);
-        }
+        $this->_hydrateOpenFilters($link[0] ?? [], $link[1] ?? []);
         if ($this->filterStateSnapshot() !== $before) {
             $this->page = 1;
         }
@@ -4250,7 +4250,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         }
         session([$this->_rememberSessionKey() => [
             'grid'    => $grid,
-            'filters' => $this->filterStateSnapshot(),
+            'filters' => $this->_storableFilterState(),
         ]]);
     }
 
@@ -4444,6 +4444,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
 
         if (is_array($snap['filters'] ?? null)) {
             $this->applyFilterStateSnapshot($snap['filters']);
+            $this->_fillEmptyLockedFilters($snap['filters']);
             $this->syncFormFields();
         }
         $grid = is_array($snap['grid'] ?? null) ? $snap['grid'] : [];
@@ -5337,6 +5338,8 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             $form->fields = $values === null
                 ? array_map(fn ($v) => is_array($v) ? [] : '', $fields)
                 : array_replace($fields, array_intersect_key(is_array($values['__form'] ?? null) ? $values['__form'] : [], $fields));
+            // O campo do filtro trancado fica com o valor, como a propriedade.
+            $form->fields = array_replace($form->fields, array_intersect_key($fields, $this->_lockedFilterValues()));
             $form->fill([]);
         }
 
@@ -5432,7 +5435,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             return;
         }
         $this->_seedDefaultPeriod();
-        foreach ($this->discoverFilterProps() as $name) {
+        foreach ($this->_clientFilterProps() as $name) {
             $this->$name = is_array($this->$name) ? [] : '';
         }
         $this->syncFormFields();

@@ -229,6 +229,8 @@ trait MadChecklistTrait
             }
         }
 
+        // As linhas que a tela mostra sem nenhum campo: fica o gravado nas colunas das células.
+        $bare = $form?->bareRows($list, $parentId) ?? [];
         // O dado por item que a tela leu (loadChecklist com `$mapExtra`).
         $values = ($form !== null && $each !== null) ? self::_checklistValuesSource($list, $parentId) : null;
 
@@ -249,6 +251,9 @@ trait MadChecklistTrait
 
             if ($each) {
                 $each($record, $itemId);
+                if (isset($bare[$key]) && $record->exists) {
+                    $record->setRawAttributes(array_intersect_key($record->getRawOriginal(), $bare[$key]) + $record->getAttributes());
+                }
                 if ($values !== null && $record->exists && self::_checklistKeepChangedElsewhere($form, $values, (string) $key, $record)) {
                     $changedElsewhere[(string) $key] = $itemId;
                 }
@@ -425,15 +430,21 @@ trait MadChecklistTrait
         // programa): o formulário guarda o que ela leu, coluna a coluna, e o
         // `saveChecklist()` não regrava o que a pessoa não mudou.
         if ($mapExtra && $form !== null) {
-            $values = [];
+            // As colunas que ele mostra: em toda ligação com valor na coluna, o
+            // que ele devolveu é esse valor, ou o tem num dos nomes do array.
+            $values = $shown = [];
             foreach ($items as $item) {
-                $key = (string) (int) $item->$itemFk;
+                $key   = (string) (int) $item->$itemFk;
+                $extra = $extras[(string) $item->$itemFk];
+                $parts = array_map(static fn ($v): array => is_object($v) ? [] : MadForm::selectionKeys($v), is_array($extra) && !array_is_list($extra) ? $extra : [$extra]);
                 foreach (self::_checklistDataColumns($item, $fk, $itemFk) as $column => $value) {
                     $values[$key . '|' . $column] = $value;
+                    $has = MadForm::selectionKeys($value);
+                    $shown[$column] = ($shown[$column] ?? true) && ($has === [] || in_array($has, $parts, true));
                 }
             }
             if ($values !== []) {
-                $form->valuesLoaded(self::_checklistValuesSource($list, $parentId), $values);
+                $form->valuesLoaded(self::_checklistValuesSource($list, $parentId), $values, array_filter($shown));
             }
         }
 

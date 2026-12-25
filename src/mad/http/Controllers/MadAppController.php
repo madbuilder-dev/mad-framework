@@ -328,6 +328,9 @@ class MadAppController
         }
 
         $screen = new $class();
+        if ($screen instanceof \Mad\Component\MadComponent) {
+            $screen->_openedByRoute($_REQUEST);
+        }
 
         ob_start();
         try {

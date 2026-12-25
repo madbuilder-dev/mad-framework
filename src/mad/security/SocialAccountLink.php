@@ -282,8 +282,12 @@ final class SocialAccountLink
         return false;
     }
 
-    /** A linha que a conferência da sessão já leu neste pedido, sem outra consulta. */
-    private static function sessionRow(int $userId): ?object
+    /**
+     * A linha que a conferência da sessão já leu neste pedido, sem outra consulta.
+     *
+     * @internal usado também pelo SessionAccount
+     */
+    public static function sessionRow(int $userId): ?object
     {
         $reader = 'App\\Service\\Iam\\CurrentUser';
         if ($userId === (int) session('userid') && class_exists($reader) && method_exists($reader, 'find')) {

@@ -2265,7 +2265,7 @@ function _madSelectFactory() {
         mode: 'single', multiple: false, ajax: false, canCreate: false,
         checkbox: false, searchable: true, token: '',
         minLen: 0, maxItems: null, maxDisplay: 3, placeholder: '',
-        noResultsMsg: madT('no_records', 'Nenhum registro encontrado.'), noResCfg: null,
+        noResultsMsg: madT('no_records', 'Nenhum registro encontrado.'), noResCfg: null, loadError: '',
         // ── estado transiente de UI ──
         open: false, query: '', activeIndex: -1, loading: false, results: [],
         _v: 0, _posV: 0, _locked: false, _debounce: null, _labelMap: {}, _hlMap: {}, _imgMap: {},
@@ -2560,6 +2560,10 @@ function _madSelectFactory() {
         get emptyMsg() {
             if (this.needsMoreChars) return this.minCharsMsg;
             if (this.allSelected) return madT('all_selected', 'Todos os itens já foram selecionados.');
+            // Busca recusada: a lista aberta fica por cima da linha de erro do
+            // campo, então a mensagem vai também nela. Sem isto lia-se "Nenhum
+            // registro encontrado", e o campo oferecia cadastrar.
+            if (this.loadError) return this.loadError;
             return this.noResultsMsg;
         },
 
@@ -2711,6 +2715,7 @@ function _madSelectFactory() {
             fetch(_madServiceUrl('db-search', 'onSearch', params))
                 .then(function (r) { return r.json(); })
                 .then(function (d) {
+                    self.loadError = d.error ? String(d.error) : '';
                     _madOptionsError(el, d.error);
                     self.results = d.results || [];
                     self.results.forEach(function (r) {
@@ -2725,7 +2730,7 @@ function _madSelectFactory() {
                     });
                     self.activeIndex = self.results.length ? 0 : -1; self._kbPick = false;
                 })
-                .catch(function () { self.results = []; })
+                .catch(function () { self.results = []; self.loadError = ''; })
                 .finally(function () { self.loading = false; self.$nextTick(function () { self._reicon(); }); });
         },
 
@@ -2813,7 +2818,7 @@ function _madSelectFactory() {
                 // fecha, sem disparar change de um valor que não mudou.
                 if (ao && !this.multiple && !this.ajax && ao.value === (this.selectedValues[0] || '')) this.closeDropdown();
                 else if (ao) this.selectOption(ao.value);
-                else if (this.canCreate) this.createTag();
+                else if (this.canCreate && !this.loadError) this.createTag();
             }
             else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeDropdown(); }
             else if (e.key === 'Backspace' && !this.query && this.multiple) { var sv = this.selectedValues; if (sv.length) this.removeItem(sv[sv.length - 1]); }
@@ -2931,12 +2936,17 @@ function _madSelectFactory() {
             };
         },
         _treeGet(params) {
-            var el = this._native, p = { token: this.treeToken };
+            var el = this._native, self = this, p = { token: this.treeToken };
             Object.keys(params).forEach(function (k) { p[k] = params[k]; });
             if (el.dataset.madDepValue !== undefined) p.depValue = el.dataset.madDepValue;
             return fetch(_madServiceUrl('db-combo', 'tree', p))
                 .then(function (r) { return r.text(); })
-                .then(function (t) { var d = _madExtractJson(t) || {}; _madOptionsError(el, d.error); return d; });
+                .then(function (t) {
+                    var d = _madExtractJson(t) || {};
+                    _madOptionsError(el, d.error);
+                    self.loadError = d.error ? String(d.error) : '';
+                    return d;
+                });
         },
         _treeNode(it) {
             var v = String(it.value);
@@ -3294,14 +3304,14 @@ var _MAD_SEL_CONTROL_TPL =
         '<template x-if="loading"><div class="mad-sel-loading">' + _madTE('loading', 'Carregando…') + '</div></template>' +
         '<template x-if="!loading && visibleOptions.length===0">' +
           '<div class="mad-ts-noresults mad-sel-noresults" :class="{\'mad-sel-hint\':isEmptyHint}">' +
-            '<div class="mad-ts-noresults-msg" x-text="emptyMsg"></div>' +
-            '<template x-if="!isEmptyHint && canCreate && query.trim()">' +
+            '<div class="mad-ts-noresults-msg" :class="{\'mad-error\':loadError && !isEmptyHint}" x-text="emptyMsg"></div>' +
+            '<template x-if="!isEmptyHint && !loadError && canCreate && query.trim()">' +
               '<span class="mad-btn mad-btn-primary mad-btn-sm mad-ts-noresults-btn" role="button" tabindex="0" @mousedown.prevent="createTag()"><i data-lucide="plus"></i> <span x-text="madT(\'add_tag\', \'Adicionar: \')+query.trim()"></span></span>' +
             '</template>' +
-            '<template x-if="!isEmptyHint && noResCfg && noResCfg.create">' +
+            '<template x-if="!isEmptyHint && !loadError && noResCfg && noResCfg.create">' +
               '<span class="mad-ts-noresults-btn" role="button" tabindex="0" :class="noResCfg.create.btnClass" @mousedown.prevent="fireCreate()" x-html="noResIcon(noResCfg.create.icon)+noResCfg.create.label"></span>' +
             '</template>' +
-            '<template x-if="!isEmptyHint && noResCfg && noResCfg.quick">' +
+            '<template x-if="!isEmptyHint && !loadError && noResCfg && noResCfg.quick">' +
               '<span class="mad-ts-noresults-btn" role="button" tabindex="0" :class="noResCfg.quick.btnClass" @mousedown.prevent="fireQuick()" x-html="noResIcon(noResCfg.quick.icon)+noResCfg.quick.label"></span>' +
             '</template>' +
           '</div>' +

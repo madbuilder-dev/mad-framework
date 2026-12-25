@@ -68,6 +68,12 @@ final class SecretMasker
     /** Corpo de requisição: dado pessoal/financeiro que também sai ({@see maskBody()}). */
     private const PERSONAL_SUBSTRINGS = ['cpf', 'cnpj', 'cartao', 'cartão', 'cardnumber', 'card_number', 'creditcard', 'credit_card'];
 
+    /** Registro de requisições: nomes exatos que só saem nele. */
+    private const LOG_EXACT = ['jwt', 'mad_state'];
+
+    /** Registro de requisições: ação cujos argumentos só saem nele (`onSaveKey`, `save_key`; não `onKeyUp`). */
+    private const LOG_ACTION_RE = '/(?:Key|_key)$/D';
+
     /** Profundidade máxima de estrutura aninhada percorrida. */
     private const MAX_DEPTH = 12;
 
@@ -124,6 +130,13 @@ final class SecretMasker
         }
 
         return false;
+    }
+
+    /** Nome que sai só no registro de requisições: dado pessoal ou os de {@see LOG_EXACT}. */
+    private static function isLogKey(string|int $key): bool
+    {
+        return self::isPersonalKey($key)
+            || (is_string($key) && in_array(str_replace('-', '_', strtolower(trim($key))), self::LOG_EXACT, true));
     }
 
     /** Número de cartão (13 a 19 dígitos, espaço/hífen/ponto aceitos) que passa no Luhn. */
@@ -185,7 +198,8 @@ final class SecretMasker
 
         $secretAction = false;
         foreach (['mad_action', 'method'] as $actionKey) {
-            if (isset($data[$actionKey]) && is_string($data[$actionKey]) && preg_match(self::SECRET_ACTION_RE, $data[$actionKey])) {
+            if (isset($data[$actionKey]) && is_string($data[$actionKey]) && (preg_match(self::SECRET_ACTION_RE, $data[$actionKey])
+                    || ($personal && preg_match(self::LOG_ACTION_RE, trim($data[$actionKey]))))) {
                 $secretAction = true;
             }
         }
@@ -200,8 +214,8 @@ final class SecretMasker
 
         foreach ($data as $k => $v) {
             $pairSecret = $k === 'value' && $pairName !== null
-                && (self::isSecretKey($pairName) || ($personal && self::isPersonalKey($pairName)));
-            if (self::isSecretKey($k) || ($personal && self::isPersonalKey($k)) || $pairSecret) {
+                && (self::isSecretKey($pairName) || ($personal && self::isLogKey($pairName)));
+            if (self::isSecretKey($k) || ($personal && self::isLogKey($k)) || $pairSecret) {
                 $data[$k] = self::MASK;
                 continue;
             }
@@ -242,10 +256,11 @@ final class SecretMasker
                 $headers[$name] = is_array($value) ? array_fill(0, count($value), self::MASK) : self::MASK;
             } elseif (in_array($n, ['referer', 'referrer', 'origin', 'x-original-url', 'x-rewrite-url'], true)) {
                 // O Referer é a URL da página anterior: o token dela (query ou
-                // caminho de página site) vai junto (mad-framework#349).
+                // caminho de página site) vai junto (mad-framework#349). Mesma
+                // regra da coluna request_uri.
                 $headers[$name] = is_array($value)
-                    ? array_map(static fn ($v) => is_string($v) ? self::maskUri($v) : $v, $value)
-                    : (is_string($value) ? self::maskUri($value) : $value);
+                    ? array_map(static fn ($v) => is_string($v) ? self::maskUri($v, true) : $v, $value)
+                    : (is_string($value) ? self::maskUri($value, true) : $value);
             }
         }
 
@@ -274,7 +289,7 @@ final class SecretMasker
             $leaf = preg_match('/\[([^\[\]]*)\]$/', $key, $m) ? $m[1] : $key;
             $hit = self::isSecretKey($key) || self::isSecretKey($leaf);
             if (! $hit && $personal) {
-                $hit = self::isPersonalKey($key) || self::isPersonalKey($leaf)
+                $hit = self::isLogKey($key) || self::isLogKey($leaf)
                     || self::looksLikeCardNumber(urldecode(substr($pair, $eq + 1)));
             }
             if ($hit) {
@@ -291,7 +306,8 @@ final class SecretMasker
      * endpoint da unidade e, na verificação por token na URL, É a credencial,
      * e os parâmetros do caminho de uma página `site` (`link/{slug}`), que
      * carregam o token do link de convite/avaliação (mad-framework#349).
-     * `$personal`: modo do log de requisições (CPF, CNPJ e cartão na query).
+     * `$personal`: modo do log de requisições (CPF, CNPJ e cartão na query, e o
+     * identificador do documento compartilhado no caminho).
      */
     public static function maskUri(string $uri, bool $personal = false): string
     {
@@ -310,6 +326,10 @@ final class SecretMasker
             $uri = (string) preg_replace('#(wf/decide/)[A-Za-z0-9]{8,128}(?=$|[/?\#])#', '$1' . self::MASK, $uri);
         }
 
+        if ($personal) {
+            $uri = self::maskSharedDocumentPath($uri);
+        }
+
         $q = strpos($uri, '?');
         if ($q === false) {
             return $uri;
@@ -322,6 +342,14 @@ final class SecretMasker
         }
 
         return substr($uri, 0, $q + 1) . self::maskQueryString($rest, $personal) . $frag;
+    }
+
+    /** Endereço de documento compartilhado (`public/ged/…`), com ou sem o `/raw` e a barra no fim. */
+    private static function maskSharedDocumentPath(string $uri): string
+    {
+        return str_contains($uri, 'public/ged/')
+            ? (string) preg_replace('#^((?:[^?\#]*?/)?public/ged/)[^/?\#]+#', '$1' . self::MASK, $uri)
+            : $uri;
     }
 
     /**

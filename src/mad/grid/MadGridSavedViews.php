@@ -319,7 +319,7 @@ trait MadGridSavedViews
     {
         return [
             'kind'    => 'view',
-            'filters' => $this->filterStateSnapshot(),
+            'filters' => $this->_storableFilterState(),
             'cf'      => [
                 'match' => $this->_cfState()['match'] ?? 'all',
                 // Condições e grupos do filtro avançado ("(A ou B) e C").
@@ -378,7 +378,7 @@ trait MadGridSavedViews
         foreach (['mes', 'ano', 'dtIni', 'dtFim', 'preset'] as $k) {
             $this->$k = '';
         }
-        foreach ($this->discoverFilterProps() as $name) {
+        foreach ($this->_clientFilterProps() as $name) {
             $this->$name = is_array($this->$name) ? [] : '';
         }
         $this->applyFilterStateSnapshot(is_array($p['filters'] ?? null) ? $p['filters'] : []);

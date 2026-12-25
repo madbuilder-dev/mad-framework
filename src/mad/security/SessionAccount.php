@@ -56,6 +56,28 @@ final class SessionAccount
     }
 
     /**
+     * A conta da sessão está na lixeira do Model? Usado com o arquivo de
+     * conferência do app. Sem lixeira no Model não há leitura; com ela, serve a
+     * linha que a conferência do login social já lê em todo pedido.
+     */
+    public static function inTrash(): bool
+    {
+        try {
+            if (! session('logged') || ! self::isFrameworkSession() || self::trashColumn() === '') {
+                return false;
+            }
+            $id  = self::id(session('userid'));
+            $row = $id > 0 ? SocialAccountLink::sessionRow($id) : null;
+
+            return $row !== null && self::trashed($row);
+        } catch (\Throwable $e) {
+            self::reportFailure($e);
+
+            return false;
+        }
+    }
+
+    /**
      * O mesmo, para a conta de quem abriu o "Entrar como". Fora dele não há
      * consulta. O horário de acesso não vale aqui, como no guard do app.
      *
@@ -147,10 +169,17 @@ final class SessionAccount
     /** A linha é lida sem os filtros do Model: a coluna da lixeira, quando ele tem uma, se confere aqui. */
     private static function trashed(object $row): bool
     {
-        $user   = new ('App\\Models\\Iam\\User')();
-        $column = method_exists($user, 'getDeletedAtColumn') ? (string) $user->getDeletedAtColumn() : '';
+        $column = self::trashColumn();
 
         return $column !== '' && (string) ($row->{$column} ?? '') !== '';
+    }
+
+    /** A coluna da lixeira do Model de usuário; vazio quando ele não tem uma. */
+    private static function trashColumn(): string
+    {
+        $user = new ('App\\Models\\Iam\\User')();
+
+        return method_exists($user, 'getDeletedAtColumn') ? (string) $user->getDeletedAtColumn() : '';
     }
 
     /** `userid` do cadastro do framework é inteiro; outro formato é de outro cadastro. */

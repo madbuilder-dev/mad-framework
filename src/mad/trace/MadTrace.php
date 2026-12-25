@@ -215,7 +215,8 @@ class MadTrace
             'max_per_request' => 25,        // teto de eventos de erro por request
             'scrub_keys'    => ['password','passwd','pass','secret','token','authorization',
                                 'api_key','apikey','access_token','client_secret','card',
-                                'card_number','cvv','cvc','senha','credit_card','cpf','cnpj','pin'],
+                                'card_number','cvv','cvc','senha','credit_card','cpf','cnpj','pin',
+                                'jwt','mad_state'],
             // Laravel: HandleExceptions é dono de set_error_handler /
             // set_exception_handler. true = registra os nativos mesmo assim
             // (uso fora do Laravel — escape hatch de paridade com o legado).
@@ -720,13 +721,13 @@ class MadTrace
         // da URL e o JSON do MadWire (`mad_params`) — o scrub() por nome de
         // chave não abre string com JSON dentro nem olha a URL.
         return [
-            'url'        => \Mad\Security\SecretMasker::maskUri($url),
+            'url'        => \Mad\Security\SecretMasker::maskUri($url, true),
             'method'     => $s['REQUEST_METHOD'] ?? 'CLI',
             'ip'         => $ip,
             'user_agent' => $s['HTTP_USER_AGENT'] ?? '',
-            'referer'    => \Mad\Security\SecretMasker::maskUri((string) ($s['HTTP_REFERER'] ?? '')),
-            'query'      => \Mad\Security\SecretMasker::maskArray($_GET ?? []),
-            'body'       => self::limitArray(\Mad\Security\SecretMasker::maskArray($_POST ?? []), 50),
+            'referer'    => \Mad\Security\SecretMasker::maskUri((string) ($s['HTTP_REFERER'] ?? ''), true),
+            'query'      => \Mad\Security\SecretMasker::maskArray($_GET ?? [], 0, true),
+            'body'       => self::limitArray(\Mad\Security\SecretMasker::maskArray($_POST ?? [], 0, true), 50),
         ];
     }
 
@@ -1110,7 +1111,7 @@ class MadTrace
             return;
         }
         if ($route === null) {
-            $route = self::$txName ?? ($_SERVER['REQUEST_URI'] ?? 'unknown');
+            $route = self::$txName ?? self::unnamedRoute();
         }
 
         // ignore_routes
@@ -1428,6 +1429,12 @@ class MadTrace
         return null;
     }
 
+    /** Nome da transação sem rota casada: o endereço, pela mesma regra de currentUrl(). */
+    private static function unnamedRoute(): string
+    {
+        return \Mad\Security\SecretMasker::maskUri((string) ($_SERVER['REQUEST_URI'] ?? 'unknown'), true);
+    }
+
     /**
      * A rota está em `ignore_routes`? A action do Laravel chega com ou sem a
      * `\` inicial conforme a rota foi declarada (`'\App\…@m'` × `[X::class,
@@ -1479,7 +1486,8 @@ class MadTrace
             return $s['SCRIPT_NAME'] ?? 'cli';
         }
         $scheme = (!empty($s['HTTPS']) && $s['HTTPS'] !== 'off') ? 'https' : 'http';
-        return $scheme . '://' . $s['HTTP_HOST'] . $s['REQUEST_URI'];
+        // Mesma regra do endereço do evento de erro (collectRequest) e do registro de requisições.
+        return \Mad\Security\SecretMasker::maskUri($scheme . '://' . $s['HTTP_HOST'] . $s['REQUEST_URI'], true);
     }
 
     private static function requestId(): string

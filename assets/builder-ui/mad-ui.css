@@ -7688,6 +7688,7 @@ input[type="checkbox"].mad-checkbox::before { display: none; content: none; }
   font-size: 0.8125rem;
   padding: 4px 0 2px;
 }
+.mad-sel-dropdown .mad-ts-noresults-msg.mad-error { color: var(--mad-danger-text, var(--mad-danger)); }
 .mad-sel-dropdown .mad-ts-noresults-btn {
   width: 100%;
   justify-content: center;

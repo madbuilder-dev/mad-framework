@@ -210,7 +210,117 @@ trait MadFiltersTrait
             // Vazio nao sobrescreve (simetrico com as period keys acima) —
             // um campo vazio no request nao apaga valor restaurado da session.
             if ($val === null || $val === '' || $val === []) continue;
+            if ($this->_filterIsLocked($name) && !$this->_lockedFilterTakes($name, $name, $val)) continue;
             $this->$name = $val;
+        }
+    }
+
+    /**
+     * Os filtros da abertura: o endereço e, por cima, os parâmetros com que a
+     * tela foi aberta.
+     */
+    protected function _hydrateOpenFilters(array $link, array $params): void
+    {
+        $before = $this->_lockedFilterValues();
+        $this->hydrateFiltersFromArray($link);
+        $this->_emptyLockedOnOpen = array_keys(array_filter($before, static fn ($v): bool => $v === '' || $v === []));
+        $this->_codeFilterParams = array_values(array_filter(
+            array_map('strval', array_keys($params)),
+            fn (string $n): bool => $this->_isCodeParam($n)
+        ));
+        try {
+            $this->hydrateFiltersFromArray($params);
+        } finally {
+            $this->_codeFilterParams = [];
+            $this->_emptyLockedOnOpen = [];
+        }
+    }
+
+    // ── Filtro trancado pela tela (`_lockedStateProps()`, `_isModelAssignable()`) ──
+    // O endereço só preenche a propriedade vazia, na abertura. O valor do
+    // código entra sempre. Depois de aberta, nenhuma ação de filtro a muda, e
+    // ela não vai para a sessão nem para a visão salva.
+
+    /** @var list<string> parâmetros que o código passou, durante o _hydrateOpenFilters() */
+    private array $_codeFilterParams = [];
+
+    /**
+     * Filtros trancados que estavam vazios antes do endereço, durante o
+     * _hydrateOpenFilters(). O endereço chega duas vezes, cru no `$_GET` e
+     * aparado pelo Laravel nos parâmetros: o segundo vale sobre o primeiro.
+     *
+     * @var list<string>
+     */
+    private array $_emptyLockedOnOpen = [];
+
+    /** O endereço não preenche filtro trancado, mesmo vazio (os eventos do calendário). */
+    private bool $_lockedFiltersClosed = false;
+
+    protected function _filterIsLocked(string $prop): bool
+    {
+        if (!method_exists($this, '_screenLocks')) {
+            return false;
+        }
+
+        // O que o framework declara e recusa por conta própria não é tranca da tela.
+        return in_array($prop, $this->_lockedStateProps(), true)
+            || (!isset(self::_frameworkOwnedProps(static::class)[$prop]) && $this->_screenLocks($prop));
+    }
+
+    /** @return list<string> filtros que a pessoa muda com a tela aberta */
+    protected function _clientFilterProps(): array
+    {
+        return array_values(array_filter($this->discoverFilterProps(), fn (string $n): bool => !$this->_filterIsLocked($n)));
+    }
+
+    /** @return array<string, string|array> filtros trancados e o valor de cada um */
+    protected function _lockedFilterValues(): array
+    {
+        $values = [];
+        foreach ($this->discoverFilterProps() as $name) {
+            if ($this->_filterIsLocked($name)) {
+                $values[$name] = $this->$name ?? '';
+            }
+        }
+
+        return $values;
+    }
+
+    /** O filtro trancado `$name` recebe `$val`, que veio com o nome `$key`? */
+    private function _lockedFilterTakes(string $name, string $key, string|array $val): bool
+    {
+        $now = $this->$name ?? '';
+        if (!$this->_lockedFiltersClosed) {
+            // Do código só o que a abertura provou que é. Comparar com o pedido
+            // não prova: o valor chega aqui já aparado pelo Laravel.
+            if (in_array($key, $this->_codeFilterParams, true)) {
+                return true;
+            }
+            if (($now === '' || $now === [] || in_array($name, $this->_emptyLockedOnOpen, true)) && $this->_isOpening()) {
+                return true;
+            }
+        }
+        if ($now !== $val) {
+            $this->_warnRefusedFilterWrite($name, 'o endereço', 'que a tela trancou');
+        }
+
+        return false;
+    }
+
+    /** O retrato que vai para a sessão ou para uma visão salva: sem os trancados. */
+    protected function _storableFilterState(): array
+    {
+        return array_diff_key($this->filterStateSnapshot(), $this->_lockedFilterValues());
+    }
+
+    /** Volta do formulário: o valor guardado só entra no filtro trancado vazio. */
+    protected function _fillEmptyLockedFilters(array $saved): void
+    {
+        foreach ($this->_lockedFilterValues() as $name => $now) {
+            $val = array_key_exists($name, $saved) ? $this->_coerceFilterValue($name, $saved[$name]) : null;
+            if ($val !== null && ($now === '' || $now === [])) {
+                $this->$name = $val;
+            }
         }
     }
 
@@ -381,7 +491,7 @@ trait MadFiltersTrait
             return true;
         }
         if (in_array($prop, $this->discoverFilterProps(), true)
-            && !(method_exists($this, '_lockedStateProps') && in_array($prop, $this->_lockedStateProps(), true))) {
+            && !$this->_filterIsLocked($prop)) {
             return true;
         }
         if ($prop !== '' && property_exists($this, $prop)) {
@@ -392,7 +502,7 @@ trait MadFiltersTrait
     }
 
     /** Tela, usuário e nome da propriedade — nunca o valor. */
-    private function _warnRefusedFilterWrite(string $prop, string $action): void
+    private function _warnRefusedFilterWrite(string $prop, string $action, string $why = 'que não é filtro da tela'): void
     {
         // Quem tentou: sem sessão (tela pública, CLI) fica "-".
         $quem = null;
@@ -403,13 +513,14 @@ trait MadFiltersTrait
         }
 
         $msg = sprintf(
-            '[MadFilters] %s tentou alterar a propriedade "%s" de %s (usuário %s), que não é filtro da tela — ignorado',
+            '[MadFilters] %s tentou alterar a propriedade "%s" de %s (usuário %s), %s — ignorado',
             $action,
             // O nome vem do cliente: só identificador vai para o log.
             (string) preg_replace('/[^A-Za-z0-9_]/', '?', substr($prop, 0, 64)),
             // Classe anônima traz um byte nulo + caminho no nome: fora do log.
             (string) preg_replace('/@anonymous.*$/s', '@anonymous', static::class),
             is_scalar($quem) && $quem !== '' ? (string) $quem : '-',
+            $why,
         );
 
         try {
@@ -711,7 +822,7 @@ trait MadFiltersTrait
     {
         $this->_seedDefaultPeriod();
 
-        foreach ($this->discoverFilterProps() as $name) {
+        foreach ($this->_clientFilterProps() as $name) {
             $this->$name = is_array($this->$name) ? [] : '';
         }
 
@@ -2518,7 +2629,8 @@ trait MadFiltersTrait
                 $this->$k = (string) $saved[$k];
             }
         }
-        foreach ($this->discoverFilterProps() as $name) {
+        // Filtro trancado que um retrato antigo ainda traz é ignorado.
+        foreach ($this->_clientFilterProps() as $name) {
             if (!array_key_exists($name, $saved)) continue;
             // Session pode ter snapshot de versao anterior da classe (prop que
             // mudou de tipo) — coercao evita TypeError; vazio AQUI restaura
@@ -2533,7 +2645,7 @@ trait MadFiltersTrait
     public function saveFilterSession(): void
     {
         if (!($this->rememberFilters ?? false)) return;
-        session([$this->filterSessionKey('state') => $this->filterStateSnapshot()]);
+        session([$this->filterSessionKey('state') => $this->_storableFilterState()]);
     }
 
     public function loadFilterSession(): void

@@ -1136,8 +1136,7 @@ abstract class MadKanban extends MadComponent implements MadFilterable
         }
         $this->loadFilterSession();
         $req = array_merge($_GET ?? [], $_POST ?? []);
-        $this->hydrateFiltersFromArray($req);
-        $this->hydrateFiltersFromArray($params);
+        $this->_hydrateOpenFilters($req, $params);
         $this->syncFormFields();
 
         // Carrega dados só se props criticas presentes. Quando o Blade tem

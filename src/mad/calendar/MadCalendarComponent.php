@@ -214,8 +214,7 @@ abstract class MadCalendarComponent extends MadComponent implements MadFilterabl
         }
         $this->loadFilterSession();
         $req = array_merge($_GET ?? [], $_POST ?? []);
-        $this->hydrateFiltersFromArray($req);
-        $this->hydrateFiltersFromArray($params);
+        $this->_hydrateOpenFilters($req, $params);
         $this->syncFormFields();
     }
 
@@ -839,7 +838,7 @@ abstract class MadCalendarComponent extends MadComponent implements MadFilterabl
     private function _withoutUserFilters(callable $fn): mixed
     {
         $saved = [];
-        foreach (array_merge(['mes', 'ano', 'dtIni', 'dtFim', 'preset'], $this->discoverFilterProps()) as $name) {
+        foreach (array_merge(['mes', 'ano', 'dtIni', 'dtFim', 'preset'], $this->_clientFilterProps()) as $name) {
             $saved[$name] = $this->$name;
             $this->$name  = is_array($this->$name) ? [] : '';
         }
@@ -848,7 +847,11 @@ abstract class MadCalendarComponent extends MadComponent implements MadFilterabl
         if ($form !== null) {
             // As chaves ficam (o onSearch lê `$data->campo`); só os valores saem.
             // O fill([]) não muda campo nenhum: só descarta o getData() em cache.
-            $form->fields = array_map(fn ($v) => is_array($v) ? [] : '', $fields);
+            // O campo do filtro trancado fica com o valor, como a propriedade.
+            $form->fields = array_replace(
+                array_map(fn ($v) => is_array($v) ? [] : '', $fields),
+                array_intersect_key($fields, $this->_lockedFilterValues())
+            );
             $form->fill([]);
         }
 
@@ -1174,10 +1177,56 @@ abstract class MadCalendarComponent extends MadComponent implements MadFilterabl
      * Chamado a cada render do <mad-calendar>: cobre mount, Aplicar (onShow →
      * forceFullRender) e Limpar. Sempre ativo — NAO gated por rememberFilters,
      * que segue controlando apenas a persistencia cross-visita (mount).
+     *
+     * A sessão é uma por classe, igual em todas as abas: o filtro trancado não
+     * passa por ela, vai no endereço dos eventos desta tela ({@see _lockedEventsUrl()}).
      */
     protected function _persistFilterState(): void
     {
-        session([static::class . '_cal_filters' => $this->filterStateSnapshot()]);
+        session([static::class . '_cal_filters' => $this->_storableFilterState()]);
+    }
+
+    /** Parâmetro do endereço dos eventos com os filtros trancados da tela aberta. */
+    private const LOCKED_PARAM = '_cal';
+
+    /**
+     * O endereço dos eventos com o valor dos filtros que a tela trancou, cifrado
+     * para este usuário e esta classe. Sem filtro trancado, o endereço não muda.
+     */
+    private function _lockedEventsUrl(string $url): string
+    {
+        $values = $this->_lockedFilterValues();
+        if ($values === []) {
+            return $url;
+        }
+        $token = \Mad\Http\MadStateCrypt::encryptFor('cal-locked', ['cal' => static::class, 'filters' => $values]);
+
+        return $url . (str_contains($url, '?') ? '&' : '?') . self::LOCKED_PARAM . '=' . rawurlencode($token);
+    }
+
+    /**
+     * Põe na instância dos eventos os filtros trancados que vieram no endereço.
+     * False: a tela tranca um filtro e o código não veio ou não é dela, e aí
+     * nenhum evento sai, porque sem o valor a lista viria sem o recorte.
+     */
+    private function _restoreLockedFilters(mixed $token): bool
+    {
+        $names = array_keys($this->_lockedFilterValues());
+        if ($names === []) {
+            return true;
+        }
+        $data = is_string($token) && $token !== '' ? \Mad\Http\MadStateCrypt::decryptFor('cal-locked', $token) : null;
+        if (($data['cal'] ?? null) !== static::class || !is_array($data['filters'] ?? null)) {
+            return false;
+        }
+        foreach ($names as $name) {
+            if (!array_key_exists($name, $data['filters'])) {
+                return false;   // a tela passou a trancar mais um filtro depois de aberta
+            }
+            $this->$name = $data['filters'][$name];
+        }
+
+        return true;
     }
 
     /** Restaura valores de filtro do transporte — usado por getEvents() static. */
@@ -1240,7 +1289,7 @@ abstract class MadCalendarComponent extends MadComponent implements MadFilterabl
         if ($this->noResizing) $cal->disableResizing();
 
         // Eventos: events-url (escape hatch) OU URL fabricado apontando pra getEvents()
-        $url = $this->eventsUrl !== '' ? $this->eventsUrl : $this->_buildEventsUrl();
+        $url = $this->eventsUrl !== '' ? $this->eventsUrl : $this->_lockedEventsUrl($this->_buildEventsUrl());
         $cal->eventsUrl($url);
 
         // Callbacks PHP
@@ -1370,12 +1419,14 @@ abstract class MadCalendarComponent extends MadComponent implements MadFilterabl
             // Transporte sempre vence o rememberFilters: reflete o estado da
             // ultima renderizacao do calendario (Aplicar/Limpar inclusos).
             $instance->_restoreFilterState();
+            $complete = $instance->_restoreLockedFilters($param[self::LOCKED_PARAM] ?? null);
+            $instance->_lockedFiltersClosed = true;
             $instance->hydrateFiltersFromArray($param);
             // Espelha props publicas (hidratadas da session) em form->fields
             // pra $this->form->getData() funcionar no onSearch deste endpoint
             // mesmo sem POST do form de filtro.
             $instance->syncFormFields();
-            $events = $instance->loadEvents($start, $end);
+            $events = $complete ? $instance->loadEvents($start, $end) : [];
         } catch (\Throwable $e) {
             $events = [];
         }

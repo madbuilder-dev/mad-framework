@@ -12,6 +12,84 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.434.25] — 2026-12-25
+
+### Correções
+
+- Correção de segurança; atualize todos os aplicativos. Uma página que já estava aberta pode precisar ser recarregada depois da atualização.
+
+## [5.434.15] — 2026-12-25
+
+### Correções
+
+- Correção de segurança; atualize todos os aplicativos.
+- **Mad Trace:** os campos de CPF, CNPJ e cartão aparecem mascarados no endereço e nos dados do pedido de cada evento novo.
+
+## [5.434.14] — 2026-12-25
+
+### Correções
+
+- Correção de segurança; atualize todos os aplicativos.
+
+## [5.434.13] — 2026-12-25
+
+### Melhorias
+
+- **Documentos:** os formulários de documento e de pasta seguem as permissões cadastradas. Onde há permissão cadastrada, o nível Editar permite editar documento, enviar versão nova e criar documento ou subpasta dentro da pasta; o nível Gerenciar permite mover documento e excluir, renomear ou mover pasta. Quem criou a pasta e o administrador podem excluí-la e renomeá-la; para movê-la, quem criou também precisa de Gerenciar. Só quem criou o documento, ou o administrador, pode levar para uma pasta com permissão um documento que não tem permissão cadastrada. No resto, sem permissão cadastrada, nada muda. Publique o projeto de novo para receber.
+
+## [5.434.10] — 2026-12-25
+
+### Correções
+
+- **Documentos:** ajuste no registro de atividade do painel de detalhe. Quem abre ou baixa um documento a que tem acesso continua como antes.
+
+### Atenção
+
+- **Documentos:** essa tela faz parte do código do seu aplicativo. Para receber o ajuste, publique o projeto de novo; trocar só a versão do framework não basta.
+
+## [5.434.9] — 2026-12-25
+
+### Correções
+
+- **Campo de busca:** quando o servidor recusa a busca, a lista aberta mostra o motivo. Antes ela dizia "Nenhum registro encontrado" e oferecia cadastrar.
+
+## [5.434.5] — 2026-12-25
+
+### Novidades
+
+- **Senha:** ao trocar a senha, a tela oferece "Encerrar também os acessos MCP", com a quantidade de acessos ativos da conta. A opção vem desmarcada, e nada é encerrado sem marcar. Vale em Meu perfil, no link de "Esqueci a senha" e na troca pedida na entrada.
+
+## [5.434.4] — 2026-12-25
+
+### Correções
+
+- Correção de segurança; atualize todos os aplicativos.
+
+## [5.434.1] — 2026-12-25
+
+### Correções
+
+- **Checklist, ações por linha:** depois de um `reloadChecklist()`, a coluna montada com `transform` ou com `{campo}` ficava vazia, e as ações por linha sumiam da tela. Agora as linhas recarregadas mostram essas colunas como a tag as desenha, com os dados do registro aberto.
+- **Checklist, ações por linha:** depois de abrir outro registro na mesma janela por uma ação, as ações por linha mostram e gravam as do registro aberto.
+- **Checklist, ações por linha:** quando o `reloadChecklist()` acontece com o mesmo registro aberto, a ação de linha marcada e ainda não salva continua como a pessoa deixou.
+- **Checklist, ações por linha:** o campo da sua tela que tem o mesmo nome de um campo da linha do checklist mantém o valor depois de um `reloadChecklist()`.
+
+### Atenção
+
+- **`reloadChecklist()`:** o `transform` da coluna passa a receber também as linhas que o seu código manda. Mande as linhas completas, com todos os campos que ele usa; se faltar algum e o `transform` der erro, a coluna fica vazia, como antes.
+- **`saveChecklist()`:** na linha recarregada que aparece sem as caixas, fica o que estava gravado na coluna que o `$mapExtra` do `loadChecklist()` mostra. As outras colunas são as que o seu código grava. Desmarcar a linha continua tirando a ligação.
+- **Tela com JavaScript seu dentro das linhas do checklist:** se ele monta caixas ou campos depois de uma recarga, o Salvar não sabe que eles voltaram e mantém o que estava gravado, mesmo que a pessoa desmarque. No `reloadChecklist()`, mande a linha completa, e o sistema desenha a caixa; ou ponha a caixa pela resposta de uma ação, com `->html()` na célula. Depois teste: desmarque a ação, salve e abra o registro de novo. Quem não tem JavaScript próprio nessas linhas não precisa fazer nada.
+
+## [5.434.0] — 2026-12-25
+
+### Correções
+
+- **Grupos, Perfis e Programas:** correção no Salvar dessas três telas de administração. O jeito de usar não muda, e nenhuma configuração precisa ser refeita.
+
+### Atenção
+
+- **Grupos, Perfis e Programas:** essas telas fazem parte do código do seu aplicativo. Para receber a correção, publique o projeto de novo; trocar só a versão do framework não basta.
+
 ## [5.433.5] — 2026-12-25
 
 ### Correções

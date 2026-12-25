@@ -90,7 +90,7 @@ class MadErrorPage
         try {
             if (function_exists('app') && app()->bound('request')) {
                 $request = app('request');
-                $route   = $request->getMethod() . ' /' . ltrim($request->path(), '/');
+                $route   = $request->getMethod() . ' ' . \Mad\Security\SecretMasker::maskUri('/' . ltrim($request->path(), '/'), true);
                 $action  = $request->input('mad_action');
                 if (is_string($action) && $action !== '' && strlen($action) <= 120) {
                     $route .= ' → ' . $action;

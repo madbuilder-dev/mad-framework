@@ -535,6 +535,30 @@ class MadRenderContext
         self::getForm()?->cellsOfOtherRecord($field);
     }
 
+    /** As linhas que a ação mandou com `reloadChecklist()`. Ver MadForm::checklistRowsSent. */
+    public static function checklistRowsSent(string $field): ?array
+    {
+        return self::getForm()?->checklistRowsSent($field);
+    }
+
+    /** Ver MadForm::checklistRowsDrawn. */
+    public static function checklistRowsDrawn(string $field, array $rows): void
+    {
+        self::getForm()?->checklistRowsDrawn($field, $rows);
+    }
+
+    /** Ver MadForm::heldCell. */
+    public static function heldCell(string $field): mixed
+    {
+        return self::getForm()?->heldCell($field);
+    }
+
+    /** Ver MadForm::cellHides. */
+    public static function cellHides(int|string $item = '', mixed $html = ''): bool
+    {
+        return self::getForm()?->cellHides($item, $html) ?? false;
+    }
+
     /** Uma aba (`<mad-tab>`) foi desenhada com o texto `$label` (ver MadForm::tabRendered). */
     public static function tabRendered(string $tab, string $label): void
     {

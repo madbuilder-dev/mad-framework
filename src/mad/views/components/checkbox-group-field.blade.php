@@ -50,6 +50,8 @@
     $itemKey     = $itemKey     ?? '';
     $database    = $database    ?? (defined('MAIN_DATABASE') ? MAIN_DATABASE : 'business');
 
+    // Ação por linha marcada e não salva, numa recarga do mesmo registro.
+    $selected = \Mad\Component\MadRenderContext::heldCell((string) $name) ?? $selected;
     // Auto-resolve selected do MadRenderContext (MadForm fill)
     if (empty($selected) && $name && !\Mad\Component\MadRenderContext::valueOfOtherRecord($name, ($mode ?? '') === 'table')) {
         $_ctx = \Mad\Component\MadRenderContext::current();

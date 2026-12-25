@@ -241,6 +241,17 @@ abstract class MadComponent
     /** Indica que boot()+mount() já foram executados (evita dupla chamada). */
     private bool $_mounted = false;
 
+    /** A tela voltou do estado (uma ação), e não de uma abertura. */
+    private bool $_fromState = false;
+
+    /**
+     * Parâmetros da abertura que vieram do endereço, sem os que o código passou.
+     * Null: o mount() foi chamado direto pelo código, e tudo é dele.
+     *
+     * @var array<int|string, mixed>|null
+     */
+    private ?array $_addressParams = null;
+
     /**
      * A exceção que o show() capturou e trocou pelo cartão de erro. O status da
      * resposta continua 200, então é por aqui que quem despacha a tela fica
@@ -403,6 +414,8 @@ abstract class MadComponent
         $fresh = new static();
         $fresh->boot();
         $fresh->_setState($kept);
+        $fresh->_fromState     = false;
+        $fresh->_addressParams = $fresh->_forwardParams;
         $fresh->_id = $this->_id;
         \Mad\Form\MadFormRegistry::actingComponent($fresh);
         $fresh->_resolveAndCall('mount', static::_withoutServerOnly($fresh->_forwardParams));
@@ -532,6 +545,8 @@ abstract class MadComponent
      */
     private function _openWith(array $params): array
     {
+        $this->_addressParams = $this->_addressPart($params);
+
         // Merge $_REQUEST para garantir que mount() tenha acesso aos dados
         // do request independente do caminho de entrada (Mad.go, Mad.get, direto)
         $params = array_merge($_REQUEST, $params);
@@ -576,6 +591,62 @@ abstract class MadComponent
         }
 
         return $cleanParams;
+    }
+
+    /** O pedido com que a rota abriu a tela; null = quem chamou o show() foi o código. */
+    private ?array $_routeParams = null;
+
+    /**
+     * A rota avisa que vai abrir a tela com este pedido.
+     *
+     * @internal chamado por MadAppController antes do show()
+     */
+    public function _openedByRoute(array $request): void
+    {
+        $this->_routeParams = $request;
+    }
+
+    /**
+     * Do que o mount() recebe, o que veio do endereço. Na tela aberta pela rota
+     * a conta é por parâmetro: igual ao pedido é do endereço, e só o que um
+     * show() da tela mudou ou somou é do código. Fora da rota, `$given` é do
+     * código, a não ser que traga o pedido inteiro (`show($_REQUEST)`): aí só o
+     * que foi somado é.
+     *
+     * @param  array<int|string, mixed> $given parâmetros do show()
+     * @return array<int|string, mixed>
+     */
+    private function _addressPart(array $given): array
+    {
+        $equal = static fn (array $request): array => array_filter(
+            $given,
+            static fn (mixed $v, int|string $k): bool => array_key_exists($k, $request) && $request[$k] === $v,
+            ARRAY_FILTER_USE_BOTH
+        );
+        if ($this->_routeParams !== null) {
+            $code = array_diff_key($given, $equal($this->_routeParams));
+        } else {
+            $same = $equal($_REQUEST);
+            $code = count($same) === count($_REQUEST) ? array_diff_key($given, $same) : $given;
+        }
+
+        [$forward, $own]         = \Mad\Http\RequestParams::split(array_diff_key($_REQUEST, $code));
+        [$codeForward, $codeOwn] = \Mad\Http\RequestParams::split($code);
+
+        // A mesma ordem do _openWith(): o próprio vence o repassado.
+        return array_diff_key($own, $codeOwn) + array_diff_key($forward, $codeForward, $codeOwn);
+    }
+
+    /** O parâmetro da abertura foi passado pelo código, e não pelo endereço? */
+    protected function _isCodeParam(string $name): bool
+    {
+        return $this->_addressParams === null || !array_key_exists($name, $this->_addressParams);
+    }
+
+    /** A tela está sendo aberta agora? Numa ação ela volta do estado. */
+    protected function _isOpening(): bool
+    {
+        return !$this->_fromState;
     }
 
     /** O que a abertura sem método de entrada aplica entre o mount() e o desenho. */
@@ -1472,6 +1543,11 @@ abstract class MadComponent
             }
             $kind   = (string) ($op['op'] ?? '');
             $target = is_string($op['target'] ?? null) ? $op['target'] : '';
+            foreach ($kind === 'reload_checklist' ? [] : $forms as $form) {
+                // Script: só o que abre ou fecha uma janela não mexe nas linhas.
+                array_walk_recursive($op, static fn (mixed $value, $key) => is_string($value) && $key !== 'op'
+                    && $form->unknownField($kind === 'script' && !preg_match('/^window\.dispatchEvent\([^;]+$/', $value) ? '<script>' : $value));
+            }
 
             if (in_array($kind, ['choice_marks', 'reload_checkbox_group', 'reload_multi_entry', 'reload_sort_list'], true)) {
                 foreach ($forms as $form) {
@@ -1772,6 +1848,8 @@ abstract class MadComponent
      */
     public function _setState(array $state): void
     {
+        $this->_fromState = true;
+
         // Restaura forward params internos (não são props públicas)
         if (isset($state['_forwardParams']) && is_array($state['_forwardParams'])) {
             $this->_forwardParams = static::_withoutServerOnly($state['_forwardParams']);
@@ -2186,6 +2264,10 @@ abstract class MadComponent
      * EXATA (prop do PHP é case-sensitive), igual à do `_MODEL_STATE_LOCKED`:
      * uma coluna homônima que vira filtro de listagem segue ligável.
      *
+     * Quando a propriedade é também um filtro da tela, o endereço só a preenche
+     * na abertura e se ela estiver vazia; depois de aberta, nenhuma ação de
+     * filtro a muda.
+     *
      * @return string[]
      */
     protected function _lockedStateProps(): array
@@ -2290,6 +2372,11 @@ abstract class MadComponent
      */
     protected function _isModelAssignable(string $prop): bool
     {
+        // Conferindo o que a TELA recusa: a recusa daqui não conta.
+        if ($prop === $this->_refusedFilterProbe) {
+            return true;
+        }
+
         if ($prop === '' || $prop[0] === '_') {
             return false;
         }
@@ -2329,6 +2416,28 @@ abstract class MadComponent
         // _setInArrayProp. Passa aqui; o formulario confere se a tela declarou
         // o campo (_applyModelValues → MadForm::takesFromBrowser).
         return true;
+    }
+
+    /** Propriedade sendo conferida em {@see _screenLocks()}. */
+    private ?string $_refusedFilterProbe = null;
+
+    /**
+     * A própria tela recusa esta propriedade do navegador, em `_lockedStateProps()`
+     * ou sobrescrevendo `_isModelAssignable()`? O que o framework recusa pelo
+     * nome (`user_id`, `recordId`…) não conta.
+     */
+    protected function _screenLocks(string $prop): bool
+    {
+        if (in_array($prop, $this->_lockedStateProps(), true)) {
+            return true;
+        }
+        $before = $this->_refusedFilterProbe;
+        $this->_refusedFilterProbe = $prop;
+        try {
+            return ! $this->_isModelAssignable($prop);
+        } finally {
+            $this->_refusedFilterProbe = $before;
+        }
     }
 
     /**

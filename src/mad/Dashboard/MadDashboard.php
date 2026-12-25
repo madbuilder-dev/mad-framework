@@ -150,11 +150,9 @@ abstract class MadDashboard extends MadComponent implements MadFilterable
         $this->loadFilterSession();
 
         // 3. Override from request ($_GET/$_POST)
-        $req = array_merge($_GET ?? [], $_POST ?? []);
-        $this->hydrateFiltersFromArray($req);
-
         // 4. Override from params (highest priority — drill-down etc)
-        $this->hydrateFiltersFromArray($params);
+        $req = array_merge($_GET ?? [], $_POST ?? []);
+        $this->_hydrateOpenFilters($req, $params);
 
         $this->syncFormFields();
         $this->onMount($params);
@@ -687,6 +685,7 @@ abstract class MadDashboard extends MadComponent implements MadFilterable
     {
         if (!property_exists($this, $prop)) return;
         if (!in_array($prop, $this->discoverFilterProps(), true)) return;
+        if (!$this->_acceptsClientFilter($prop, 'applyFilterFromLabel')) return;
         if ($label === '') return;
 
         $rec = null;
@@ -734,6 +733,7 @@ abstract class MadDashboard extends MadComponent implements MadFilterable
     {
         if (!property_exists($this, $prop)) return;
         if (!in_array($prop, $this->discoverFilterProps(), true)) return;
+        if (!$this->_acceptsClientFilter($prop, 'applyFilterDirect')) return;
         $value = (string) $value;
         if ($toggle && $this->$prop === $value) {
             $this->$prop = '';
@@ -771,7 +771,7 @@ abstract class MadDashboard extends MadComponent implements MadFilterable
     protected function viewData(): array
     {
         $ttl = $this->cacheTtlFor();
-        if ($ttl <= 0) {
+        if ($ttl <= 0 || $this->_lockedCacheKey() === null) {
             return $this->cacheableViewData();
         }
 
@@ -805,6 +805,10 @@ abstract class MadDashboard extends MadComponent implements MadFilterable
      * mesmo quando o host sobrescreve o extra. Escopo de domínio próprio
      * (franquia, carteira do usuário…) continua no cacheKeyExtra().
      *
+     * O que a tela trancou (`_lockedStateProps()`) entra inteiro, inclusive o
+     * que não é filtro (`public int $lojaId`): é um recorte que o código pôs, e
+     * dois valores dele não dividem o mesmo painel guardado.
+     *
      * Com um banco por empresa (modo Dedicado) entra também o banco físico: ali
      * a Multi-unidade pode estar desligada e o escopo acima ficar vazio.
      */
@@ -818,7 +822,29 @@ abstract class MadDashboard extends MadComponent implements MadFilterable
         return 'maddash:' . str_replace('\\', '.', static::class)
             . ($scope !== '' ? ':' . $scope : '')
             . ':' . $this->cacheKeyExtra()
-            . ':' . md5(json_encode($this->filterStateSnapshot(), JSON_PARTIAL_OUTPUT_ON_ERROR));
+            . ':' . md5(json_encode($this->filterStateSnapshot(), JSON_PARTIAL_OUTPUT_ON_ERROR))
+            . ($this->_lockedCacheKey() ?? ':' . bin2hex(random_bytes(16)));   // sem texto, não divide com ninguém
+    }
+
+    /**
+     * Vazio na tela que não tranca nada: a chave dela continua a mesma. Null
+     * quando um dos valores não vira texto (um Closure, uma conexão).
+     */
+    private function _lockedCacheKey(): ?string
+    {
+        $values = [];
+        foreach ((new \ReflectionObject($this))->getProperties() as $p) {
+            $name = $p->getName();
+            if (!$p->isStatic() && ($p->isPublic() ? $this->_filterIsLocked($name) : in_array($name, $this->_lockedStateProps(), true))) {
+                $values[$name] = $p->isInitialized($this) ? $p->getValue($this) : null;
+            }
+        }
+        ksort($values);
+        try {
+            return $values === [] ? '' : ':' . md5(serialize($values));
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /** Componente extra da chave (escopo de tenant, versão dos dados etc). */

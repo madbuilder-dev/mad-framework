@@ -237,7 +237,7 @@ class MadErrorRenderer
         // ── Request ───────────────────────────────────────────────
         $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
         $host   = $_SERVER['HTTP_HOST'] ?? $_SERVER['SERVER_NAME'] ?? 'localhost';
-        $uri    = \Mad\Security\SecretMasker::maskUri((string) ($_SERVER['REQUEST_URI'] ?? ''));
+        $uri    = \Mad\Security\SecretMasker::maskUri((string) ($_SERVER['REQUEST_URI'] ?? ''), true);
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
         $fullUrl = "{$scheme}://{$host}{$uri}";
         // Este markdown é copiado para a IA/chamados: nada de senha, token,

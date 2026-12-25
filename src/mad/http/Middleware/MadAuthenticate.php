@@ -279,8 +279,9 @@ class MadAuthenticate
      * Derruba a sessão de quem foi apagado ou inativado depois do login.
      *
      * Ponte por `class_exists` sobre o NOME, igual ao enforcePasswordPolicy: o
-     * pacote não depende de classe do app. Com o arquivo presente, só ele
-     * responde; sem ele, {@see SessionAccount::ended()}. Na dúvida, deixa passar.
+     * pacote não depende de classe do app. Com o arquivo presente, é ele que
+     * responde, e o pacote confere também a lixeira do Model; sem ele,
+     * {@see SessionAccount::ended()}. Na dúvida, deixa passar.
      */
     private function enforceSessionUser(): bool
     {
@@ -294,10 +295,14 @@ class MadAuthenticate
         }
 
         try {
-            return (bool) $guard::enforce();
+            if ($guard::enforce()) {
+                return true;
+            }
         } catch (\Throwable) {
-            return false;
+            // sem a resposta do app, resta a lixeira
         }
+
+        return SessionAccount::inTrash() && $this->dropSession(revokeTokens: true);
     }
 
     /** A leitura é a mesma do enforceSessionUser: não há consulta a mais. */

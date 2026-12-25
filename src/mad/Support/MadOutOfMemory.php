@@ -42,13 +42,7 @@ final class MadOutOfMemory
             @ini_set('memory_limit', (string) ($limit + self::EXTRA_BYTES));
         }
 
-        $route = '';
-        try {
-            $request = app()->bound('request') ? app('request') : null;
-            $route   = $request ? $request->method() . ' ' . $request->path() : '';
-        } catch (\Throwable) {
-            $route = '';
-        }
+        $route = self::route();
         $line = sprintf(
             "[mad] estouro de memória: %s em %s:%d; rota %s; pico %d MB\n",
             $e->getMessage(),
@@ -61,6 +55,18 @@ final class MadOutOfMemory
         if ($out !== false) {
             @fwrite($out, $line);
             @fclose($out);
+        }
+    }
+
+    /** Método e caminho da requisição, pela mesma regra do registro de requisições. '' fora de uma. */
+    private static function route(): string
+    {
+        try {
+            $request = app()->bound('request') ? app('request') : null;
+
+            return $request ? $request->method() . ' ' . \Mad\Security\SecretMasker::maskUri('/' . ltrim($request->path(), '/'), true) : '';
+        } catch (\Throwable) {
+            return '';
         }
     }
 
