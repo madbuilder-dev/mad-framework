@@ -64,9 +64,9 @@
             $_maskAttr .= ' data-mad-validate-doc-by="1"';
         }
     }
-    // Force case (upper/lower/title) — aplicado client-side apos mascara
+    // Force case (upper/lower/title/sentence) — aplicado client-side apos mascara
     $_forceCaseAttr = '';
-    if ($forceCase !== '' && in_array(strtolower((string)$forceCase), ['upper', 'lower', 'title'], true)) {
+    if ($forceCase !== '' && in_array(strtolower((string)$forceCase), ['upper', 'lower', 'title', 'sentence'], true)) {
         $_forceCaseAttr = ' data-mad-force="' . htmlspecialchars(strtolower((string)$forceCase), ENT_QUOTES) . '"';
     }
     // togglePassword — quando true, inicia como password e botao olho alterna

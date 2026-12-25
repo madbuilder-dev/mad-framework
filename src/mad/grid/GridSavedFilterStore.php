@@ -159,7 +159,18 @@ final class GridSavedFilterStore
     public function defaultFor(string $gridKey, int $userId): ?array
     {
         $gridKey = self::gridKey($gridKey);
+        // Contagem da linha expansível: a tela de dentro abre uma vez por linha
+        // da página, com o mesmo usuário e a mesma grade.
+        if (($probe = RowCountProbe::active()) !== null) {
+            return $probe->once('filtro|' . $this->db . '|' . $gridKey . '|' . $userId, fn () => $this->readDefault($gridKey, $userId));
+        }
 
+        return $this->readDefault($gridKey, $userId);
+    }
+
+    /** @return array<string, mixed>|null */
+    private function readDefault(string $gridKey, int $userId): ?array
+    {
         try {
             $row = $this->ownQuery($gridKey, $userId)
                 ->where('is_default', 'Y')

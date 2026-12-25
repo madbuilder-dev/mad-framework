@@ -83,6 +83,10 @@
     // Todos os params já são conhecidos aqui, então a URL sai completa (os
     // extras do mad:energize entram por cima via Mad._urlWithParams).
     $callUrl = $class !== '' ? \Mad\Ui\MadAction::to($class, $method, $decoded)->url() : '';
+
+    // Texto JS dentro do x-init: escape do JS e depois o do atributo.
+    $callJs    = \Mad\View\PhpLiteral::jsInAttr($call);
+    $callUrlJs = \Mad\View\PhpLiteral::jsInAttr($callUrl);
 @endphp
 {{-- A carga (imediata ou lazy) e o energize moram em Mad.transporter (mad.js).
      O fallback cobre um mad.js em cache mais velho que este blade. --}}
@@ -100,8 +104,8 @@
         (Mad.transporter || function (el, o) { o.load(); })($el, {
             name: {{ json_encode((string) $name) }},
             lazy: {{ $lazy ? 'true' : 'false' }},
-            load: function () { Mad.get('{{ $call }}', {{ $paramsJs }}, '#{{ $uid }}', '{{ $callUrl }}'); },
-            energize: function (p) { Mad.get('{{ $call }}', Object.assign({}, {{ $paramsJs }}, p || {}), '#{{ $uid }}', Mad._urlWithParams('{{ $callUrl }}', p || {})); }
+            load: function () { Mad.get({!! $callJs !!}, {{ $paramsJs }}, '#{{ $uid }}', {!! $callUrlJs !!}); },
+            energize: function (p) { Mad.get({!! $callJs !!}, Object.assign({}, {{ $paramsJs }}, p || {}), '#{{ $uid }}', Mad._urlWithParams({!! $callUrlJs !!}, p || {})); }
         });
      ">
     <div class="mad-transporter-loading" style="min-height:{{ $height }}">

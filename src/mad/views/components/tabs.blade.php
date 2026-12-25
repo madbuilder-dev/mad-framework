@@ -32,7 +32,7 @@
      — a menos que o servidor tenha mudado este default: aí vale o novo. --}}
 <div class="mad-tabs{{ $variantClass }}{{ $wrap ? ' mad-tabs-wrap' : '' }} {{ $class }}" @if($style) style="{{ $style }}" @endif
      data-mad-tabs-default="{{ $default }}"
-     x-data="{ activeTab: '{{ $default }}' }"
+     x-data="{ activeTab: {!! \Mad\View\PhpLiteral::jsInAttr((string) $default) !!} }"
      x-id="['mad-tab', 'mad-tab-panel']">
     {!! $slot !!}
 </div>

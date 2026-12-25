@@ -544,6 +544,10 @@ return [
             'export_disabled' => 'Export is disabled for this list.',
             // <mad-row-expand> chevron without `label`.
             'expand_row'      => 'Expand row',
+            // Leitor de tela: a linha expansível com show-count.
+            'expand_count_none' => ':label: no records',
+            'expand_count_one'  => ':label: 1 record',
+            'expand_count_many' => ':label: :count records',
             // <mad-grid reorder>: alça de arrastar e falha ao gravar a ordem (onReorder).
             'drag_row'        => 'Drag to change the order',
             'reorder_failed'  => 'The new order was not saved. Refresh the screen and try again.',

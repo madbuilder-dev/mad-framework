@@ -32,7 +32,7 @@
     $help = is_string($help) && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $help) ? $help : '';
 @endphp
 <div x-data="{ open: false }"
-     @madmodal.window="$event.detail.name === '{{ $name }}' && (open = $event.detail.action === 'open')"
+     @madmodal.window="$event.detail.name === {!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!} && (open = $event.detail.action === 'open')"
      x-cloak>
     {{-- data-mad-overlay*: o Esc global (MadOverlayEsc, mad.js) fecha a
          modal do TOPO por aqui — nome e se pode ser dispensada. O clique fora
@@ -63,7 +63,7 @@
                                 @if($confirmClose)
                                 @click="MadOverlayEsc.dismiss($el.closest('[data-mad-overlay]'))"
                                 @else
-                                @click="open = false; $dispatch('madmodal', { name: '{{ $name }}', action: 'close' })"
+                                @click="open = false; $dispatch('madmodal', { name: {!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!}, action: 'close' })"
                                 @endif>
                             <i data-lucide="x" style="width:16px;height:16px;"></i>
                         </button>
@@ -88,7 +88,7 @@
                                 @if($confirmClose)
                                 @click="MadOverlayEsc.dismiss($el.closest('[data-mad-overlay]'))"
                                 @else
-                                @click="open = false; $dispatch('madmodal', { name: '{{ $name }}', action: 'close' })"
+                                @click="open = false; $dispatch('madmodal', { name: {!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!}, action: 'close' })"
                                 @endif>
                             <i data-lucide="x" style="width:16px;height:16px;"></i>
                         </button>

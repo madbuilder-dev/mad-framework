@@ -242,7 +242,7 @@
         {!! \Mad\Support\FieldHint::iconLine($__hintTip, $reqStar) !!}
     @endif
     <div class="mad-checklist"
-         x-data="madChecklist({ items: {{ $itemsJson }}, ids: {{ $selectedJson }}, idCol: '{{ $idCol }}', cols: {{ $colsJson }}@if($__filterByJson !== ''), filterBy: {{ $__filterByJson }}@endif })"
+         x-data="madChecklist({ items: {{ $itemsJson }}, ids: {{ $selectedJson }}, idCol: {!! \Mad\View\PhpLiteral::jsInAttr((string) $idCol) !!}, cols: {{ $colsJson }}@if($__filterByJson !== ''), filterBy: {{ $__filterByJson }}@endif })"
          data-mad-checklist="{{ $name }}"
          @change="onCellChange($event)"
          {!! $attrs !!}>
@@ -342,7 +342,7 @@
                             <td style="cursor:pointer" @click.stop="if (!{{ $disabled ? 'true' : 'false' }}) toggle(item[idCol])">
                                 <label class="mad-checkbox-wrap" style="margin:0;" @click.prevent>
                                     <input type="checkbox"
-                                           :name="'{{ $name }}[]'"
+                                           :name="{!! \Mad\View\PhpLiteral::jsInAttr($name . '[]') !!}"
                                            :value="item[idCol]"
                                            class="mad-checkbox"
                                            :checked="isChecked(item[idCol])"

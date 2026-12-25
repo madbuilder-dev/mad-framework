@@ -8,6 +8,7 @@
     // O texto da aba nomeia, no aviso das marcas mudadas por fora, o checklist
     // sem rótulo que estiver no painel dela.
     \Mad\Component\MadRenderContext::tabRendered((string) $name, (string) ($slot ?? ''));
+    $_nameJs = \Mad\View\PhpLiteral::jsInAttr((string) $name);
     // Chave do id (aba ↔ painel, #576): id de HTML não aceita espaço.
     $_ariaKey = preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $name);
     // Rótulo (fórum #605): o texto da aba vai num <span class="mad-tab-label">,
@@ -31,9 +32,9 @@
     :id="$id('mad-tab', '{{ $_ariaKey }}')"
     :aria-controls="$id('mad-tab-panel', '{{ $_ariaKey }}')"
     @if($title) title="{{ $title }}"{!! \Mad\Support\MadTip::attr($madTipHtml ?? '') !!} @endif
-    :class="activeTab === '{{ $name }}' ? 'mad-tab-active' : ''"
-    @if(!$disabled) @click="activeTab = '{{ $name }}'" @endif
-    :aria-selected="activeTab === '{{ $name }}'"
+    :class="activeTab === {!! $_nameJs !!} ? 'mad-tab-active' : ''"
+    @if(!$disabled) @click="activeTab = {!! $_nameJs !!}" @endif
+    :aria-selected="activeTab === {!! $_nameJs !!}"
     @if($disabled) disabled @endif
 >
     @if($icon)

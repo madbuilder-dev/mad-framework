@@ -28,7 +28,7 @@
 <div class="mad-tab-bar"
      data-app="{{ $appName }}"
      data-enabled="{{ $enabled ? '1' : '0' }}"
-     x-data="madTabBar({ app: '{{ $appName }}', enabled: {{ $enabled ? 'true' : 'false' }}, store: {{ $store ? 'true' : 'false' }}, maxTabs: {{ $maxTabs }}, limitTitle: {{ json_encode($tabLimitTitle, JSON_UNESCAPED_UNICODE) }}, limitMessage: {{ json_encode($tabLimitMessage, JSON_UNESCAPED_UNICODE) }} })"
+     x-data="madTabBar({ app: {!! \Mad\View\PhpLiteral::jsInAttr((string) $appName) !!}, enabled: {{ $enabled ? 'true' : 'false' }}, store: {{ $store ? 'true' : 'false' }}, maxTabs: {{ $maxTabs }}, limitTitle: {{ json_encode($tabLimitTitle, JSON_UNESCAPED_UNICODE) }}, limitMessage: {{ json_encode($tabLimitMessage, JSON_UNESCAPED_UNICODE) }} })"
      x-init="init()">
 
     {{-- Tab strip (visivel quando ha tabs e enabled) --}}

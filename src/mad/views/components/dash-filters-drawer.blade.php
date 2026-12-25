@@ -18,8 +18,8 @@
     $btnLabel    = $totalActive > 0
         ? mad_t('mad.dashf.filters_with_count', ['n' => $totalActive])
         : mad_t('mad.dashf.filters');
-    $openAttr    = 'onclick="Mad.openDrawer(\'' . $drawerName . '\')"';
-    $closeAttr   = 'onclick="Mad.closeDrawer(\'' . $drawerName . '\')"';
+    $openAttr    = 'onclick="Mad.openDrawer(' . \Mad\View\PhpLiteral::jsInAttr((string) $drawerName) . ')"';
+    $closeAttr   = 'onclick="Mad.closeDrawer(' . \Mad\View\PhpLiteral::jsInAttr((string) $drawerName) . ')"';
 
     // Layout custom — renderiza inner cru com layout tags do user
     $layout   = $wrapper['layout'] ?? 'auto';

@@ -88,7 +88,7 @@
                 </button>
                 @else
                 <button type="button" class="{{ $diCls }}" {!! $act->stateAttrs($row) !!}@if($_dny = $act->refusalTitle($row)) title="{{ $_dny }}"@endif
-                        @click="open=false; $root.dispatchEvent(new CustomEvent('mad-dg-call',{detail:{method:'{{ $act->method }}',params:[{{ $aIdJs }}{{ $ep }}]},bubbles:true}))">
+                        @click="open=false; $root.dispatchEvent(new CustomEvent('mad-dg-call',{detail:{method:{!! \Mad\View\PhpLiteral::jsInAttr((string) $act->method) !!},params:[{{ $aIdJs }}{{ $ep }}]},bubbles:true}))">
                     @if($act->icon)<i data-lucide="{{ $act->icon }}" style="width:13px;height:13px;"></i>@endif
                     {{ $act->label }}
                 </button>

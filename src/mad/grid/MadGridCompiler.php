@@ -330,6 +330,11 @@ use Mad\View\MadBlade;
  * │                           | full — os modos do <mad-transporter>           │
  * │  label="Pedidos"          Dica/aria-label do chevron (e título da cortina) │
  * │  icon="chevron-right"     Ícone Lucide do botão (gira 90° aberto)          │
+ * │  show-count               Mostra ao lado do chevron quantos registros a    │
+ * │                           tela alvo tem na linha (zero: chevron apagado,   │
+ * │                           que continua abrindo). Só quando a tela alvo é   │
+ * │                           uma listagem e o número é garantido. A abertura  │
+ * │                           dela roda uma vez para cada linha da página.     │
  * │  display-condition="Cls::metodo" / when-field + when-value…  Chevron só    │
  * │                           nas linhas que passam (as condições do <mad-act>)│
  * │  Uma por grid (a segunda vira aviso). Permissão: a da tela alvo, como no   │
@@ -3514,7 +3519,9 @@ class MadGridCompiler
         $c[] = "'isNav' => true";
 
         // Parseia navigate="Classe::metodo({campo1}, {campo2})" ou target="Classe"
-        $nav = static::str($a, 'navigate', static::str($a, 'target'));
+        // unmask(): um `@php` no argumento chega trocado por um código que parece
+        // nome de coluna; com o texto original, ele é recusado como nome.
+        $nav = static::unmask(static::str($a, 'navigate', static::str($a, 'target')));
         // `(.*)` e não `(.+)`: `Classe::onShow()` (parênteses vazios, gravados
         // pelo studio) não casava e caía no else, onde a string INTEIRA virava o
         // nome da classe e o método virava 'show'.
@@ -3529,8 +3536,9 @@ class MadGridCompiler
                 $args  = [];
                 foreach ($inlineParams as $p) {
                     $paramKey = trim($p, '{} ');
-                    $pairs[] = "'{$paramKey}' => " . static::qs($p);
-                    $args[]  = static::qs($paramKey);
+                    $key     = \Mad\Ui\NavColumn::phpText($paramKey);
+                    $pairs[] = $key . ' => ' . \Mad\Ui\NavColumn::phpText($p);
+                    $args[]  = $key;
                 }
                 $c[] = "'navParams' => [" . implode(', ', $pairs) . "]";
                 // A ordem dos argumentos, como numa chamada de função: o 1º vai
@@ -3541,7 +3549,7 @@ class MadGridCompiler
                 $c[] = "'navArgs' => [" . implode(', ', $args) . "]";
             }
         } else {
-            $c[] = static::kv('navClass', static::qs($nav));
+            $c[] = static::kv('navClass', \Mad\Ui\NavColumn::phpText($nav));
             $c[] = static::kv('navMethod', static::qs(static::str($a, 'method') ?: 'show'));
         }
 
@@ -3715,6 +3723,12 @@ class MadGridCompiler
 
         if (isset($a['label'])) $c[] = static::kv('label', static::strExpr($a, 'label'));
         $c[] = static::kv('icon', isset($a['icon']) ? static::strExpr($a, 'icon') : "'chevron-right'");
+        // show-count (fórum #659): desligado, a config sai como sempre saiu.
+        if (($a['show-count']['type'] ?? '') === 'php') {
+            $c[] = "'showCount' => (bool) (" . static::strExpr($a, 'show-count') . ')';
+        } elseif (static::has($a, 'show-count') && !in_array(strtolower(trim(static::str($a, 'show-count'))), ['false', '0'], true)) {
+            $c[] = "'showCount' => true";
+        }
         array_push($c, ...static::actConditionParts($a));
 
         return '[' . implode(', ', $c) . ']';
@@ -4651,7 +4665,7 @@ class MadGridCompiler
         $isNav = isset($attrs['navigate']) || isset($attrs['target']);
 
         if ($isNav) {
-            $nav       = static::str($attrs, 'navigate', static::str($attrs, 'target'));
+            $nav       = static::unmask(static::str($attrs, 'navigate', static::str($attrs, 'target')));
             $navClass  = '';
             $navMethod = static::str($attrs, 'method', 'show');
             $navParamsCode = '';
@@ -4670,7 +4684,7 @@ class MadGridCompiler
                     foreach ($inlineParams as $p) {
                         $key = trim($p, '{} ');
                         if ($key === '') continue;
-                        $pairs[] = static::qs($key) . ' => ' . static::qs('{' . $key . '}');
+                        $pairs[] = \Mad\Ui\NavColumn::phpText($key) . ' => ' . \Mad\Ui\NavColumn::phpText('{' . $key . '}');
                     }
                     if (!empty($pairs)) {
                         $navParamsCode = '[' . implode(', ', $pairs) . ']';
@@ -4782,7 +4796,7 @@ class MadGridCompiler
             // Valor: placeholder {campo} ou string literal ou numero
             if ($val !== '' && $val[0] === '{' && substr($val, -1) === '}') {
                 // Placeholder puro — mantem como string (JS resolve)
-                $phpVal = static::qs($val);
+                $phpVal = \Mad\Ui\NavColumn::phpText(static::unmask($val));
             } elseif ((($val[0] ?? '') === "'" && substr($val, -1) === "'")
                    || (($val[0] ?? '') === '"' && substr($val, -1) === '"')) {
                 $phpVal = static::qs(substr($val, 1, -1));
@@ -5956,6 +5970,7 @@ class MadGridCompiler
                 // navigate prop → onclick
                 $navigate = static::str($attrs, 'navigate');
                 if (!$navigate) $navigate = static::str($attrs, 'target');
+                $navigate = static::unmask($navigate);
                 if ($navigate) {
                     $navClass  = $navigate;
                     $navMethod = 'show';
@@ -5965,7 +5980,7 @@ class MadGridCompiler
                     // Parse Class::method(params) format
                     // `(.*)`: `Classe::onShow()` não casava em nenhum dos dois
                     // ramos e a string inteira virava o nome da classe.
-                    if (preg_match('/^(\w+)::(\w+)\s*\((.*)\)$/', $navigate, $nm)) {
+                    if (preg_match('/^(\w+)::(\w+)\s*\((.*)\)$/s', $navigate, $nm)) {
                         $navClass  = $nm[1];
                         $navMethod = $nm[2];
                         $hasMethodArgs = trim($nm[3]) !== '';
@@ -6078,7 +6093,8 @@ class MadGridCompiler
     {
         // Extrai pares key:value do object literal JS (valor pode ser {field}, 'str', num)
         $pairs = [];
-        if (preg_match_all('/(\w+)\s*:\s*(\{[^}]*\}|\'[^\']*\'|"[^"]*"|[^,}\s]+)/', $jsParams, $mm, PREG_SET_ORDER)) {
+        // Chave entre aspas só a da coluna de nome livre, que o buildTreeNavParams() escreve.
+        if (preg_match_all('/(?|\'([^\']*)\'(?=: \'\{_navcol_)|(\w+))\s*:\s*(\{[^}]*\}|\'[^\']*\'|"[^"]*"|[^,}\s]+)/', $jsParams, $mm, PREG_SET_ORDER)) {
             foreach ($mm as $p) {
                 $v = $p[2];
                 $c = $v[0] ?? '';
@@ -6139,12 +6155,17 @@ class MadGridCompiler
         // Already looks like a JS object with key:value pairs
         if (preg_match('/^\{[^}]*:/', $raw)) return $raw;
         // Single or comma-separated values like "{id}" or "{id},{tipo}"
-        $values = array_map('trim', explode(',', $raw));
+        $values = array_map('trim', static::splitTopLevel($raw, ','));
         $pairs = [];
         foreach ($values as $v) {
             // Extract param name from {name} placeholder
-            if (preg_match('/^\{(\w+)\}$/', $v, $m)) {
-                $pairs[] = $m[1] . ": '" . $v . "'";
+            $name = \Mad\Ui\NavColumn::name($v);
+            if ($name !== null) {
+                $key     = preg_match('/^[A-Za-z_]\w*$/D', $name) === 1 ? $name : \Mad\View\PhpLiteral::jsInAttr($name);
+                $pairs[] = $key . ": '" . \Mad\Ui\NavColumn::treeMark($name) . "'";
+            } elseif (str_starts_with($v, '{') && !str_starts_with($v, '{{')) {
+                // Texto entre chaves que não é coluna: nada dele vai para o código.
+                $pairs[] = "id: ''";
             } else {
                 $pairs[] = 'id: ' . $v;
             }

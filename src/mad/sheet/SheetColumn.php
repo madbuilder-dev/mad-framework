@@ -133,7 +133,7 @@ class SheetColumn
     public string $mask = '';
     public bool   $stripMask = false;
     public ?int   $maxlength = null;
-    /** upper | lower | title. */
+    /** upper | lower | title | sentence. */
     public string $forceCase = '';
 
     // ── Data ────────────────────────────────────────────────────────────
@@ -258,7 +258,7 @@ class SheetColumn
         $col->stripMask = !empty($cfg['stripMask']);
         $col->maxlength = isset($cfg['maxlength']) ? max(1, (int) $cfg['maxlength']) : null;
         $case           = strtolower((string) ($cfg['forceCase'] ?? ''));
-        $col->forceCase = in_array($case, ['upper', 'lower', 'title'], true) ? $case : '';
+        $col->forceCase = in_array($case, ['upper', 'lower', 'title', 'sentence'], true) ? $case : '';
 
         // Data. Sem `display-mask`: a máscara de data do idioma (mm/dd em inglês, fw#586).
         $col->displayMask = !empty($cfg['displayMask'])
@@ -441,6 +441,7 @@ class SheetColumn
             'upper' => mb_strtoupper($v, 'UTF-8'),
             'lower' => mb_strtolower($v, 'UTF-8'),
             'title' => mb_convert_case(mb_strtolower($v, 'UTF-8'), MB_CASE_TITLE, 'UTF-8'),
+            'sentence' => \Mad\Support\SentenceCase::apply($v),
             default => $v,
         };
     }

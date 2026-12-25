@@ -1301,6 +1301,9 @@ class MadResponse
 
     public function send(): never
     {
+        // Encerraria a listagem que só está contando as linhas desta tela.
+        \Mad\Grid\RowCountProbe::active()?->refuse('exit', true);
+
         header('Content-Type: application/json; charset=utf-8');
 
         // Anexa dumps pendentes de mad_dump_modal() / mdm() antes de serializar

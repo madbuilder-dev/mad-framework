@@ -1139,7 +1139,7 @@ class MadBladeCompiler extends BladeCompiler
                         // else e o método virava a string "onShow()" — que sai na
                         // URL como /app/{slug}/onShow%28%29 e a rota rejeita.
                         $navMethodExplicito = true;
-                        if (preg_match('/^(\w+)\s*\((.*)\)$/', $navMethodPart, $mm)) {
+                        if (preg_match('/^(\w+)\s*\((.*)\)$/s', $navMethodPart, $mm)) {
                             $navMethodDefault = $mm[1];
                             $argRaw = trim($mm[2]);
                             // Parênteses vazios não são argumento — sem esta guarda
@@ -1161,7 +1161,7 @@ class MadBladeCompiler extends BladeCompiler
                         $navMethodRaw = $nm[1];
                         // Mesma tolerância do navigate: method="onShow()" tem que
                         // resolver para o método 'onShow', sem parênteses.
-                        if (preg_match('/^(\w+)\s*\((.*)\)$/', $navMethodRaw, $mm)) {
+                        if (preg_match('/^(\w+)\s*\((.*)\)$/s', $navMethodRaw, $mm)) {
                             // method="onEdit({{ $fid }})" → método 'onEdit', arg como PHP expr
                             $navMethod = $mm[1];
                             $argRaw = trim($mm[2]);
@@ -1274,6 +1274,12 @@ class MadBladeCompiler extends BladeCompiler
                 }
                 if ($m[1] === '') {
                     $val = self::literalAttrText($val, $phpKey);
+                    // Rodapé do card (fórum #638): a quebra vira linha na tela, menos a
+                    // seguida de recuo — é o código arrumado à mão, e segue numa linha
+                    // só. O Enter do campo do Studio é gravado sem recuo.
+                    if ($tag === 'card' && $phpKey === 'footer') {
+                        $val = (string) preg_replace('/\s*\n[ \t]+/', ' ', $val);
+                    }
                 }
 
                 $compiled[] = $m[1]  // tem ':' → expressão PHP
@@ -1724,6 +1730,9 @@ class MadBlade
     {
         $factory = self::factory();
         $obLevel = ob_get_level();
+        if (self::$isolated) {
+            \Mad\Grid\RowCountProbe::active()?->sawView($factory->getFinder()->find($view));
+        }
 
         try {
             return $factory->make($view, self::withErrors(array_merge(self::$shared, $data)))->render();
@@ -1735,6 +1744,31 @@ class MadBlade
             }
             $factory->flushState();
             throw $e;
+        }
+    }
+
+    /** Dentro de {@see isolated()}. */
+    private static bool $isolated = false;
+
+    /**
+     * Roda `$fn` com um desenho à parte: os componentes, seções e valores
+     * compartilhados que ele abrir não tocam a página que está sendo desenhada
+     * agora (e uma falha dele não limpa o estado dela, ver render()).
+     *
+     * @internal a contagem da linha expansível abre a tela de dentro no meio do desenho da listagem
+     */
+    public static function isolated(\Closure $fn): mixed
+    {
+        $outer = [self::factory(), self::$shared, self::$isolated];
+        $own   = clone $outer[0];
+        $own->flushState();
+        $own->share('__env', $own);
+        self::$factory  = $own;
+        self::$isolated = true;
+        try {
+            return $fn();
+        } finally {
+            [self::$factory, self::$shared, self::$isolated] = $outer;
         }
     }
 
@@ -2516,7 +2550,7 @@ HTML;
      *   - null: nenhum `{campo}` e o argumento é PHP válido — segue o caminho de
      *     sempre (`['id' => (expr)]`, o Literal `{{ $form->get('x') }}`);
      *   - o código PHP da lista de argumentos para navInline(): `[['c','cliente_id']]`
-     *     (`c` = coluna, só o NOME vai para o código, validado como identificador)
+     *     (`c` = coluna, só o NOME vai para o código, validado pelo NavColumn)
      *     e `['v', (expr)]` (Literal ao lado de uma coluna);
      *   - 'null': argumento que não dá para montar (`{a'.x().'}`, `{cliente->nome}`,
      *     Literal que não é PHP válido). Nada dele vai para o código: o botão
@@ -2544,8 +2578,8 @@ HTML;
         $out = [];
         foreach ($items as $item) {
             if (self::isColumnArg($item)) {
-                $name = trim(substr($item, 1, -1));
-                if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) !== 1) {
+                $name = \Mad\Ui\NavColumn::name($item);
+                if ($name === null) {
                     return 'null';
                 }
                 $out[] = "['c'," . var_export($name, true) . ']';
@@ -2661,7 +2695,7 @@ HTML;
                 continue;
             }
             $name = (string) $x;
-            if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) !== 1) {
+            if (!\Mad\Ui\NavColumn::isName($name)) {
                 return self::navNotice('mad.ui.nav_arg_invalid');
             }
             $v = self::navRecordValue($name);

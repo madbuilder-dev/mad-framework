@@ -44,6 +44,7 @@ class MadForm
     use MadFormUploadList;
     use MadFormRowsSource;
     use MadFormRowsCheck;
+    use MadFormKeylessRows;
 
     /** Nome do formulário — usado como prefixo no contexto de render. */
     public string $name;
@@ -3216,7 +3217,7 @@ class MadForm
                 $cls   = \Mad\Form\ModelOptionsLoader::resolveModelClass((string) $meta['m']);
                 $probe = new $cls();
                 $fk    = (string) $meta['f'];
-                $items = $cls::query()->whereIn($fk, array_values($keyOf))->orderBy($probe->getKeyName())->get();
+                $items = $this->_readDetailRows($cls::query()->whereIn($fk, array_values($keyOf)), $probe);
                 foreach ($items as $item) {
                     $all  = \Mad\Security\RecordOutput::toArray($item);
                     $line = [];
@@ -3225,7 +3226,7 @@ class MadForm
                             $line[$column] = $all[$column];
                         }
                     }
-                    $byParent[(string) $item->getAttribute($fk)][] = [$line, $item->getKey()];
+                    $byParent[(string) $item->getAttribute($fk)][] = [$line, $item->getKey(), $item];
                 }
             } catch (\Throwable $e) {
                 error_log('[MadForm::loadNestedRows] falha ao carregar a lista "' . $name . '" das linhas de "'
@@ -3251,6 +3252,9 @@ class MadForm
                 }
                 $rows[$i][$name] = $list;
                 $this->_remember(self::_nestedKnownName($detail, (string) $name, $rowKey), $rowKey, $loaded);
+                if ($loaded === []) {
+                    $this->_rememberKeyless(self::_nestedKnownName($detail, (string) $name, $rowKey), array_column($found, 2), $fk);
+                }
             }
         }
 
@@ -4796,7 +4800,7 @@ class MadForm
         $rows = self::withoutDetailKeys($rows, $this->deniedDetailKeys($name));
 
         if (!$this->declares()) {
-            $this->fields[$name] = $rows;
+            $this->fields[$name] = $this->_rowsFromBrowser[$name] = $rows;
 
             return;
         }
@@ -4805,7 +4809,7 @@ class MadForm
         if (!is_array($entry)) {
             // Lista escrita à mão que o servidor desenhou, ou liberada com accept().
             if (isset($this->_known[self::DECLARED]['l'][$name]) || isset($this->_known[self::DECLARED]['k'][$name])) {
-                $this->fields[$name] = $rows;
+                $this->fields[$name] = $this->_rowsFromBrowser[$name] = $rows;
 
                 return;
             }
@@ -4851,7 +4855,7 @@ class MadForm
             }
         }
 
-        $this->fields[$name] = $rows;
+        $this->fields[$name] = $this->_rowsFromBrowser[$name] = $rows;
     }
 
     /**
@@ -4960,6 +4964,8 @@ class MadForm
      */
     public function rowsSent(string $name, array $rows, bool $replace): void
     {
+        $this->_keylessSent($name, $rows, $replace);
+
         // Lista gravada à mão: as linhas que o `loadDetailRows()` leu nesta
         // ação estão indo para o navegador — a base delas passa a valer.
         if ($replace && $name !== '') {
@@ -11190,7 +11196,7 @@ class MadForm
             // carregamento inteiro do detalhe (detailLoadFailed).
             $order = (new $cls())->getKeyName();
 
-            $objects  = \Mad\Database\QuerySource::recordsFromQuery($q, $order);
+            $objects  = $this->_readDetailRows($q, new $cls());
             $loadHook = $this->_detailLoadHooks[$name] ?? null;
             $rows     = [];
             $keys     = [];
@@ -11244,6 +11250,9 @@ class MadForm
                 }
             }
             $this->_remember($name, $parentId, $loaded);
+            if ($loaded === []) {
+                $this->_rememberKeyless($name, $objects, $foreignKey);
+            }
             $this->_loadedRows[$name] = ['p' => (string) $parentId, 'rows' => $read];
             unset(self::$detailLoadFailed[$name]);
 
@@ -11724,6 +11733,8 @@ class MadForm
             'message' => htmlspecialchars($text . ' ' . self::_text('mad.detail.not_saved_tail', [], 'O restante foi salvo.'), ENT_QUOTES, 'UTF-8'),
             'type'    => 'warning',
             'title'   => self::_text('mad.detail.not_saved_title', [], 'Linhas não gravadas'),
+            // Não sai junto de uma mensagem de sucesso: ver settleNoticeTails().
+            'unsaved' => true,
         ];
     }
 
@@ -11795,6 +11806,7 @@ class MadForm
      */
     public function noteDetailRows(string $name, string $model, string $foreignKey, array $rows): void
     {
+        $this->_keylessDrawn($name, $rows);
         $source = $this->_sourceRecord;
         if (!$source || $name === '' || $foreignKey === '' || !$rows) {
             return;
@@ -11838,6 +11850,10 @@ class MadForm
         }
 
         if (!$changed) {
+            if ($known === null) {
+                $this->_noteKeylessRows($name, $cls, $foreignKey, $parentId, $rows);
+            }
+
             return;
         }
         if ($known !== null) {
@@ -12991,9 +13007,9 @@ class MadForm
         $locks   = $detailName !== '' ? $this->detailRowLocks($detailName) : ['edit' => false, 'remove' => false];
 
         // Tabela filha SEM coluna de chave (tabela legada importada): as linhas
-        // não têm identidade — não há o que atualizar nem como apagar uma só. A
-        // única sincronização possível é trocar o conjunto, e só quando esta
-        // tela carregou as linhas deste pai (senão a lista vazia apagaria tudo).
+        // não têm identidade — não há o que atualizar. A sincronização é trocar
+        // as linhas que esta tela mostrou ou gravou pelas que vieram, e só elas
+        // (ver MadFormKeylessRows).
         if (!$hasKey) {
             // Sem chave não dá para separar a linha nova da que já estava:
             // gravar seria trocar todas. Com o Editar ou o Remover travado e o
@@ -13008,23 +13024,30 @@ class MadForm
 
                 return;
             }
+            $shown = $this->_known[$detailName]['r'] ?? null;
+            $rows  = $this->_withoutStoredByCode($detailName, $cls, $fk, $parentId, $rows, $shown ?? []);
             $lines = [];
             foreach ($rows as $position => $row) {
-                $lines[] = [$row, new $cls(), $position + 1];
+                // Sem a coluna, não há número gerado para o banco devolver.
+                $lines[] = [$row, (new $cls())->setIncrementing(false), $position + 1];
             }
             $values = $this->_guardRowReferences($cls, $fk, $parentId, $lines, $detailName, $fileColumns);
 
-            if ($known !== null && empty($touched['created'])) {
-                $cls::query()->where($fk, '=', $parentId)->delete();
-            }
-            foreach ($lines as $i => [$row, $instance, $at]) {
-                try {
-                    $this->_persistDetailInstance($instance, $fk, $parentId, $row, $hook, $mestre, $detailName, $fileColumns, $values[$i] ?? null);
-                } catch (\Illuminate\Database\QueryException|\Mad\Database\ReferenceScopeViolation $e) {
-                    throw self::rowDbRefusal($e, $this->rowLabels($detailName), $detailName, $at) ?? $e;
+            $insert = function () use ($lines, $values, $fk, $parentId, $hook, $mestre, $detailName, $fileColumns): void {
+                foreach ($lines as $i => [$row, $instance, $at]) {
+                    try {
+                        $this->_persistDetailInstance($instance, $fk, $parentId, $row, $hook, $mestre, $detailName, $fileColumns, $values[$i] ?? null);
+                    } catch (\Illuminate\Database\QueryException|\Mad\Database\ReferenceScopeViolation $e) {
+                        throw self::rowDbRefusal($e, $this->rowLabels($detailName), $detailName, $at) ?? $e;
+                    }
                 }
+            };
+            try {
+                $this->_replaceKeylessRows($detailName, $cls, $fk, $parentId, $shown,
+                    $known !== null && empty($touched['created']), $mestre, $insert);
+            } catch (KeylessRowsUnclear) {
+                $this->_noteDetailNotSaved($detailName, $mestre);
             }
-            $this->_remember($detailName, $parentId, [], $mestre);
 
             return;
         }
@@ -14509,6 +14532,20 @@ class MadForm
      */
     public static function settleNoticeTails(array $ops): array
     {
+        // Lista que não foi gravada: o "salvo com sucesso" da tela não aparece
+        // ao lado do aviso, que já diz o que foi salvo. Só a mensagem se cala: o
+        // op segue na resposta, porque o navegador se guia por ele (a listagem
+        // atrás da cortina que gravou e fechou relê). `unsaved` vai junto: ver
+        // Mad._flashBeforeLeaving.
+        if (array_filter($ops, static fn ($op): bool => is_array($op) && !empty($op['unsaved']))) {
+            foreach ($ops as $i => $op) {
+                if (is_array($op)) {
+                    $ops[$i] = self::_muteSuccess($op);
+                }
+            }
+            $ops = array_values(array_filter($ops));
+        }
+
         $closes = false;
         foreach ($ops as $op) {
             if (is_array($op) && ($op['op'] ?? null) === 'close_overlay') {
@@ -14553,6 +14590,43 @@ class MadForm
         }
 
         return [...$others, ...$notices];
+    }
+
+    /**
+     * O op sem a mensagem de sucesso PADRÃO que ele mostra: `toast()`, `alert()`,
+     * o diálogo do MadMessage::success() (que é só a mensagem: sai inteiro) e a
+     * mensagem dentro do formulário ("Após salvar" do Studio). A que o cliente
+     * escreveu ("Nota 123 emitida"), um erro e qualquer outro op voltam como vieram.
+     */
+    private static function _muteSuccess(array $op): ?array
+    {
+        $kind    = $op['op'] ?? null;
+        $content = (string) (is_scalar($op['content'] ?? null) ? $op['content'] : '');
+        if ($kind === 'toast' || $kind === 'alert') {
+            return ($op['type'] ?? null) === 'success' && self::_isSavedText((string) ($op['title'] ?? ''), (string) ($op['plain'] ?? $op['message'] ?? ''))
+                ? $op + ['muted' => true] : $op;
+        }
+        if ($kind === 'script' && preg_match('/^MadDialog\.show\((\{.*\})\)$/s', $content, $m)) {
+            $shown = json_decode($m[1], true);
+
+            return ($shown['type'] ?? null) === 'success' && self::_isSavedText((string) ($shown['title'] ?? ''), (string) ($shown['message'] ?? ''))
+                ? null : $op;
+        }
+        if ($kind === 'html' && ($op['target'] ?? null) === '#mad-form-msg' && self::_isSavedText('', $content)) {
+            $op['content'] = '';
+        }
+
+        return $op;
+    }
+
+    /** O texto diz só que salvou, como o Studio o escreve em cada idioma ("Registro salvo com sucesso!", "Salvo!")? */
+    private static function _isSavedText(string $title, string $text): bool
+    {
+        $plain = static fn (string $t): string => mb_strtolower((string) preg_replace('/^[\s¡]+|[\s.!]+$/u', '', html_entity_decode(strip_tags($t), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+        $saved = '/^(?:(?:registro|record) )?(?:salvo|saved|guardado)(?: com sucesso| successfully| con éxito)?$/u';
+
+        return preg_match($saved, $plain($text)) === 1
+            && (in_array($plain($title), ['', 'sucesso', 'success', 'éxito'], true) || preg_match($saved, $plain($title)) === 1);
     }
 
     // ── Escopo do editor de <mad-detail-form> (mad:change no sub-form) ────────
@@ -14660,6 +14734,7 @@ class MadForm
 
     public function toArray(): array
     {
+        $this->_settleKeylessRows();
         $state = [
             '__mad_form_name' => $this->name,
             // "Visível para" (fórum #346): o valor do campo que o usuário não
@@ -14702,6 +14777,7 @@ class MadForm
         $instance->readMode     = ReadMode::normalize($data['readMode'] ?? '');
         $instance->disabled     = $data['disabled']     ?? [];
         $instance->_known       = is_array($data['known'] ?? null) ? $data['known'] : [];
+        $instance->_markKeylessTables();
         $instance->_flFiltered  = is_array($data['flf'] ?? null) ? array_filter($data['flf'], 'is_string') : [];
         $instance->_dataCache   = null;
         return $instance;

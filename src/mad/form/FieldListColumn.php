@@ -116,7 +116,7 @@ class FieldListColumn
     public bool   $stripMask      = false; // salva só dígitos/letras (aplicado no getFieldList)
     public bool   $allowNegative  = false; // money/numeric: aceita o sinal de menos (fw#549)
     public string $emptyAs        = '';   // numeric: 'null' = célula vazia chega null (padrão: 0) (fw#584)
-    public string $forceCase      = '';   // upper | lower | title
+    public string $forceCase      = '';   // upper | lower | title | sentence
     public string $icon           = '';   // lucide icon name
     public string $iconColor      = '';   // cor CSS do ícone
     public string $iconSide       = 'left'; // left | right
@@ -284,13 +284,14 @@ class FieldListColumn
         return \Mad\Support\CssUnits::dim('', $this->maxWidth);
     }
 
-    /** Aplica o force-case declarado (upper/lower/title) — espelho do client. */
+    /** Aplica o force-case declarado (upper/lower/title/sentence) — espelho do client. */
     public function applyForceCase(string $value): string
     {
         return match (strtolower($this->forceCase)) {
             'upper' => mb_strtoupper($value),
             'lower' => mb_strtolower($value),
             'title' => mb_convert_case(mb_strtolower($value), MB_CASE_TITLE, 'UTF-8'),
+            'sentence' => \Mad\Support\SentenceCase::apply($value),
             default => $value,
         };
     }

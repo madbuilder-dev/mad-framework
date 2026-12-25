@@ -424,7 +424,7 @@
                             <span x-text="payLabel(pm.method)"></span>
                             <span x-text="money(pm.amountC)"></span>
                             <small x-show="pm.tenderedC > pm.amountC"
-                                   x-text="'{{ __('pdv.change') }} ' + money(pm.tenderedC - pm.amountC)"></small>
+                                   x-text="{!! \Mad\View\PhpLiteral::jsInAttr(__('pdv.change') . ' ') !!} + money(pm.tenderedC - pm.amountC)"></small>
                             <button type="button" class="mad-pdv-iconbtn" tabindex="-1"
                                     @click="removePayment(i)"><i data-lucide="x"></i></button>
                         </li>

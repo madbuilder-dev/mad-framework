@@ -230,7 +230,6 @@
 
     $variantClass = $variant ? ' mad-display-field-' . $variant : '';
     $_plain  = $html ? trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($rawValue), ENT_QUOTES, 'UTF-8'))) : $rawValue;
-    $copyVal = htmlspecialchars($_plain, ENT_QUOTES);
     $_dimStyle = \Mad\Support\CssUnits::dim($width ?? '', $maxWidth ?? '', $labelGap ?? '') . \Mad\Support\CssUnits::labelStyle($labelColor ?? '', $labelSize ?? '', $labelWeight ?? '', $labelItalic ?? false) . \Mad\Support\CssUnits::inputStyle('', $inputColor ?? '', $inputWeight ?? '', $inputItalic ?? false);
 @endphp
 @if($hideEmpty && $isEmpty)
@@ -245,7 +244,7 @@
         <span class="mad-display-field-label">{!! $label !!}</span>
         @if($copyable && !$isEmpty)
             <button type="button" class="mad-display-field-copy" title="{{ mad_t('mad.ui.copy') }}"
-                onclick="navigator.clipboard.writeText('{{ $copyVal }}');var _b=this;_b.classList.add('mad-display-field-copied');setTimeout(function(){_b.classList.remove('mad-display-field-copied')},1500)">
+                onclick="navigator.clipboard.writeText({!! \Mad\View\PhpLiteral::jsInAttr((string) $_plain) !!});var _b=this;_b.classList.add('mad-display-field-copied');setTimeout(function(){_b.classList.remove('mad-display-field-copied')},1500)">
                 <i data-lucide="copy" style="width:12px;height:12px;"></i>
             </button>
         @endif

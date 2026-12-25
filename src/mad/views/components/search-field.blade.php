@@ -48,7 +48,7 @@
                 class="mad-search-clear"
                 x-show="{{ $alpineId }}"
                 x-cloak
-                @click="{{ $alpineId }} = ''; document.getElementById('{{ $id }}').dispatchEvent(new Event('input', {bubbles:true}))">
+                @click="{{ $alpineId }} = ''; document.getElementById({!! \Mad\View\PhpLiteral::jsInAttr((string) $id) !!}).dispatchEvent(new Event('input', {bubbles:true}))">
             <i data-lucide="x" style="width:13px;height:13px;"></i>
         </button>
     </div>

@@ -72,7 +72,7 @@
               initialValue embutido no HTML da linha: reaberto antes de a resposta
               do salvamento anterior chegar, ele mostrava a data antiga; depois de
               um Esc, a data digitada e descartada. --}}
-         x-effect="isEditing({{ $dpRowJs }},'{{ $col->field }}') && setValue(editValue)"
+         x-effect="isEditing({{ $dpRowJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!}) && setValue(editValue)"
          @keydown.escape.window="close()"
          @click.outside="close()">
         <input id="{{ $eid }}" type="text" autocomplete="off" inputmode="numeric"
@@ -108,7 +108,7 @@
               initialValue embutido no HTML da linha: reaberto antes de a resposta
               do salvamento anterior chegar, ele mostrava a data antiga; depois de
               um Esc, a data digitada e descartada. --}}
-         x-effect="isEditing({{ $dpRowJs }},'{{ $col->field }}') && setValue(editValue)"
+         x-effect="isEditing({{ $dpRowJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!}) && setValue(editValue)"
          @keydown.escape.window="close()"
          @click.outside="close()">
         <input id="{{ $eid }}" type="text" autocomplete="off" inputmode="numeric"

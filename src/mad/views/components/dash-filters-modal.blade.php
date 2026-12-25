@@ -17,8 +17,8 @@
     $btnLabel    = $totalActive > 0
         ? mad_t('mad.dashf.filters_with_count', ['n' => $totalActive])
         : mad_t('mad.dashf.filters');
-    $openAttr    = 'onclick="Mad.openModal(\'' . $modalName . '\')"';
-    $closeAttr   = 'onclick="Mad.closeModal(\'' . $modalName . '\')"';
+    $openAttr    = 'onclick="Mad.openModal(' . \Mad\View\PhpLiteral::jsInAttr((string) $modalName) . ')"';
+    $closeAttr   = 'onclick="Mad.closeModal(' . \Mad\View\PhpLiteral::jsInAttr((string) $modalName) . ')"';
 
     // Layout custom — renderiza inner cru
     $layout   = $wrapper['layout'] ?? 'auto';

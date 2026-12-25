@@ -7824,6 +7824,9 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             $this->_afterReturnLoad();
         }
         $this->_loadIfDeferred();
+        if ($this->_drawnForRowCount()) {
+            throw new RowCountDone();
+        }
 
         $columns = $this->_effectiveColumns();
         $this->_detectRenderFields($columns);
@@ -7846,9 +7849,6 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             // <mad-grid model> em variáveis e um 'rowHighlights' cru (sem os
             // métodos resolvidos) passaria por cima destas regras.
             'rowHighlightRules' => $this->_effectiveRowHighlights(),
-            // <mad-row-expand>: o chevron de cada linha (null = sem coluna).
-            // Nome próprio pelo mesmo motivo do rowHighlightRules.
-            'rowExpandAction' => $this->_effectiveRowExpand(),
             'totals'       => $window !== null ? $window['totals'] : $this->_footerTotals($columns),
             'totalsPageOnly' => $window !== null ? [] : $this->_totalsPageOnly,
             'groupData'    => $window !== null ? [] : $this->_computeGroupData($columns),
@@ -7892,7 +7892,12 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             'cardDefault'  => false,
             'cardBelow'    => 0,
             'cardCols'     => '',
-        ] + $this->_selectionViewData() + $this->_rowLookViewData() + $this->_reorderViewData() + $this->_savedViewsViewData() + $this->_rememberViewData()];
+        ] + $this->_selectionViewData() + $this->_rowLookViewData() + $this->_reorderViewData() + $this->_savedViewsViewData() + $this->_rememberViewData() + [
+            // <mad-row-expand>: o chevron de cada linha (null = sem coluna). Nome
+            // próprio pelo mesmo motivo do rowHighlightRules. Por último: contar
+            // abre a tela de dentro, e tudo desta listagem já está lido.
+            'rowExpandAction' => $this->_countedRowExpand($this->_rows),
+        ]];
     }
 
     // ── Inline grid (<mad-grid self>) ─────────────────────────────────────
@@ -8122,6 +8127,9 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             // também só chega AQUI.
             $this->_buildRows($columns);
         }
+        if ($this->_drawnForRowCount()) {
+            return '';
+        }
         $colsConfig = static::_colsClientConfig($columns);
 
         $this->_fillExportMeta();
@@ -8145,9 +8153,6 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             // <mad-grid model> em variáveis e um 'rowHighlights' cru (sem os
             // métodos resolvidos) passaria por cima destas regras.
             'rowHighlightRules' => $this->_effectiveRowHighlights(),
-            // <mad-row-expand>: o chevron de cada linha (null = sem coluna).
-            // Nome próprio pelo mesmo motivo do rowHighlightRules.
-            'rowExpandAction' => $this->_effectiveRowExpand(),
             'totals'       => $window !== null ? $window['totals'] : $this->_footerTotals($columns),
             'totalsPageOnly' => $window !== null ? [] : $this->_totalsPageOnly,
             'groupData'    => $window !== null ? [] : $this->_computeGroupData($columns),
@@ -8199,7 +8204,12 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             'cardDefault'  => $this->_inlineConfig['cardDefault'] ?? false,
             'cardBelow'    => max(0, (int) ($this->_inlineConfig['cardBelow'] ?? 0)),
             'cardCols'     => $this->_inlineConfig['cardCols'] ?? '',
-        ] + $this->_selectionViewData() + $this->_rowLookViewData() + $this->_reorderViewData() + $this->_savedViewsViewData() + $this->_rememberViewData());
+        ] + $this->_selectionViewData() + $this->_rowLookViewData() + $this->_reorderViewData() + $this->_savedViewsViewData() + $this->_rememberViewData() + [
+            // <mad-row-expand>: o chevron de cada linha (null = sem coluna). Nome
+            // próprio pelo mesmo motivo do rowHighlightRules. Por último: contar
+            // abre a tela de dentro, e tudo desta listagem já está lido.
+            'rowExpandAction' => $this->_countedRowExpand($this->_rows),
+        ]);
     }
 
     /**
@@ -9011,6 +9021,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
      *         'header'     => 'row',                      // row | compact | title | full
      *         'label'      => 'Pedidos',
      *         'when'       => ['field' => 'ativo', 'op' => 'eq', 'value' => '1'],  // ou 'metodo'
+     *         'showCount'  => true,                       // quantos registros a filha tem na linha
      *     ];
      *
      * [] = sem linha expansível.
@@ -9070,8 +9081,136 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             fn ($v) => $v !== ''
         ));
         $act->forward((array) ($cfg['navForward'] ?? []));
+        // show-count (fórum #659): lista vazia = ligado, ainda sem contar.
+        $act->rowCounts = !empty($cfg['showCount']) ? [] : null;
 
         return $act->resolveIn(...$hosts);
+    }
+
+    /**
+     * O chevron com a quantidade de registros da tela de dentro em cada uma
+     * destas linhas (`show-count`, fórum #659). Com a opção desligada é o mesmo
+     * de _effectiveRowExpand(), sem consulta nenhuma.
+     *
+     * @param list<array<string, mixed>> $rows
+     */
+    protected function _countedRowExpand(array $rows): ?GridAction
+    {
+        $act = $this->_effectiveRowExpand();
+        if ($act?->rowCounts !== null) {
+            RowCount::fill($act, $rows, $this->rowIdField());
+        }
+
+        return $act;
+    }
+
+    /**
+     * Quantos registros a tela da linha expansível tem AGORA nesta linha. O
+     * navegador pede depois que algo foi incluído ou excluído lá dentro: só o
+     * número muda, a listagem não recarrega.
+     *
+     * O id vem do navegador: linha que não existe e linha que esta listagem não
+     * mostra para a pessoa recebem a mesma resposta, sem número. Sempre há uma
+     * op: resposta sem nenhuma faria o canal redesenhar a listagem.
+     */
+    public function onMadRowCount(mixed $id = null): \Mad\Http\MadResponse
+    {
+        $this->_skipFullRender = true;
+        $known = (is_int($id) || is_string($id)) && (string) $id !== '';
+        $act   = $row = $count = null;
+        if ($known) {
+            // Lido no servidor: a opção desligada não responde.
+            $grid = $this->_gridRowConfig();
+            $cfg  = (array) ($grid !== [] ? ($grid['rowExpand'] ?? []) : $this->rowExpand());
+            $act  = empty($cfg['showCount']) ? null : static::_rowExpandFromConfig($cfg, $this->_permOwnerClass(), $this->_actionHosts());
+            $row  = $act !== null ? $this->_rowForCount($id) : null;
+        }
+        $shown = $row !== null && $act->isVisible($row);
+        if ($shown) {
+            RowCount::fill($act, [$row], $this->rowIdField());
+            $count = $act->rowCount($row[$this->rowIdField()] ?? $id);
+        }
+
+        $resp        = new \Mad\Http\MadResponse();
+        $resp->ops[] = [
+            'op'    => 'row_count',
+            'rowId' => $known ? static::class . '_' . $id : '',
+            'count' => $count,
+            'text'  => $count !== null ? RowCount::text($count) : '',
+            'label' => $shown ? RowCount::label($act->label, $count) : '',
+        ];
+
+        return $resp;
+    }
+
+    /** A linha `$id` como a listagem a mostra, ou null se ela não a mostra. */
+    private function _rowForCount(int|string $id): ?array
+    {
+        $key = $this->rowIdField();
+        // Consulta própria (`query()`): só ela sabe o que a pessoa vê, e vale o
+        // que está na página.
+        if ((new \ReflectionMethod($this, 'query'))->getDeclaringClass()->getName() !== self::class) {
+            $this->loadData();
+            foreach ($this->_rows as $row) {
+                if ((string) ($row[$key] ?? $row['id'] ?? '') === (string) $id) {
+                    return $row;
+                }
+            }
+
+            return null;
+        }
+
+        $record = $this->_visibleRecord($id);
+        if ($record === null) {
+            return null;
+        }
+        $columns = $this->_actionColumns();
+        $this->_detectRenderFields($columns);
+
+        return static::_singleRowData($this, $record, $id, $columns, '');
+    }
+
+    /** O desenho da listagem na contagem da linha expansível: chegou até aqui, a consulta vale. */
+    private function _drawnForRowCount(): bool
+    {
+        $probe = RowCountProbe::active();
+        if ($probe === null || !$probe->isScreen($this)) {
+            return false;
+        }
+        if ($this->_isDeferred() || $this->_filterMissing || !$this->_dataLoaded) {
+            $probe->refuse('a tela abre vazia, à espera de um filtro');
+        }
+        if ($this->rememberFilters) {
+            $probe->refuse('a tela lembra o último filtro do usuário');
+        }
+        $probe->drawn();
+
+        return true;
+    }
+
+    /** A consulta que contaria o total desta listagem, sem executar (a mesma do _runQuery()). */
+    private function _captureForRowCount(RowCountProbe $probe): void
+    {
+        $this->_rows     = [];
+        $this->_rawItems = [];
+        $this->_total    = 0;
+        if (!$probe->isScreen($this)) {
+            return;   // outra grade dentro da tela
+        }
+        if (empty($this->model) && !$this->_usesSource()) {
+            $probe->refuse('a listagem não tem consulta padrão');
+        }
+
+        $q = $this->_buildQuery();
+        if ($this->searchQuery) { ($this->searchQuery)($q); }
+        $base = clone ($q instanceof \Illuminate\Database\Eloquent\Builder ? $q->toBase() : $this->_queryBuilder($q));
+        $base->applyBeforeQueryCallbacks();
+        $base->orders            = null;
+        $base->bindings['order'] = [];
+        if ($this->_onSearchFailed) {
+            $probe->refuse('o filtro da tela falhou');
+        }
+        $probe->capture($base, $this->perPage > 0 ? null : max(0, min($this->reportMaxRows ?: 500, 500)));
     }
 
     // ── Destaque da linha por condição (<mad-row-highlights>) ─────────────
@@ -9304,6 +9443,12 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         // a chave da quebra nao seria materializada na primeira carga.
         if (! $this->_renderFieldsDetected) {
             $this->_detectRenderFields($this->_effectiveColumns());
+        }
+
+        // Contagem da linha expansível (fórum #659): a consulta é entregue, não executada.
+        if (($probe = RowCountProbe::active()) !== null) {
+            $this->_captureForRowCount($probe);
+            return;
         }
 
         try {
@@ -12755,6 +12900,73 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
     }
 
     /**
+     * Os dados de UMA linha a partir do registro, como o loadData() os
+     * montaria: decoração da tela, campos de relação, colunas calculadas.
+     *
+     * @param GridColumn[] $columns
+     * @return array<string, mixed>
+     */
+    private static function _singleRowData(MadDataGrid $grid, object $record, int|string $id, array $columns, string $detailMask): array
+    {
+        // Decoração da linha — o gancho que devolve ao `manageRow` as colunas
+        // que só existem em PHP (ver `decorateRow()`).
+        $decorated = $grid->decorateRow($record);
+        // O hook normalmente devolve o PRÓPRIO registro (decorado in-place): só
+        // o objeto volta para `$record`, porque o resto do método navega
+        // relações por ele (`render()`, `evaluate`, `getKey()`). Um hook que
+        // devolva array de atributos tem a palavra final sobre o que veio do
+        // banco — é o que ele acabou de calcular —, mas não substitui o
+        // registro.
+        if (is_object($decorated)) {
+            $record = $decorated;
+        }
+
+        $row = $record->toArray();
+        // Listagem por `sourceQuery()`: as colunas extras da consulta (join,
+        // calculadas) entram na linha, como no carregamento (fw#511).
+        if (($sourceRow = $grid->_sourceRow($id)) !== null) {
+            $row = $sourceRow + $row;
+        }
+        if (is_array($decorated)) {
+            $row = $decorated + $row;
+        }
+
+        // Resolve campos de relacionamento {relacao->campo}
+        if (!empty($grid->_renderFields)) {
+            $hasRender = method_exists($record, 'render');
+            foreach ($grid->_renderFields as $field => $pattern) {
+                try {
+                    // render() quando o objeto expõe; Eloquent: traversa {relacao->campo} (lazy-load).
+                    $row[$field] = $hasRender
+                        ? $record->render($pattern)
+                        : GridRenderHelpers::resolveTemplate($pattern, $record, $row);
+                } catch (\Throwable $e) { $row[$field] = ''; }
+            }
+        }
+
+        // Resolve evaluate columns
+        foreach ($columns as $col) {
+            if ($col->evaluate !== '') {
+                $row[$col->field] = static::_computeEvaluate($col->evaluate, $record, $row);
+            }
+        }
+
+        $row = \Mad\Security\RecordOutput::blank($row, $record, \Mad\Security\RecordOutput::guardedFields($grid->_columnFields));
+
+        // Mantem ref ao registro para callables de when/disabled/transform navegarem relacoes
+        $row['__record'] = $record;
+
+        // row-detail: a 2ª linha descritiva precisa ser recalculada aqui — o
+        // manage_row não passa pelo loadData(), que é onde ela é materializada.
+        // A máscara vem do config inline da sessão (prop protegida não viaja).
+        if ($detailMask !== '') {
+            $row['__detail'] = static::_renderMask($detailMask, $row);
+        }
+
+        return $row;
+    }
+
+    /**
      * A linha do `manageRow()` em partes: a <tr>, o cartão (com card view) e
      * as classes de largura de cada <th> para a página só com esta linha
      * (GridColumn::thShapeClass, na ordem das colunas visíveis). A grade
@@ -12842,61 +13054,8 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             return ['row' => '', 'card' => '', 'heads' => []];
         }
 
-        // Decoração da linha — o gancho que devolve ao `manageRow` as colunas
-        // que só existem em PHP (ver `decorateRow()`).
-        $decorated = $grid->decorateRow($record);
-        // O hook normalmente devolve o PRÓPRIO registro (decorado in-place): só
-        // o objeto volta para `$record`, porque o resto do método navega
-        // relações por ele (`render()`, `evaluate`, `getKey()`). Um hook que
-        // devolva array de atributos tem a palavra final sobre o que veio do
-        // banco — é o que ele acabou de calcular —, mas não substitui o
-        // registro.
-        if (is_object($decorated)) {
-            $record = $decorated;
-        }
-
-        $row = $record->toArray();
-        // Listagem por `sourceQuery()`: as colunas extras da consulta (join,
-        // calculadas) entram na linha, como no carregamento (fw#511).
-        if (($sourceRow = $grid->_sourceRow($id)) !== null) {
-            $row = $sourceRow + $row;
-        }
-        if (is_array($decorated)) {
-            $row = $decorated + $row;
-        }
-
-        // Resolve campos de relacionamento {relacao->campo}
-        if (!empty($grid->_renderFields)) {
-            $hasRender = method_exists($record, 'render');
-            foreach ($grid->_renderFields as $field => $pattern) {
-                try {
-                    // render() quando o objeto expõe; Eloquent: traversa {relacao->campo} (lazy-load).
-                    $row[$field] = $hasRender
-                        ? $record->render($pattern)
-                        : GridRenderHelpers::resolveTemplate($pattern, $record, $row);
-                } catch (\Throwable $e) { $row[$field] = ''; }
-            }
-        }
-
-        // Resolve evaluate columns
-        foreach ($columns as $col) {
-            if ($col->evaluate !== '') {
-                $row[$col->field] = static::_computeEvaluate($col->evaluate, $record, $row);
-            }
-        }
-
-        $row = \Mad\Security\RecordOutput::blank($row, $record, \Mad\Security\RecordOutput::guardedFields($grid->_columnFields));
-
-        // Mantem ref ao registro para callables de when/disabled/transform navegarem relacoes
-        $row['__record'] = $record;
-
-        // row-detail: a 2ª linha descritiva precisa ser recalculada aqui — o
-        // manage_row não passa pelo loadData(), que é onde ela é materializada.
-        // A máscara vem do config inline da sessão (prop protegida não viaja).
-        $detailMask = (string) ($cfg['rowDetail'] ?? '');
-        if ($detailMask !== '') {
-            $row['__detail'] = static::_renderMask($detailMask, $row);
-        }
+        $row    = static::_singleRowData($grid, $record, $id, $columns, (string) ($cfg['rowDetail'] ?? ''));
+        $record = $row['__record'];
 
         // NOTA: display-condition e transform callbacks acessam relacoes via
         // lazy-load do Eloquent — sem necessidade de transacao aberta.
@@ -12920,7 +13079,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         $rowHighlight = static::rowHighlightFor($grid->_effectiveRowHighlights(), $row);
 
         // <mad-row-expand>: a linha redesenhada mantém a célula do chevron.
-        $rowExpand = $grid->_effectiveRowExpand();
+        $rowExpand = $grid->_countedRowExpand([$row]);
 
         $rowHtml = static::_buildRowHtml(
             $row, $rowId, $_rowPrefix,

@@ -27,7 +27,7 @@
     $help = is_string($help) && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $help) ? $help : '';
 @endphp
 <div x-data="{ open: false }"
-     @maddrawer.window="$event.detail.name === '{{ $name }}' && (open = $event.detail.action === 'open')"
+     @maddrawer.window="$event.detail.name === {!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!} && (open = $event.detail.action === 'open')"
      x-cloak>
     {{-- Teleport overlay pra body — escapa de containing blocks (transform/filter/contain
          em ancestrais) que prendem position:fixed dentro do <mad-page-content>.        --}}
@@ -80,7 +80,7 @@
                                     @if($confirmClose)
                                     @click="MadOverlayEsc.dismiss($el.closest('[data-mad-overlay]'))"
                                     @else
-                                    @click="open = false; $dispatch('maddrawer', { name: '{{ $name }}', action: 'close' })"
+                                    @click="open = false; $dispatch('maddrawer', { name: {!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!}, action: 'close' })"
                                     @endif>
                                 <i data-lucide="x" style="width:16px;height:16px;"></i>
                             </button>
@@ -108,7 +108,7 @@
                                     @if($confirmClose)
                                     @click="MadOverlayEsc.dismiss($el.closest('[data-mad-overlay]'))"
                                     @else
-                                    @click="open = false; $dispatch('maddrawer', { name: '{{ $name }}', action: 'close' })"
+                                    @click="open = false; $dispatch('maddrawer', { name: {!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!}, action: 'close' })"
                                     @endif>
                                 <i data-lucide="x" style="width:16px;height:16px;"></i>
                             </button>

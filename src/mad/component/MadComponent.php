@@ -457,48 +457,7 @@ abstract class MadComponent
                 $this->_rowAttach = true;
             }
 
-            // Merge $_REQUEST para garantir que mount() tenha acesso aos dados
-            // do request independente do caminho de entrada (Mad.go, Mad.get, direto)
-            $params = array_merge($_REQUEST, $params);
-
-            // Extrai _forward_param_* do request e propaga via MadAction
-            // sem o que só o servidor define nesta tela.
-            [$forwardParams, $cleanParams] = array_map(static::_withoutServerOnly(...), \Mad\Http\RequestParams::split($params));
-            if (!empty($forwardParams)) {
-                MadAction::setForwardParams($forwardParams);
-                $this->_forwardParams = $forwardParams;
-                // Merge forward params (sem prefixo) para o mount() ter acesso
-                $cleanParams = array_merge($forwardParams, $cleanParams);
-            }
-
-            // Origem "Sem resultados → Cadastrar novo": só este caminho precisa
-            // capturar. Os outros call sites de mount() (MadResponse::teleport,
-            // MadBlade::component, MadSitePage) embutem o componente sem chrome
-            // de overlay e sem a query string do Mad.go — não há combo para onde
-            // voltar.
-            $this->_captureComboOrigin($cleanParams);
-
-            // O que o mount() ou o método de abertura oferecer ao navegador
-            // fora do render (um MadConfirm com campos) é declarado no
-            // formulário desta tela.
-            \Mad\Form\MadFormRegistry::actingComponent($this);
-
-            // Ação "Visualizar" da listagem (fórum #351): o registro abre só
-            // para leitura. Ligado antes do mount, o onEdit da tela já o vê.
-            if (!empty($cleanParams[\Mad\Form\ViewOnly::PARAM])) {
-                $this->_viewOnly = true;
-            }
-
-            if (!$this->_mounted) {
-                $this->boot();
-                $this->_resolveAndCall('mount', $cleanParams);
-                $this->_mounted = true;
-                // "Duplicar selecionados" com open-form (fórum #303): a cópia
-                // chega pronta e a tela abre como cadastro novo, preenchido.
-                if (is_string($cleanParams[\Mad\Form\MadFormCopy::PARAM] ?? null)) {
-                    $this->_applyFormCopy($cleanParams[\Mad\Form\MadFormCopy::PARAM]);
-                }
-            }
+            $cleanParams = $this->_openWith($params);
 
             $method = $cleanParams['method'] ?? null;
             if (is_string($method) && $method !== '' && $method !== 'show' && is_callable([$this, $method])
@@ -557,18 +516,94 @@ abstract class MadComponent
                 return;
             }
 
-            $this->_applyComboOriginPrefill($cleanParams);
-            $this->_applyUnitProfilePrefill($cleanParams);
-            $this->_offerForwardParams();
-            if ($this->_viewOnly) {
-                $this->viewOnly();
-            }
+            $this->_prepareScreen($cleanParams);
             $this->_echoRendered();
 
         } catch (\Throwable $e) {
             $this->_renderFailure = $e;
             $this->_renderError($e);
         }
+    }
+
+    /**
+     * A montagem da abertura: separa os parâmetros, roda o boot() e o mount().
+     *
+     * @return array<int|string, mixed> os parâmetros como o mount() os recebeu
+     */
+    private function _openWith(array $params): array
+    {
+        // Merge $_REQUEST para garantir que mount() tenha acesso aos dados
+        // do request independente do caminho de entrada (Mad.go, Mad.get, direto)
+        $params = array_merge($_REQUEST, $params);
+
+        // Extrai _forward_param_* do request e propaga via MadAction
+        // sem o que só o servidor define nesta tela.
+        [$forwardParams, $cleanParams] = array_map(static::_withoutServerOnly(...), \Mad\Http\RequestParams::split($params));
+        if (!empty($forwardParams)) {
+            MadAction::setForwardParams($forwardParams);
+            $this->_forwardParams = $forwardParams;
+            // Merge forward params (sem prefixo) para o mount() ter acesso
+            $cleanParams = array_merge($forwardParams, $cleanParams);
+        }
+
+        // Origem "Sem resultados → Cadastrar novo": só este caminho precisa
+        // capturar. Os outros call sites de mount() (MadResponse::teleport,
+        // MadBlade::component, MadSitePage) embutem o componente sem chrome
+        // de overlay e sem a query string do Mad.go — não há combo para onde
+        // voltar.
+        $this->_captureComboOrigin($cleanParams);
+
+        // O que o mount() ou o método de abertura oferecer ao navegador
+        // fora do render (um MadConfirm com campos) é declarado no
+        // formulário desta tela.
+        \Mad\Form\MadFormRegistry::actingComponent($this);
+
+        // Ação "Visualizar" da listagem (fórum #351): o registro abre só
+        // para leitura. Ligado antes do mount, o onEdit da tela já o vê.
+        if (!empty($cleanParams[\Mad\Form\ViewOnly::PARAM])) {
+            $this->_viewOnly = true;
+        }
+
+        if (!$this->_mounted) {
+            $this->boot();
+            $this->_resolveAndCall('mount', $cleanParams);
+            $this->_mounted = true;
+            // "Duplicar selecionados" com open-form (fórum #303): a cópia
+            // chega pronta e a tela abre como cadastro novo, preenchido.
+            if (is_string($cleanParams[\Mad\Form\MadFormCopy::PARAM] ?? null)) {
+                $this->_applyFormCopy($cleanParams[\Mad\Form\MadFormCopy::PARAM]);
+            }
+        }
+
+        return $cleanParams;
+    }
+
+    /** O que a abertura sem método de entrada aplica entre o mount() e o desenho. */
+    private function _prepareScreen(array $cleanParams): void
+    {
+        $this->_applyComboOriginPrefill($cleanParams);
+        $this->_applyUnitProfilePrefill($cleanParams);
+        $this->_offerForwardParams();
+        if ($this->_viewOnly) {
+            $this->viewOnly();
+        }
+    }
+
+    /**
+     * A mesma abertura do show() numa linha expansível, para um HTML que NÃO vai
+     * ao navegador: a listagem de fora conta quantos registros esta tela
+     * mostraria (fórum #659).
+     *
+     * Não passa pelo _wrapRenderedHtml(), que é onde o desenho vira o que o
+     * formulário entregou: quem chama declara o descarte com _renderDiscarded([]).
+     *
+     * @internal {@see \Mad\Grid\RowCountProbe}
+     */
+    public function _openDiscarded(array $params): void
+    {
+        $this->_rowAttach = true;
+        $this->_prepareScreen($this->_openWith($params));
+        $this->render();
     }
 
     /**

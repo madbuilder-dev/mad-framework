@@ -203,16 +203,22 @@ class MadAction
              . "'," . $params . ",'" . addslashes($this->webUrl()) . "')";
     }
 
+    /** Texto dentro de aspas simples no JS: o escape do {@see js()}, mais a quebra de linha. */
+    private function jsText(string $text): string
+    {
+        return strtr(addslashes($text), ["\n" => '\\n', "\r" => '\\r']);
+    }
+
     /** JS para chamada parcial via Mad.get() (modal/drawer). */
     public function jsGet(): string
     {
         if ($this->isDocument()) {
             return $this->jsDocument();
         }
-        $classMethod = $this->class . '@' . $this->method;
+        $classMethod = $this->jsText($this->class . '@' . $this->method);
         $paramsJson  = $this->paramsToJsObject($this->allParams());
         $web = $this->webUrl();
-        $urlArg = $web !== null ? ", null, '" . addslashes($web) . "'" : '';
+        $urlArg = $web !== null ? ", null, '" . $this->jsText($web) . "'" : '';
         return "Mad.get('" . $classMethod . "', " . $paramsJson . $urlArg . ")";
     }
 
@@ -222,10 +228,10 @@ class MadAction
         if ($this->isDocument()) {
             return $this->jsDocument();
         }
-        $classMethod = $this->class . '@' . $this->method;
+        $classMethod = $this->jsText($this->class . '@' . $this->method);
         $paramsJson  = $this->paramsToJsObject($this->allParams());
         $web = $this->webUrl();
-        $urlArg = $web !== null ? ", '" . addslashes($web) . "'" : '';
+        $urlArg = $web !== null ? ", '" . $this->jsText($web) . "'" : '';
         return "Mad.overlay('" . $classMethod . "', " . $paramsJson . $urlArg . ")";
     }
 
@@ -244,11 +250,11 @@ class MadAction
         if ($this->isDocument()) {
             return $this->jsDocument();
         }
-        $classMethod = $this->class . '@' . $this->method;
+        $classMethod = $this->jsText($this->class . '@' . $this->method);
         $paramsJson  = $this->paramsToJsObject($this->allParams());
         $optsArg     = $opts !== [] ? ', ' . $this->paramsToJsObject($opts) : '';
         return "Mad.rowAttach(this, '" . $classMethod . "', " . $paramsJson
-             . ", '" . addslashes($this->webUrl()) . "'" . $optsArg . ")";
+             . ", '" . $this->jsText($this->webUrl()) . "'" . $optsArg . ")";
     }
 
     /**
@@ -364,7 +370,7 @@ class MadAction
         return [
             'class'  => $class,
             'method' => $method,
-            'url'    => self::to($class, $method, $placeholders)->url(),
+            'url'    => NavColumn::urlTemplate(self::to($class, $method, $placeholders)->url(), array_keys($placeholders)),
         ];
     }
 
@@ -407,6 +413,9 @@ class MadAction
      * Converte params para JS object literal sem aspas nas chaves.
      * Evita conflito de aspas duplas em atributos HTML.
      * Ex: {negociacao_id:401,id:42,nome:'João'}
+     *
+     * Chave que não é um nome simples do JS (`cod-contrato`, `cod contrato`: a
+     * coluna do banco no destino) vai entre aspas simples, como texto.
      */
     private function paramsToJsObject(array $params): string
     {
@@ -415,6 +424,9 @@ class MadAction
         }
         $pairs = [];
         foreach ($params as $k => $v) {
+            if (preg_match('/^(?:[A-Za-z_$][\w$]*|\d+)$/D', (string) $k) !== 1) {
+                $k = "'" . strtr((string) $k, ['\\' => '\\\\', "'" => "\\'", "\n" => '\\n', "\r" => '\\r']) . "'";
+            }
             if (is_numeric($v)) {
                 $pairs[] = $k . ':' . $v;
             } elseif (is_bool($v)) {

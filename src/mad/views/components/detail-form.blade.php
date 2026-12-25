@@ -743,7 +743,6 @@
 
     @php
         $dfOverlayName = 'df_' . $name;
-        $btnLabelJs    = htmlspecialchars($addLabel, ENT_QUOTES);
         // `width` do <mad-detail-form> vira a prop `size` do overlay: token do
         // mapa (sm|md|lg|xl|full) ou medida livre — x-drawer/x-modal já passam
         // por CssUnits::length e caem no default deles se a medida for inválida.
@@ -780,7 +779,7 @@
         </div>
         <div class="mad-df-form-actions">
             <button type="button" class="mad-btn mad-btn-primary" @click="addOrUpdate()">
-                <span x-text="(typeof editIndex!=='undefined' && editIndex >= 0) ? '{{ addslashes(mad_t('mad.ui.update')) }}' : '{{ $btnLabelJs }}'"></span>
+                <span x-text="(typeof editIndex!=='undefined' && editIndex >= 0) ? '{{ addslashes(mad_t('mad.ui.update')) }}' : {!! \Mad\View\PhpLiteral::jsInAttr((string) $addLabel) !!}"></span>
             </button>
             <button type="button" class="mad-btn mad-btn-ghost" @click="cancelEdit()">{!! __('mad.cancel') !!}</button>
         </div>
@@ -806,7 +805,7 @@
         </div>
         <div class="mad-df-form-actions">
             <button type="button" class="mad-btn mad-btn-primary" @click="addOrUpdate()">
-                <span x-text="(typeof editIndex!=='undefined' && editIndex >= 0) ? '{{ addslashes(mad_t('mad.ui.update')) }}' : '{{ $btnLabelJs }}'"></span>
+                <span x-text="(typeof editIndex!=='undefined' && editIndex >= 0) ? '{{ addslashes(mad_t('mad.ui.update')) }}' : {!! \Mad\View\PhpLiteral::jsInAttr((string) $addLabel) !!}"></span>
             </button>
             <button type="button" class="mad-btn mad-btn-ghost" @click="cancelEdit()">{!! __('mad.cancel') !!}</button>
         </div>
@@ -823,7 +822,7 @@
                     style="display:inline-flex;align-items:center;gap:6px;">
                 <i data-lucide="plus" style="width:14px;height:14px;" x-show="(typeof editIndex!=='undefined' && editIndex < 0)"></i>
                 <i data-lucide="check" style="width:14px;height:14px;" x-show="(typeof editIndex!=='undefined' && editIndex >= 0)" x-cloak></i>
-                <span x-text="(typeof editIndex!=='undefined' && editIndex >= 0) ? '{{ addslashes(mad_t('mad.ui.update')) }}' : '{{ $addLabel }}'"></span>
+                <span x-text="(typeof editIndex!=='undefined' && editIndex >= 0) ? '{{ addslashes(mad_t('mad.ui.update')) }}' : {!! \Mad\View\PhpLiteral::jsInAttr((string) $addLabel) !!}"></span>
             </button>
             <button type="button" class="mad-btn mad-btn-ghost" x-show="(typeof editIndex!=='undefined' && editIndex >= 0)" x-cloak
                     @click="cancelEdit()" style="display:inline-flex;align-items:center;gap:6px;">
@@ -906,7 +905,7 @@
                                     <button type="button"
                                             class="mad-dg-action-btn{{ $act->isPrimary ? ' mad-dg-action-primary' : '' }}{{ $act->isDanger ? ' mad-dg-action-danger' : '' }}"
                                             title="{{ $act->denyTitle() ?: $act->label }}"@if($act->permMode() === 'disable') aria-disabled="true" data-mad-deny @endif{!! $_dfCondAttr !!}
-                                            @click="callAction('{{ $act->method }}', row, idx)">
+                                            @click="callAction({!! \Mad\View\PhpLiteral::jsInAttr((string) $act->method) !!}, row, idx)">
                                         @if($act->icon)<i data-lucide="{{ $act->icon }}" style="width:14px;height:14px;"></i>@endif
                                     </button>
                                     @endif
@@ -1004,7 +1003,7 @@
                                 <label class="mad-toggle mad-toggle--sm mad-dg-switch" data-mad-no-row-click>
                                     <input type="checkbox" data-mad-df-switch aria-label="{{ trim(strip_tags((string) $col->label)) }}"
                                            :checked="(v => { if (v === true) return true; if (v === false || v === null || v === undefined || v === '') return false; const s = String(v).trim().toLowerCase(); if (s === {{ $_swOnLc }}) return true; if (s === {{ $_swOffLc }}) return false; return ['1','true','t','on','sim','s','yes','y'].includes(s); })({!! $_cv !!})"
-                                           @change="row['{{ $_ck }}'] = $event.target.checked ? {{ $_swOnJs }} : {{ $_swOffJs }}">
+                                           @change="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $_ck) !!}] = $event.target.checked ? {{ $_swOnJs }} : {{ $_swOffJs }}">
                                     <span class="mad-toggle-track"></span>
                                 </label>
                                 @elseif(! $_dfRead && $_dfCanEdit && $col->editable && $col->editMode === 'inline')
@@ -1013,16 +1012,16 @@
                                 <input type="text" inputmode="decimal" class="mad-input mad-dg-inline-input"
                                        :value="madNumFmt({!! $_cv !!} || 0, {{ $col->editDecimals }})"
                                        @focus="madSelectOnFocus($event)"
-                                       @blur="let v=madNumParse($event.target.value);$event.target.value=madNumFmt(v,{{ $col->editDecimals }});row['{{ $_ck }}']=v"
+                                       @blur="let v=madNumParse($event.target.value);$event.target.value=madNumFmt(v,{{ $col->editDecimals }});row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $_ck) !!}]=v"
                                        style="text-align:{{ $col->align }};">
                                 @elseif($col->editType === 'number')
                                 <input type="number" class="mad-input mad-dg-inline-input"
-                                       x-model="row['{{ $_ck }}']"
+                                       x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $_ck) !!}]"
                                        step="{{ $col->editDecimals > 0 ? '0.'.str_repeat('0', $col->editDecimals - 1).'1' : '1' }}"
                                        style="text-align:{{ $col->align }};">
                                 @else
                                 <input type="text" class="mad-input mad-dg-inline-input"
-                                       x-model="row['{{ $_ck }}']"
+                                       x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $_ck) !!}]"
                                        style="text-align:{{ $col->align }};">
                                 @endif
                                 @elseif($_cSrvFmt)
@@ -1066,7 +1065,7 @@
                                 {{-- Coluna sem formato, campo <mad-money-field>: o prefixo dele (fórum #570). --}}
                                 <span x-text="{!! $_dfMoneyJs($_cMoney, $_cv . ' || 0') !!}"></span>
                                 @elseif($col->isMoney)
-                                <span x-text="'{{ $col->moneyPrefix }} ' + madNumFmt({!! $_cv !!} || 0, {{ (int) ($_cDec ?? $col->moneyDecimals) }})"></span>
+                                <span x-text="{!! \Mad\View\PhpLiteral::jsInAttr($col->moneyPrefix . ' ') !!} + madNumFmt({!! $_cv !!} || 0, {{ (int) ($_cDec ?? $col->moneyDecimals) }})"></span>
                                 @elseif($col->isNumber)
                                 {{-- attr `num=`/`number=` — faltava aqui e caía no valor cru --}}
                                 <span x-text="madNumFmt({!! $_cv !!} || 0, {{ (int) ($_cDec ?? $col->numberDecimals) }})"></span>
@@ -1146,7 +1145,7 @@
                             } elseif (($_tMoney = $_dfInheritMoney($col)) !== null) {
                                 $_tot = $_dfMoneyJs($_tMoney, $_agg);   // dinheiro do campo (fórum #570)
                             } elseif ($col->isMoney) {
-                                $_tot = "'{$col->moneyPrefix} ' + madNumFmt({$_agg}, " . (int) ($_dfInheritDec($col) ?? $col->moneyDecimals) . ')';
+                                $_tot = \Mad\View\PhpLiteral::jsInAttr(html_entity_decode($col->moneyPrefix . ' ', ENT_QUOTES | ENT_HTML5, 'UTF-8')) . " + madNumFmt({$_agg}, " . (int) ($_dfInheritDec($col) ?? $col->moneyDecimals) . ')';
                             } elseif ($col->isNumber) {
                                 $_tot = "madNumFmt({$_agg}, " . (int) ($_dfInheritDec($col) ?? $col->numberDecimals) . ')';
                             } elseif ($col->builtinFormat !== '') {

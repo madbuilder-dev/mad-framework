@@ -541,20 +541,41 @@ class GridAction
      */
     public function getNavAttr(mixed $id, array $row = []): string
     {
+        $action = MadAction::to($this->navClass, $this->navMethod, $this->navRequest($id, $row));
+
+        // navRow → tela anexada à linha (quick-edit, ou o <mad-row-expand>)
+        if ($this->navRow) {
+            return $action->onRowAttach($this->navRowOpts);
+        }
+
+        // navDrawer forçado → sempre overlay
+        if ($this->navDrawer) {
+            return $action->onget();
+        }
+
+        // Auto-detect via MadAction (le wrapper da classe destino)
+        return $action->auto();
+    }
+
+    /**
+     * Os parâmetros com que a tela de destino abre para esta linha: `{campo}`
+     * vira o valor do registro.
+     *
+     * @return array<string, mixed>
+     */
+    public function navRequest(mixed $id, array $row = []): array
+    {
         // Resolve parâmetros: {campo} → valor do registro
         if (!empty($this->navParams)) {
             $params = [];
             foreach ($this->navParams as $key => $val) {
-                $params[$key] = preg_replace_callback('/\{(\w+)\}/', function ($m) use ($row, $id) {
-                    if (array_key_exists($m[1], $row)) {
-                        return (string)$row[$m[1]];
-                    }
-                    // `{id}` numa tabela cuja PK tem nome proprio (`codigo`,
-                    // `matricula`): a linha nao tem coluna `id`, mas o grid ja
-                    // resolveu o id da linha. Sem isto o navigate saia vazio e
-                    // o botao Editar abria o formulario em branco.
-                    return $m[1] === 'id' ? (string)$id : '';
-                }, $val);
+                // `{id}` numa tabela cuja PK tem nome proprio (`codigo`,
+                // `matricula`): a linha nao tem coluna `id`, mas o grid ja
+                // resolveu o id da linha. Sem isto o navigate saia vazio e
+                // o botao Editar abria o formulario em branco.
+                $params[$key] = is_array($val)
+                    ? array_map(static fn ($v) => \Mad\Ui\NavColumn::fill((string) $v, $row, $id), $val)
+                    : \Mad\Ui\NavColumn::fill((string) $val, $row, $id);
             }
         } else {
             $params = ['id' => (string)$id];
@@ -573,20 +594,22 @@ class GridAction
             }
         }
 
-        $action = MadAction::to($this->navClass, $this->navMethod, $params);
+        return $params;
+    }
 
-        // navRow → tela anexada à linha (quick-edit, ou o <mad-row-expand>)
-        if ($this->navRow) {
-            return $action->onRowAttach($this->navRowOpts);
-        }
+    /**
+     * Quantidade de registros da tela de dentro, por linha (`show-count` do
+     * <mad-row-expand>). null = a opção está desligada; linha ausente = o
+     * número não pôde ser garantido e não aparece.
+     *
+     * @var array<string, int>|null
+     */
+    public ?array $rowCounts = null;
 
-        // navDrawer forçado → sempre overlay
-        if ($this->navDrawer) {
-            return $action->onget();
-        }
-
-        // Auto-detect via MadAction (le wrapper da classe destino)
-        return $action->auto();
+    /** A quantidade desta linha; null = não mostrar número. */
+    public function rowCount(mixed $rowId): ?int
+    {
+        return is_scalar($rowId) ? ($this->rowCounts[(string) $rowId] ?? null) : null;
     }
 
     /** @var array<string, list<array{0: string, 1: bool}>|null> Parâmetros do método de destino, por "Classe::metodo". */

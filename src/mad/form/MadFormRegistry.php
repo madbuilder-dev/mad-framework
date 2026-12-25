@@ -1798,6 +1798,7 @@ class MadFormRegistry
                         'upper' => mb_strtoupper($value),
                         'lower' => mb_strtolower($value),
                         'title' => mb_convert_case(mb_strtolower($value), MB_CASE_TITLE, 'UTF-8'),
+                        'sentence' => \Mad\Support\SentenceCase::apply($value),
                         default => $value,
                     };
                 }

@@ -94,14 +94,14 @@
         </div>
         @elseif($eMode === 'click')
         <div class="mad-dg-edit-click" style="display:flex;align-items:center;gap:6px;">
-            <span x-show="!isEditing({{ $rowIdJs }},'{{ $col->field }}')" style="flex:1">{!! $rendered !!}</span>
+            <span x-show="!isEditing({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})" style="flex:1">{!! $rendered !!}</span>
             <button type="button" class="mad-dg-edit-btn"
-                    x-show="!isEditing({{ $rowIdJs }},'{{ $col->field }}')"
-                    @click="startEdit({{ $rowIdJs }},'{{ $col->field }}',{{ json_encode($editInitVal) }})"
+                    x-show="!isEditing({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})"
+                    @click="startEdit({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},{{ json_encode($editInitVal) }})"
                     title="{{ __('grid.edit') }}">
                 <i data-lucide="pencil" style="width:13px;height:13px;"></i>
             </button>
-            <div x-show="isEditing({{ $rowIdJs }},'{{ $col->field }}')" x-cloak style="flex:1">
+            <div x-show="isEditing({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})" x-cloak style="flex:1">
                 @include('components.data-grid-edit-cell', [
                     'col'                 => $col,
                     'cellVal'             => $cellVal,
@@ -113,11 +113,11 @@
         </div>
         @else
         <div class="mad-dg-edit-dblclick"
-             x-show="!isEditing({{ $rowIdJs }},'{{ $col->field }}')"
-             @dblclick="startEdit({{ $rowIdJs }},'{{ $col->field }}',{{ json_encode($editInitVal) }})"
+             x-show="!isEditing({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})"
+             @dblclick="startEdit({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},{{ json_encode($editInitVal) }})"
              title="{{ __('grid.edit') }}"
              style="min-height:18px;cursor:text;">{!! $rendered !== '' ? $rendered : '<span style="color:var(--mad-muted-fg);opacity:.5;font-size:11px;">' . e(mad_t('mad.ui.dblclick_to_edit')) . '</span>' !!}</div>
-        <div x-show="isEditing({{ $rowIdJs }},'{{ $col->field }}')" x-cloak>
+        <div x-show="isEditing({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})" x-cloak>
             @include('components.data-grid-edit-cell', [
                 'col'                 => $col,
                 'cellVal'             => $cellVal,

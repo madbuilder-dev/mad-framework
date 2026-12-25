@@ -356,7 +356,9 @@ class MadKanbanCompiler
                 foreach ($attrs as $key => $attr) {
                     $camel = self::kebabToCamel($key);
                     // Permite tudo, mas normaliza colorPath/subPath etc.
-                    $entry[$camel] = self::emit($attr);
+                    $entry[$camel] = $camel === 'target' && $attr['type'] === 'string'
+                        ? \Mad\Ui\NavColumn::phpText(html_entity_decode((string) $attr['value'], ENT_QUOTES | ENT_HTML5))
+                        : self::emit($attr);
                 }
                 if (!empty($entry)) {
                     $items[] = $entry;

@@ -59,7 +59,7 @@ class MadComponentHandler
         'onSearch', 'onSearchTerm', 'onPage', 'onPerPage', 'onSort',
         'onFilter', 'onClearFilter', 'onClearAllFilters', 'onColFilter', 'onClearColFilter',
         'onExportCSV', 'onExportXLSX', 'onExportPDF',
-        'onMadGridDelete', 'onMadGridDuplicate', 'onMadGridTotals', 'onInlineSave', 'onReorder', 'onGridWindow',
+        'onMadGridDelete', 'onMadGridDuplicate', 'onMadGridTotals', 'onMadRowCount', 'onInlineSave', 'onReorder', 'onGridWindow',
         'onBulkOpen', 'onBulkRun', 'onBulkStep', 'onBulkSelectAll', 'onSelect',
         'onCustomFilterApply', 'onCustomFilterRemove', 'onCustomFilterClear', 'onCustomFilterMatch', 'onCustomFilterCount',
         'onSavedFilterSave', 'onSavedFilterApply', 'onSavedFilterDelete', 'onSavedFilterDefault', 'onSavedFilterRename',

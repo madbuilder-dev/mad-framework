@@ -207,9 +207,9 @@
                 <div class="mad-signature-colors">
                     @foreach($penColors as $c)
                     <button type="button" class="mad-signature-color"
-                            :class="{ 'active': penColor === '{{ $c }}' }"
+                            :class="{ 'active': penColor === {!! \Mad\View\PhpLiteral::jsInAttr((string) $c) !!} }"
                             style="background:{{ $c }};"
-                            @click="setPenColor('{{ $c }}')"
+                            @click="setPenColor({!! \Mad\View\PhpLiteral::jsInAttr((string) $c) !!})"
                             title="{{ $c }}"></button>
                     @endforeach
                 </div>
@@ -217,8 +217,8 @@
                 <div class="mad-signature-widths">
                     @foreach($penWidths as $w)
                     <button type="button" class="mad-signature-width"
-                            :class="{ 'active': penWidth === {{ $w }} }"
-                            @click="setPenWidth({{ $w }})"
+                            :class="{ 'active': penWidth === {{ (int) $w }} }"
+                            @click="setPenWidth({{ (int) $w }})"
                             title="{{ mad_t('mad.ui.sig_thickness', ['w' => $w]) }}">
                         <span class="mad-signature-width-dot" style="width:{{ $w + 2 }}px;height:{{ $w + 2 }}px;"></span>
                     </button>
@@ -251,8 +251,8 @@
                 <div class="mad-signature-fonts">
                     @foreach($fonts as $f)
                     <div class="mad-signature-font-card"
-                         :class="{ 'active': selectedFont === '{{ $f }}' }"
-                         @click="selectFont('{{ $f }}')">
+                         :class="{ 'active': selectedFont === {!! \Mad\View\PhpLiteral::jsInAttr((string) $f) !!} }"
+                         @click="selectFont({!! \Mad\View\PhpLiteral::jsInAttr((string) $f) !!})">
                         <div class="mad-signature-font-card-preview"
                              style="font-family:'{{ $f }}',cursive;"
                              x-text="typedText || 'Assinatura'"></div>
@@ -264,9 +264,9 @@
                 <div class="mad-signature-type-colors">
                     @foreach($penColors as $c)
                     <button type="button" class="mad-signature-color"
-                            :class="{ 'active': penColor === '{{ $c }}' }"
+                            :class="{ 'active': penColor === {!! \Mad\View\PhpLiteral::jsInAttr((string) $c) !!} }"
                             style="background:{{ $c }};"
-                            @click="setPenColor('{{ $c }}')"
+                            @click="setPenColor({!! \Mad\View\PhpLiteral::jsInAttr((string) $c) !!})"
                             title="{{ $c }}"></button>
                     @endforeach
                 </div>
@@ -321,9 +321,9 @@
                 <div class="mad-signature-colors">
                     @foreach($penColors as $c)
                     <button type="button" class="mad-signature-color"
-                            :class="{ 'active': penColor === '{{ $c }}' }"
+                            :class="{ 'active': penColor === {!! \Mad\View\PhpLiteral::jsInAttr((string) $c) !!} }"
                             style="background:{{ $c }};"
-                            @click="setPenColor('{{ $c }}')"
+                            @click="setPenColor({!! \Mad\View\PhpLiteral::jsInAttr((string) $c) !!})"
                             title="{{ $c }}"></button>
                     @endforeach
                 </div>
@@ -331,8 +331,8 @@
                 <div class="mad-signature-widths">
                     @foreach($penWidths as $w)
                     <button type="button" class="mad-signature-width"
-                            :class="{ 'active': penWidth === {{ $w }} }"
-                            @click="setPenWidth({{ $w }})"
+                            :class="{ 'active': penWidth === {{ (int) $w }} }"
+                            @click="setPenWidth({{ (int) $w }})"
                             title="{{ mad_t('mad.ui.sig_thickness', ['w' => $w]) }}">
                         <span class="mad-signature-width-dot" style="width:{{ $w + 2 }}px;height:{{ $w + 2 }}px;"></span>
                     </button>

@@ -185,7 +185,7 @@ abstract class EChart extends BaseChart
         $suf = JsCode::text($this->sufix);
         $preHtml = JsCode::html($this->prefix);
         $sufHtml = JsCode::html($this->sufix);
-        $n   = $this->name;
+        $n   = \Mad\View\PhpLiteral::ident($this->name);
 
         if ($this->percentage) {
             $labelFmt   = JsCode::raw("function(p) { return p.name + ': ' + p.percent.toFixed(1) + '%'; }");
@@ -267,7 +267,7 @@ abstract class EChart extends BaseChart
         $fills          = $this->fillColors();
         $horizontal     = ($this->barDirection === 'horizontal');
         $hasTransformer = $this->hasDisplayTransformer();
-        $n              = $this->name;
+        $n              = \Mad\View\PhpLiteral::ident($this->name);
         $labelTexts     = [];
 
         if ($countGroups > 1) {
@@ -454,7 +454,7 @@ abstract class EChart extends BaseChart
      */
     private function buildPartsBar(array $categories, array $seriesData, array $labelTexts, bool $horizontal): array
     {
-        $n     = $this->name;
+        $n     = \Mad\View\PhpLiteral::ident($this->name);
         $total = 0.0;
         foreach ($seriesData as $d) {
             $total += (float) $d['value'];
@@ -535,7 +535,7 @@ abstract class EChart extends BaseChart
         $countGroups    = count($this->fieldGroup);
         $strokes        = $this->strokeColors();
         $hasTransformer = $this->hasDisplayTransformer();
-        $n              = $this->name;
+        $n              = \Mad\View\PhpLiteral::ident($this->name);
 
         if ($countGroups > 1) {
             // ── Multi-series ─────────────────────────────────────────────────
@@ -716,7 +716,7 @@ abstract class EChart extends BaseChart
         $suf = JsCode::text($this->sufix);
         $preHtml = JsCode::html($this->prefix);
         $sufHtml = JsCode::html($this->sufix);
-        $n   = $this->name;
+        $n   = \Mad\View\PhpLiteral::ident($this->name);
 
         [$seriesData, $hasTransformer] = $this->buildPieLikeData();
 
@@ -789,7 +789,7 @@ abstract class EChart extends BaseChart
         $suf = JsCode::text($this->sufix);
         $preHtml = JsCode::html($this->prefix);
         $sufHtml = JsCode::html($this->sufix);
-        $n   = $this->name;
+        $n   = \Mad\View\PhpLiteral::ident($this->name);
 
         [$seriesData, $hasTransformer] = $this->buildPieLikeData();
 
@@ -855,7 +855,7 @@ abstract class EChart extends BaseChart
         $countGroups    = count($this->fieldGroup);
         $strokes        = $this->strokeColors();
         $hasTransformer = $this->hasDisplayTransformer();
-        $n              = $this->name;
+        $n              = \Mad\View\PhpLiteral::ident($this->name);
 
         // Categorias → indicators; cada série → um polígono. Valores negativos
         // são CLAMPADOS em 0 (radar ECharts não tem eixo negativo) — o valor
@@ -1069,7 +1069,7 @@ abstract class EChart extends BaseChart
             $suf = JsCode::text($this->sufix);
             $preHtml = JsCode::html($this->prefix);
             $sufHtml = JsCode::html($this->sufix);
-            $n   = $this->name;
+            $n   = \Mad\View\PhpLiteral::ident($this->name);
             if ($this->hasDisplayTransformer()) {
                 // __dv é array FLAT (single-series) — vale só pra série 0 (bar);
                 // a linha (2ª métrica) mostra number_format do valor raw.

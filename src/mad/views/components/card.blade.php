@@ -22,6 +22,16 @@
     $__cardEsc = function ($v) {
         return $v instanceof \Illuminate\Contracts\Support\Htmlable ? $v->toHtml() : e($v);
     };
+    // Quebra de linha no TEXTO do rodapé vira linha na tela (fórum #638): só
+    // estilo, o texto segue escapado e nenhuma tag é montada. As pontas saem
+    // antes (o recuo de um atributo escrito em várias linhas não é quebra de
+    // quem escreveu). Htmlable fica de fora: a formatação do HTML dele viraria
+    // linha vazia. Sem quebra no meio, o HTML não muda.
+    $__cardFootStyle = '';
+    if (is_string($footer) && str_contains(trim($footer), "\n")) {
+        $footer = trim($footer);
+        $__cardFootStyle = ' style="white-space:pre-line"';
+    }
 @endphp
 
 <div class="mad-card {{ $class }}" @if($style) style="{{ $style }}" @endif{!! $attrs !== '' ? ' ' . $attrs : '' !!}>
@@ -38,6 +48,6 @@
     </div>
 
     @if($footer)
-        <div class="mad-card-footer">{!! $__cardEsc($footer) !!}</div>
+        <div class="mad-card-footer"{!! $__cardFootStyle !!}>{!! $__cardEsc($footer) !!}</div>
     @endif
 </div>

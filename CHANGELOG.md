@@ -12,6 +12,85 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.432.5] — 2026-12-24
+
+### Correções
+
+- **Botões que abrem outra tela:** quando o destino usa uma coluna com hífen, espaço ou acento no nome (`navigate="PedidoForm::onEdit({cod-pedido})"`), o registro certo volta a abrir. Na listagem ia o nome da coluna no lugar do valor, e no cadastro o botão só mostrava um aviso. Vale também para o quadro, o mapa, o menu da árvore e a lista de itens.
+
+## [5.432.4] — 2026-12-24
+
+### Correções
+
+- **Botão que abre em cortina:** ajuste.
+
+## [5.432.3] — 2026-12-24
+
+### Novidades
+
+- **Campos:** `force-case="sentence"` deixa só a primeira letra do texto em maiúscula e o resto em minúscula, enquanto a pessoa digita. Vale no campo Texto, inclusive dentro do Detail Form, na coluna de texto do Field List e na coluna da planilha. As outras opções não mudam.
+
+### Atenção
+
+- **Campos:** com `force-case="sentence"`, siglas e nomes no meio do texto também ficam em minúsculas: "Exame do SUS" vira "Exame do sus".
+
+## [5.432.2] — 2026-12-24
+
+### Novidades
+
+- **Card:** o Enter no Rodapé vira quebra de linha na tela, também no texto que vem do banco ou de uma tradução. O texto continua sendo só texto: tag HTML aparece escrita.
+
+### Atenção
+
+- **Card:** o rodapé que já tem quebra no meio do texto aparecia numa linha só e passa a aparecer em várias depois de publicar o app. Isso vale para o Enter que alguém já digitou no Rodapé, para o texto do código partido em linhas sem espaço no começo e para o texto que vem do banco ou de uma tradução.
+- **Card:** no texto escrito direto no Rodapé, a linha que começa com espaço continua junto da anterior. No texto que vem do banco ou de uma tradução, toda quebra vira linha.
+
+## [5.432.1] — 2026-12-24
+
+### Novidades
+
+- **Listagens:** a linha expansível (`<mad-row-expand>`) ganha `show-count`, que mostra ao lado da seta quantos registros há dentro de cada linha. Vem desligado; sem ele, a listagem fica como antes. Vale também nos cartões.
+- **Listagens:** sem registros, a seta fica apagada, mas continua abrindo, para cadastrar o primeiro por ali. Ao incluir ou excluir dentro da linha, só o número dela muda.
+- **Listagens:** o número só aparece quando é certo que bate com o que a tela de dentro mostra. Se ela busca dados no banco ao abrir, como o nome do cliente para o título, mande o dado pronto: `:params="['cliente_id' => '{id}', 'cliente_nome' => '{nome}']"`.
+- **Listagens:** a quantidade aparece em páginas de até 200 linhas. Quando a contagem demora, a página abre sem o número.
+
+## [5.432.0] — 2026-12-24
+
+### Novidades
+
+- **Acesso MCP:** em Meu perfil, aba Acesso MCP, você escolhe a validade do token (1, 30, 90 ou 365 dias) e vê quando cada um vence.
+
+## [5.431.29] — 2026-12-24
+
+### Correções
+
+- **Botão:** o link do WhatsApp com `{campo}` abre a conversa certa também quando o campo tem máscara de celular. O número vai só com dígitos, e a mensagem continua como foi escrita. Vale também para o item de menu, o callout e o menu de contexto da árvore.
+
+## [5.431.28] — 2026-12-24
+
+### Correções
+
+- Correção de segurança; atualize todos os aplicativos.
+
+## [5.431.27] — 2026-12-24
+
+### Correções
+
+- Campo de busca, botão Adicionar do Detail Form e botão Copiar: textos com apóstrofo ou & aparecem e são copiados do jeito certo.
+
+## [5.431.26] — 2026-12-24
+
+### Correções
+
+- Correção de segurança; atualize todos os aplicativos.
+
+## [5.431.21] — 2026-12-24
+
+### Correções
+
+- **Detail Form e Lista de itens:** numa tabela sem coluna de chave, o Salvar não apaga mais itens que a tela não mostrou. Se outra pessoa mudou os itens enquanto a tela estava aberta, a lista não é gravada e aparece um aviso para recarregar.
+- **Detail Form e Lista de itens:** quando as linhas não são gravadas, a tela mostra o aviso e deixa de mostrar junto a mensagem padrão de registro salvo. Mensagem escrita por você continua aparecendo.
+
 ## [5.431.15] — 2026-12-24
 
 ### Correções

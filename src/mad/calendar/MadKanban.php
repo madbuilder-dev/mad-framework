@@ -544,9 +544,10 @@ abstract class MadKanban extends MadComponent implements MadFilterable
             $argsRowPath = null;
             if (str_contains($target, '::')) {
                 [$cls, $methodPart] = explode('::', $target, 2);
-                if (preg_match('/^(\w+)\(\{(\w+)\}\)$/', $methodPart, $mm)) {
+                if (preg_match('/^(\w+)\((\{[^{}]+\})\)$/', $methodPart, $mm)
+                    && ($column = \Mad\Ui\NavColumn::name($mm[2])) !== null) {
                     $methodCall  = $mm[1];
-                    $argsRowPath = $mm[2];
+                    $argsRowPath = $column;
                 } else {
                     $methodCall = $methodPart;
                 }
@@ -2414,9 +2415,10 @@ abstract class MadKanban extends MadComponent implements MadFilterable
             $argsRowPath = null;
             if (str_contains($target, '::')) {
                 [$cls, $methodPart] = explode('::', $target, 2);
-                if (preg_match('/^(\w+)\(\{(\w+)\}\)$/', $methodPart, $mm)) {
+                if (preg_match('/^(\w+)\((\{[^{}]+\})\)$/', $methodPart, $mm)
+                    && ($column = \Mad\Ui\NavColumn::name($mm[2])) !== null) {
                     $methodCall  = $mm[1];
-                    $argsRowPath = $mm[2];
+                    $argsRowPath = $column;
                 } else {
                     $methodCall = $methodPart;
                 }
@@ -2439,7 +2441,7 @@ abstract class MadKanban extends MadComponent implements MadFilterable
             $attrs  = $drawer ? $action->onget() : $action->auto();
         } elseif ($method !== '') {
             $h     = htmlspecialchars($method, ENT_QUOTES);
-            $attrs = 'data-mad-click="' . $h . '(\'' . addslashes($sid) . '\')"';
+            $attrs = 'data-mad-click="' . $h . '(\'' . \Mad\View\PhpLiteral::jsText($sid) . '\')"';
             if ($confirm !== '') {
                 $attrs .= ' data-mad-confirm="' . htmlspecialchars($confirm, ENT_QUOTES) . '"';
             }

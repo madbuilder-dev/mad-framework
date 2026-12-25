@@ -237,7 +237,7 @@
     {!! \Mad\Support\FieldHint::line($name, $hint, $hasError ? $error : null) !!}
 </div>
 {{-- Modal de preview --}}
-<div x-data="madFilePreview('{{ $name }}')">
+<div x-data="madFilePreview({!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!})">
     <div class="mad-modal-overlay" x-show="open" x-transition.opacity
         @click.self="close()" style="z-index:1060;display:none;"
         x-effect="$el.style.display = open ? '' : 'none'">

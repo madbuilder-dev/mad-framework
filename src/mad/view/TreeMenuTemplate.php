@@ -124,7 +124,10 @@ final class TreeMenuTemplate
                     return self::field((string) $m[5], (string) $m[6], $values);
                 }
                 $tipo  = $m[1] ?? $m[3];
-                $valor = self::fillFields((string) ($m[2] ?? $m[4]), $values);
+                $link  = (string) ($m[2] ?? $m[4]);
+                $fill  = static fn (string $part): string => self::fillFields($part, $values);
+                $valor = \Mad\Ui\MadRecordLink::fillWhatsapp($link, static fn (string $k): ?string => $values[$k] ?? null, $fill)
+                    ?? $fill($link);
 
                 return self::safeUrl($valor) ? $valor : ($tipo === 'src' ? 'about:blank' : '#');
             },
@@ -234,7 +237,7 @@ final class TreeMenuTemplate
         $values['name']  = $label;
         $values['label'] = $label;
 
-        return $values;
+        return \Mad\Ui\NavColumn::treeValues($values);
     }
 
     private static function classifyTag(string $tag, bool $nested): string

@@ -29,8 +29,6 @@
     $createJson = htmlspecialchars(json_encode($create ? array_intersect_key($create, array_flip(['class', 'method', 'url', 'token'])) : null, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES);
     $createLabel = $create ? (string) ($create['label'] ?? mad_t('mad.ui.new')) : '';
     $createIcon  = $create ? ((string) ($create['icon'] ?? '') ?: 'plus') : '';
-    $safeValue = htmlspecialchars(addslashes((string)$value), ENT_QUOTES);
-    $safeText  = htmlspecialchars(addslashes((string)$text), ENT_QUOTES);
 
     // Em branco grava NULL (a chave de outra tabela nunca é ''): coluna
     // inteira recusava o '' e o salvar quebrava. empty-as="empty" = antigo.
@@ -43,7 +41,7 @@
 @endphp
 @php $_dimStyle = \Mad\Support\CssUnits::dim($width ?? '', $maxWidth ?? '', $labelGap ?? '') . \Mad\Support\CssUnits::labelStyle($labelColor ?? '', $labelSize ?? '', $labelWeight ?? '', $labelItalic ?? false) . \Mad\Support\CssUnits::inputStyle($inputBg ?? '', $inputColor ?? '', $inputWeight ?? '', $inputItalic ?? false, $inputBorderColor ?? '', $inputBorderWidth ?? '', $inputBorderSides ?? ''); @endphp
 <div class="mad-field mad-dbseek-field{{ $create ? ' mad-dbseek-has-create' : '' }}"
-     x-data="madDbSeek({ name: '{{ $name }}', value: '{{ $safeValue }}', text: '{{ $safeText }}', auxiliaries: {!! $auxJson !!}, create: {!! $createJson !!} })" @if($_dimStyle) style="{{ $_dimStyle }}" @endif>
+     x-data="madDbSeek({ name: {!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!}, value: {!! \Mad\View\PhpLiteral::jsInAttr((string) $value) !!}, text: {!! \Mad\View\PhpLiteral::jsInAttr((string) $text) !!}, auxiliaries: {!! $auxJson !!}, create: {!! $createJson !!} })" @if($_dimStyle) style="{{ $_dimStyle }}" @endif>
     @if($label)
         <label class="mad-label" for="{{ $id }}_display">{!! $label !!}{!! $reqStar !!}{!! \Mad\Support\FieldHint::icon($__hintTip) !!}</label>
     @else

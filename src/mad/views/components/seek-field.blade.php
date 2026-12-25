@@ -44,7 +44,7 @@
         <button
             type="button"
             class="mad-seek-btn"
-            @click="$dispatch('mad:seek', { name: '{{ $name }}', onSeek: '{{ $onSeek }}', el: $el })"
+            @click="$dispatch('mad:seek', { name: {!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!}, onSeek: {!! \Mad\View\PhpLiteral::jsInAttr((string) $onSeek) !!}, el: $el })"
             @if($disabled) disabled @endif
             aria-label="{{ mad_t('mad.ui.search') }}"
         >

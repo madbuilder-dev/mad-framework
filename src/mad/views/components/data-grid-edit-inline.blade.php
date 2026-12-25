@@ -18,7 +18,7 @@
 @endphp
 @if($col->editType === 'select')
     <select class="mad-select mad-dg-inline-input" data-mad-dg-edit
-            @change="commitInline({{ $rowIdJs }},'{{ $col->field }}',$event.target.value)">
+            @change="commitInline({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},$event.target.value)">
         @foreach($col->editOpts as $ov => $ol)
         <option value="{{ $ov }}" {{ (string)$cellVal===(string)$ov?'selected':'' }}>{{ $ol }}</option>
         @endforeach
@@ -27,7 +27,7 @@
     @php $opts = $editComboOptions[$col->field] ?? []; @endphp
     <select class="mad-select mad-dg-inline-input"
             data-mad-select data-mad-dg-edit
-            @change="commitInline({{ $rowIdJs }},'{{ $col->field }}',$event.target.value)">
+            @change="commitInline({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},$event.target.value)">
         <option value="">—</option>
         @foreach($opts as $ov => $ol)
         <option value="{{ $ov }}" {{ (string)$cellVal===(string)$ov?'selected':'' }}>{{ $ol }}</option>
@@ -44,7 +44,7 @@
             data-mad-search-token="{{ $tok }}"
             data-min-length="{{ $col->editMinLength }}"
             data-placeholder="{{ mad_t('mad.ui.type_to_search') }}"
-            @change="commitInline({{ $rowIdJs }},'{{ $col->field }}',$event.target.value)">
+            @change="commitInline({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},$event.target.value)">
         <option value=""></option>
         @if((string)$cellVal !== '' && $preLbl !== '')
         <option value="{{ $cellVal }}" selected>{{ $preLbl }}</option>
@@ -87,9 +87,9 @@
                 // data editada nunca chegava ao servidor (fw#361).
                 var g = this.$el.closest('.mad-dg-wrap');
                 var d = (g && window.Alpine) ? window.Alpine.$data(g) : null;
-                if (d && typeof d.commitInline === 'function') { d.commitInline({{ $rowIdJs }}, '{{ $col->field }}', iso); return; }
+                if (d && typeof d.commitInline === 'function') { d.commitInline({{ $rowIdJs }}, {!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!}, iso); return; }
                 var w = this.$el.closest('[mad-component]');
-                if (w && typeof MadWire !== 'undefined') MadWire.call(w, 'onInlineSave', [{{ $rowIdJs }}, '{{ $col->field }}', iso]);
+                if (w && typeof MadWire !== 'undefined') MadWire.call(w, 'onInlineSave', [{{ $rowIdJs }}, {!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!}, iso]);
             }
          }))"
          @keydown.escape.window="close()"
@@ -140,9 +140,9 @@
                 // data editada nunca chegava ao servidor (fw#361).
                 var g = this.$el.closest('.mad-dg-wrap');
                 var d = (g && window.Alpine) ? window.Alpine.$data(g) : null;
-                if (d && typeof d.commitInline === 'function') { d.commitInline({{ $rowIdJs }}, '{{ $col->field }}', iso); return; }
+                if (d && typeof d.commitInline === 'function') { d.commitInline({{ $rowIdJs }}, {!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!}, iso); return; }
                 var w = this.$el.closest('[mad-component]');
-                if (w && typeof MadWire !== 'undefined') MadWire.call(w, 'onInlineSave', [{{ $rowIdJs }}, '{{ $col->field }}', iso]);
+                if (w && typeof MadWire !== 'undefined') MadWire.call(w, 'onInlineSave', [{{ $rowIdJs }}, {!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!}, iso]);
             }
          }))"
          @keydown.escape.window="close()"
@@ -167,7 +167,7 @@
            data-edit-number
            @focus="madSelectOnFocus($event)"
            @input="madDgNumberRaw($event.target)"
-           @blur="commitInline({{ $rowIdJs }},'{{ $col->field }}',madDgNumberRaw($event.target, {{ $_dgNumMin }}, {{ $_dgNumMax }}, true))"
+           @blur="commitInline({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},madDgNumberRaw($event.target, {{ $_dgNumMin }}, {{ $_dgNumMax }}, true))"
            @keydown.enter="$event.target.blur()">
 @elseif($col->editType === 'numeric')
     @php [$_dgDec, $_dgTho] = \Mad\Support\ValueFormatter::separators(); $fmtVal = number_format((float)$cellVal, $col->editDecimals, $_dgDec, $_dgTho); @endphp
@@ -177,7 +177,7 @@
                data-edit-money data-edit-decimals="{{ $col->editDecimals }}"
                @focus="madSelectOnFocus($event)"
                @input="rawV = madDgMoneyMask($event.target, {{ $col->editDecimals }})"
-               @blur="commitInline({{ $rowIdJs }},'{{ $col->field }}',rawV)"
+               @blur="commitInline({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},rawV)"
                @keydown.enter="$event.target.blur()">
         @if($col->editSuffix)<span class="mad-dg-edit-prefix">{{ $col->editSuffix }}</span>@endif
     </div>
@@ -189,7 +189,7 @@
                data-edit-money data-edit-decimals="{{ $col->editDecimals }}"
                @focus="madSelectOnFocus($event)"
                @input="rawV = madDgMoneyMask($event.target, {{ $col->editDecimals }})"
-               @blur="commitInline({{ $rowIdJs }},'{{ $col->field }}',rawV)"
+               @blur="commitInline({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},rawV)"
                @keydown.enter="$event.target.blur()">
     </div>
 @elseif($col->editType === 'spinner')
@@ -199,7 +199,7 @@
                step="{{ $col->editStep ?? 1 }}"
                @if($col->editMin !== null) min="{{ $col->editMin }}" @endif
                @if($col->editMax !== null) max="{{ $col->editMax }}" @endif
-               @change="commitInline({{ $rowIdJs }},'{{ $col->field }}',$event.target.value)"
+               @change="commitInline({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},$event.target.value)"
                @keydown.enter="$event.target.blur()">
         <button type="button" class="mad-spinner-btn" @click="increment()" :disabled="isAtMax()"><i data-lucide="plus" style="width:12px;height:12px;"></i></button>
     </div>
@@ -208,7 +208,7 @@
         <input type="text" class="mad-input mad-colorfield-input mad-dg-inline-input"
                x-model="color"
                @input="syncFromInput()"
-               @blur="commitInline({{ $rowIdJs }},'{{ $col->field }}',color)"
+               @blur="commitInline({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},color)"
                placeholder="#000000" autocomplete="off">
         <button type="button" class="mad-colorfield-swatch"
                 x-ref="swatch" :style="swatchStyle()"
@@ -216,9 +216,9 @@
     </div>
 @elseif($col->editType === 'textarea')
     <textarea class="mad-input mad-dg-inline-input{{ $col?->editAlignClass() }}" rows="{{ $col->editRows }}"
-              @blur="commitInline({{ $rowIdJs }},'{{ $col->field }}',$event.target.value)">{{ $cellVal }}</textarea>
+              @blur="commitInline({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},$event.target.value)">{{ $cellVal }}</textarea>
 @else
     <input type="text" class="mad-input mad-dg-inline-input{{ $col?->editAlignClass() }}" value="{{ $cellVal }}"
-           @blur="commitInline({{ $rowIdJs }},'{{ $col->field }}',$event.target.value)"
+           @blur="commitInline({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},$event.target.value)"
            @keydown.enter="$event.target.blur()">
 @endif

@@ -192,7 +192,7 @@
         >
         {{-- Hidden para sinalizar paths de arquivos existentes mantidos/removidos --}}
         <template x-for="(ef, ei) in existingFiles" :key="'ex_'+ei">
-            <input type="hidden" :name="'__mad_existing_files[{{ $name }}][]'" :value="ef.path">
+            <input type="hidden" :name="{!! \Mad\View\PhpLiteral::jsInAttr('__mad_existing_files[' . $name . '][]') !!}" :value="ef.path">
         </template>
         {{-- O nome vem do estado do campo, como o dos mantidos: os dois vão juntos no
              pedido, ou não vai nenhum. --}}
@@ -204,7 +204,7 @@
              gravado (op files_saved), e o campo deixa de tratá-lo como novo:
              sem isto ele era enviado — e regravado — a cada Salvar. --}}
         <template x-for="nf in newFiles" :key="'nw_'+nf.uid">
-            <input type="hidden" :name="'__mad_new_files[{{ $name }}][]'" :value="nf.uid">
+            <input type="hidden" :name="{!! \Mad\View\PhpLiteral::jsInAttr('__mad_new_files[' . $name . '][]') !!}" :value="nf.uid">
         </template>
         {{-- Dropzone --}}
         {{-- tabindex: com o foco aqui, o Ctrl+V cola o print no campo (onPaste). --}}
@@ -270,7 +270,7 @@
     {!! \Mad\Support\FieldHint::line($name, $hint, $hasError ? $error : null) !!}
 </div>
 {{-- Modal de preview --}}
-<div x-data="madFilePreview('{{ $name }}')">
+<div x-data="madFilePreview({!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!})">
     <div class="mad-modal-overlay" x-show="open" x-transition.opacity
         @click.self="close()" style="z-index:1060;display:none;"
         x-effect="$el.style.display = open ? '' : 'none'">

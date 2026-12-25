@@ -10097,7 +10097,7 @@ function _madInitMaskBy(root) {
 window._madInitMaskBy = _madInitMaskBy;
 
 /* ═══════════════════════════════════════════════════════════════════
-   Force case — <mad-input-field force-case="upper|lower|title">
+   Force case — <mad-input-field force-case="upper|lower|title|sentence">
    ───────────────────────────────────────────────────────────────────
    Aplica transformacao de caixa enquanto usuario digita. Roda no
    evento `input`, depois da mascara (mascara registra listener antes
@@ -10109,6 +10109,19 @@ function _madApplyForceCase(value, mode) {
     if (mode === 'title') {
         return String(value || '').toLowerCase().replace(/(^|\s|[\.\-\/])([\p{L}])/gu, function (_, s, c) {
             return s + c.toUpperCase();
+        });
+    }
+    // Só a primeira letra (fórum #646). Espelho de Mad\Support\SentenceCase:
+    // sobe a primeira que TEM maiúscula (`º` e emoji não contam); `ß`, que
+    // viraria duas letras, fica como está.
+    if (mode === 'sentence') {
+        var done = false;
+        return String(value || '').toLowerCase().replace(/\p{Ll}/gu, function (c) {
+            if (done) return c;
+            var up = c.toUpperCase();
+            if (up === c) return c;
+            done = true;
+            return up.length === c.length ? up : c;
         });
     }
     return value;
@@ -14361,6 +14374,7 @@ document.addEventListener('alpine:init', () => {
 
                 // Resolve placeholders {campo} usando valores da row.
                 // Ex: { produto_id: '{produto_id}', fixo: 'x' } -> { produto_id: row.produto_id, fixo: 'x' }
+                const NAV_COLUMN = /\{([\p{L}\p{M}\p{N}_](?:[\p{L}\p{M}\p{N}_ \-]*[\p{L}\p{M}\p{N}_])?)\}/gu;
                 const resolveParams = (params) => {
                     const out = {};
                     if (!params || typeof params !== 'object') return out;
@@ -14368,8 +14382,11 @@ document.addEventListener('alpine:init', () => {
                         if (!Object.prototype.hasOwnProperty.call(params, k)) continue;
                         const v = params[k];
                         if (typeof v === 'string' && v.indexOf('{') !== -1) {
-                            out[k] = v.replace(/\{(\w+)\}/g, function(_, f) {
-                                return row && row[f] != null ? row[f] : '';
+                            // Coluna de nome livre (acento, espaço, hífen) no
+                            // destino: a mesma regra do NavColumn::fill() do PHP.
+                            out[k] = v.replace(act.isNav ? NAV_COLUMN : /\{(\w+)\}/g, function(m, f) {
+                                if (row && row[f] != null) return row[f];
+                                return m === v || /^\w+$/.test(f) || (row && f in row) ? '' : m;
                             });
                         } else {
                             out[k] = v;
@@ -21211,6 +21228,13 @@ document.addEventListener("alpine:init", function () {
                     vals.id = nid;
                     vals.name = String(label);
                     vals.label = String(label);
+                    // Coluna de nome livre no destino do item: o modelo traz o
+                    // nome codificado (NavColumn::treeMark() do PHP).
+                    Object.keys(vals).forEach(function (k) {
+                        if (/^\w+$/.test(k)) return;
+                        var hex = Array.from(new TextEncoder().encode(k), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+                        vals['_navcol_' + hex] = vals[k];
+                    });
                     // Mesma troca do TreeMenuTemplate::fill(), numa passada só
                     // sobre o modelo: {html2:campo} é texto dentro do documento
                     // de um srcdoc; {:url2}/{:src2} (aspas duplas) e
@@ -21226,7 +21250,13 @@ document.addEventListener("alpine:init", function () {
                     menuHtml = menuTpl.textContent.replace(/\{:(url|src)2\}([^"]*)|\{:(url|src)1\}([^']*)|\{(js:|html2:)?(\w+)\}/g, function (m, t2, v2, t1, v1, kind, k) {
                         if (!t2 && !t1) return campo(m, kind, k);
                         var tipo = t2 || t1;
-                        var valor = (t2 ? v2 : v1).replace(/\{(js:|html2:)?(\w+)\}/g, campo);
+                        var link = t2 ? v2 : v1;
+                        var preencher = function (parte) { return parte.replace(/\{(js:|html2:)?(\w+)\}/g, campo); };
+                        // Número do WhatsApp só com dígitos, como no servidor.
+                        var zap = window.Mad && window.Mad._fillWhatsappLink
+                            ? window.Mad._fillWhatsappLink(link, function (k) { return Object.prototype.hasOwnProperty.call(vals, k) ? vals[k] : null; }, preencher)
+                            : null;
+                        var valor = zap === null ? preencher(link) : zap;
                         return self._safeUrl(valor) ? valor : (tipo === 'src' ? 'about:blank' : '#');
                     });
                 }

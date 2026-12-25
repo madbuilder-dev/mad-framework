@@ -255,7 +255,7 @@
         : '';
 @endphp
 <div class="mad-dg-wrap" data-grid-key="{{ $storageKey }}"@if($selectable) x-on:mad-grid-bulk="onBulkEvent($event.detail)"@endif{{ $rowClick ? ' data-row-click' : '' }}{!! $_autoRefreshAttrs !!}{!! $_groupPageAttr !!}{!! $_lookAttrs !!}@if(isset($focusRowId) && $focusRowId !== null && $focusRowId !== '') data-mad-focus-row="{{ $_rowPrefix }}{{ $focusRowId }}"@endif
-     x-data="madDataGrid({ sticky: {{ $sticky ?? false ? 'true' : 'false' }}, storageKey: '{{ $storageKey }}', cols: {{ $colsConfigJson }}, colCount: {{ $colCount }}, search: '{{ addslashes($searchValue ?? '') }}'{{ $cardView ? ', cardView: true' : '' }}{{ $cardDefault ? ', cardDefault: true' : '' }}{{ $cardBelow > 0 ? ', cardBelow: ' . $cardBelow : '' }}{{ $rowClick ? ', rowClick: true' : '' }}{{ $_editTextJson !== '' ? ', editText: ' . $_editTextJson : '' }}@if(!empty($gridViews)), gvText: {{ json_encode(['nameInvalid' => mad_t('mad.gridview.name_invalid')]) }}@if(is_array($gridViews['client'] ?? null)), viewClient: {{ json_encode($gridViews['client']) }}@endif @endif @if($reorderActive ?? false), reorder: true, rowPrefix: {{ json_encode($_rowPrefix) }}, reorderText: {{ json_encode(['drag' => mad_t('mad.grid.drag_row'), 'failed' => mad_t('mad.grid.reorder_failed')]) }}@endif @if($selectable), selectable: true, selected: {{ json_encode($selected) }}, pageIds: {{ json_encode($selPageIds) }}, bulk: {{ json_encode(array_map(fn($b) => (!empty($b['hidden']) || !empty($b['deny'])) ? null : ['m' => (string) ($b['method'] ?? ''), 'c' => (string) ($b['confirm'] ?? ''), 'min' => (int) ($b['min'] ?? 1)] + (($b['preset'] ?? '') === 'export' ? ['x' => 1] : []) + (!empty($b['labels']) ? ['l' => (object) $b['labels']] : []), $bulkActions)) }}, selText: {{ json_encode(['none' => __('grid.selected_none'), 'one' => __('grid.selected_one'), 'many' => __('grid.selected_many'), 'off' => __('grid.selected_off_page'), 'offAsk' => __('grid.bulk_off_page_ask'), 'more' => __('grid.bulk_more')]) }}, selTotal: {{ $selTotal }}, selAll: {{ $selAll ? 'true' : 'false' }}, bulkText: {{ json_encode(['stop' => __('grid.bulk_stop'), 'stopping' => __('grid.bulk_stopping'), 'failed' => __('grid.bulk_job_failed')]) }}@endif })"
+     x-data="madDataGrid({ sticky: {{ $sticky ?? false ? 'true' : 'false' }}, storageKey: {!! \Mad\View\PhpLiteral::jsInAttr((string) $storageKey) !!}, cols: {{ $colsConfigJson }}, colCount: {{ $colCount }}, search: '{{ addslashes($searchValue ?? '') }}'{{ $cardView ? ', cardView: true' : '' }}{{ $cardDefault ? ', cardDefault: true' : '' }}{{ $cardBelow > 0 ? ', cardBelow: ' . $cardBelow : '' }}{{ $rowClick ? ', rowClick: true' : '' }}{{ $_editTextJson !== '' ? ', editText: ' . $_editTextJson : '' }}@if(!empty($gridViews)), gvText: {{ json_encode(['nameInvalid' => mad_t('mad.gridview.name_invalid')]) }}@if(is_array($gridViews['client'] ?? null)), viewClient: {{ json_encode($gridViews['client']) }}@endif @endif @if($reorderActive ?? false), reorder: true, rowPrefix: {{ json_encode($_rowPrefix) }}, reorderText: {{ json_encode(['drag' => mad_t('mad.grid.drag_row'), 'failed' => mad_t('mad.grid.reorder_failed')]) }}@endif @if($selectable), selectable: true, selected: {{ json_encode($selected) }}, pageIds: {{ json_encode($selPageIds) }}, bulk: {{ json_encode(array_map(fn($b) => (!empty($b['hidden']) || !empty($b['deny'])) ? null : ['m' => (string) ($b['method'] ?? ''), 'c' => (string) ($b['confirm'] ?? ''), 'min' => (int) ($b['min'] ?? 1)] + (($b['preset'] ?? '') === 'export' ? ['x' => 1] : []) + (!empty($b['labels']) ? ['l' => (object) $b['labels']] : []), $bulkActions)) }}, selText: {{ json_encode(['none' => __('grid.selected_none'), 'one' => __('grid.selected_one'), 'many' => __('grid.selected_many'), 'off' => __('grid.selected_off_page'), 'offAsk' => __('grid.bulk_off_page_ask'), 'more' => __('grid.bulk_more')]) }}, selTotal: {{ $selTotal }}, selAll: {{ $selAll ? 'true' : 'false' }}, bulkText: {{ json_encode(['stop' => __('grid.bulk_stop'), 'stopping' => __('grid.bulk_stopping'), 'failed' => __('grid.bulk_job_failed')]) }}@endif })"
      x-init="init($el)"
      @mad-dg-page="handlePage($event)"
      @mad-dg-call="handleCall($event)"
@@ -710,16 +710,16 @@
             {{-- hide-below: na tela estreita a coluna fica fora de qualquer jeito —
                  a caixa trava (marcar não a traria) e diz por quê. --}}
             @php $_hbCol = !empty($colCfg['hideBelow']); @endphp
-            <label class="mad-dg-col-chooser-item"@if($_hbCol) :class="{ 'mad-dg-col-chooser-narrow': isColNarrow('{{ $colCfg['field'] }}') }"@endif>
+            <label class="mad-dg-col-chooser-item"@if($_hbCol) :class="{ 'mad-dg-col-chooser-narrow': isColNarrow({!! \Mad\View\PhpLiteral::jsInAttr((string) $colCfg['field']) !!}) }"@endif>
                 <input type="checkbox"
                        name="check-{{ $colCfg['field'] }}"
                        class="mad-dg-col-chooser-check"
-                       x-init="$el.checked = (colVisibility['{{ $colCfg['field'] }}'] !== false)"
-                       @if($_hbCol) :disabled="isColNarrow('{{ $colCfg['field'] }}')" @endif
-                       @change="toggleCol('{{ $colCfg['field'] }}')"/>
+                       x-init="$el.checked = (colVisibility[{!! \Mad\View\PhpLiteral::jsInAttr((string) $colCfg['field']) !!}] !== false)"
+                       @if($_hbCol) :disabled="isColNarrow({!! \Mad\View\PhpLiteral::jsInAttr((string) $colCfg['field']) !!})" @endif
+                       @change="toggleCol({!! \Mad\View\PhpLiteral::jsInAttr((string) $colCfg['field']) !!})"/>
                 <span>{{ $colCfg['label'] }}</span>
                 @if($_hbCol)
-                <small class="mad-dg-col-chooser-hint" x-show="isColNarrow('{{ $colCfg['field'] }}')" x-cloak>{{ __('grid.hidden_narrow') }}</small>
+                <small class="mad-dg-col-chooser-hint" x-show="isColNarrow({!! \Mad\View\PhpLiteral::jsInAttr((string) $colCfg['field']) !!})" x-cloak>{{ __('grid.hidden_narrow') }}</small>
                 @endif
             </label>
             @endif
@@ -995,7 +995,7 @@
                                     @if($col->filterType === 'select')
                                     <select class="mad-select mad-dg-filter-input"
                                             x-model="fv"
-                                            @change="applyFilter({field:'{{ $col->field }}',value:fv})">
+                                            @change="applyFilter({field:{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},value:fv})">
                                         <option value="">{{ __('grid.all') }}</option>
                                         @foreach($col->filterOpts as $optVal => $optLabel)
                                         @php $selAttr = (isset($filters[$col->field]) && $filters[$col->field] == $optVal) ? 'selected' : ''; @endphp
@@ -1006,24 +1006,24 @@
                                     @elseif($col->filterType === 'date')
                                     <input type="date" class="mad-input mad-dg-filter-input"
                                            x-model="fv"
-                                           @keydown.enter.prevent="open=false; applyFilter({field:'{{ $col->field }}',value:fv})">
+                                           @keydown.enter.prevent="open=false; applyFilter({field:{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},value:fv})">
 
                                     @else
                                     <input type="text"
                                            class="mad-input mad-dg-filter-input"
                                            placeholder="{{ __('grid.filter_placeholder') }}"
                                            x-model="fv"
-                                           @keydown.enter.prevent="open=false; applyFilter({field:'{{ $col->field }}',value:fv})">
+                                           @keydown.enter.prevent="open=false; applyFilter({field:{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},value:fv})">
                                     @endif
 
                                     <div class="mad-dg-filter-btns">
                                         <button type="button" class="mad-btn mad-btn-primary mad-btn-sm"
-                                                @click="open=false; applyFilter({field:'{{ $col->field }}',value:fv})">
+                                                @click="open=false; applyFilter({field:{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},value:fv})">
                                             <i data-lucide="search" style="width:12px;height:12px;"></i>
                                             {{ __('grid.filter') }}
                                         </button>
                                         <button type="button" class="mad-btn mad-btn-ghost mad-btn-sm mad-dg-filter-clear"
-                                                @click="fv=''; open=false; applyFilter({field:'{{ $col->field }}',value:''})">
+                                                @click="fv=''; open=false; applyFilter({field:{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},value:''})">
                                             <i data-lucide="x" style="width:12px;height:12px;"></i>
                                             {{ __('grid.clear') }}
                                         </button>
@@ -1165,13 +1165,13 @@
                                          if (target) target.dispatchEvent(new CustomEvent('mad-dg-filter', { bubbles: true, detail }));
                                      },
                                      apply() {
-                                         this._dispatchFilter({ field: '{{ $fpField }}', value: this.filter_value, op: this.filter_operator });
+                                         this._dispatchFilter({ field: {!! \Mad\View\PhpLiteral::jsInAttr((string) $fpField) !!}, value: this.filter_value, op: this.filter_operator });
                                          this.open = false;
                                      },
                                      clear() {
                                          this.filter_value    = '';
                                          this.filter_operator = 'like';
-                                         this._dispatchFilter({ field: '{{ $fpField }}', value: '', op: 'like' });
+                                         this._dispatchFilter({ field: {!! \Mad\View\PhpLiteral::jsInAttr((string) $fpField) !!}, value: '', op: 'like' });
                                          this.open = false;
                                      }
                                  }">
@@ -1362,14 +1362,14 @@
                             @elseif($eMode === 'click')
                             {{-- Modo click: ícone lápis para ativar edição --}}
                             <div class="mad-dg-edit-click" style="display:flex;align-items:center;gap:6px;">
-                                <span x-show="!isEditing({{ $rowIdJs }},'{{ $col->field }}')" style="flex:1">{!! $rendered !!}</span>
+                                <span x-show="!isEditing({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})" style="flex:1">{!! $rendered !!}</span>
                                 <button type="button" class="mad-dg-edit-btn"
-                                        x-show="!isEditing({{ $rowIdJs }},'{{ $col->field }}')"
-                                        @click="startEdit({{ $rowIdJs }},'{{ $col->field }}',{{ json_encode($editInitVal) }})"
+                                        x-show="!isEditing({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})"
+                                        @click="startEdit({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},{{ json_encode($editInitVal) }})"
                                         title="{{ __('grid.edit') }}">
                                     <i data-lucide="pencil" style="width:13px;height:13px;"></i>
                                 </button>
-                                <div x-show="isEditing({{ $rowIdJs }},'{{ $col->field }}')" x-cloak style="flex:1">
+                                <div x-show="isEditing({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})" x-cloak style="flex:1">
                                     @include('components.data-grid-edit-cell', [
                                         'col'                 => $col,
                                         'cellVal'             => $cellVal,
@@ -1384,11 +1384,11 @@
                             {{-- Modo dblclick (padrão) — div block com min-height pra dar
                                  area clicavel mesmo quando o conteudo for vazio. --}}
                             <div class="mad-dg-edit-dblclick"
-                                 x-show="!isEditing({{ $rowIdJs }},'{{ $col->field }}')"
-                                 @dblclick="startEdit({{ $rowIdJs }},'{{ $col->field }}',{{ json_encode($editInitVal) }})"
+                                 x-show="!isEditing({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})"
+                                 @dblclick="startEdit({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},{{ json_encode($editInitVal) }})"
                                  title="{{ __('grid.edit') }}"
                                  style="min-height:18px;cursor:text;">{!! $rendered !== '' ? $rendered : '<span style="color:var(--mad-muted-fg);opacity:.5;font-size:11px;">' . e(mad_t('mad.ui.dblclick_to_edit')) . '</span>' !!}</div>
-                            <div x-show="isEditing({{ $rowIdJs }},'{{ $col->field }}')" x-cloak>
+                            <div x-show="isEditing({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})" x-cloak>
                                 @include('components.data-grid-edit-cell', [
                                     'col'                 => $col,
                                     'cellVal'             => $cellVal,
@@ -1478,14 +1478,14 @@
                             @elseif($eMode === 'click')
                             {{-- Modo click: ícone lápis para ativar edição --}}
                             <div class="mad-dg-edit-click" style="display:flex;align-items:center;gap:6px;">
-                                <span x-show="!isEditing({{ $rowIdJs }},'{{ $col->field }}')" style="flex:1">{!! $rendered !!}</span>
+                                <span x-show="!isEditing({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})" style="flex:1">{!! $rendered !!}</span>
                                 <button type="button" class="mad-dg-edit-btn"
-                                        x-show="!isEditing({{ $rowIdJs }},'{{ $col->field }}')"
-                                        @click="startEdit({{ $rowIdJs }},'{{ $col->field }}',{{ json_encode($editInitVal) }})"
+                                        x-show="!isEditing({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})"
+                                        @click="startEdit({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},{{ json_encode($editInitVal) }})"
                                         title="{{ __('grid.edit') }}">
                                     <i data-lucide="pencil" style="width:13px;height:13px;"></i>
                                 </button>
-                                <div x-show="isEditing({{ $rowIdJs }},'{{ $col->field }}')" x-cloak style="flex:1">
+                                <div x-show="isEditing({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})" x-cloak style="flex:1">
                                     @include('components.data-grid-edit-cell', [
                                         'col'                 => $col,
                                         'cellVal'             => $cellVal,
@@ -1500,11 +1500,11 @@
                             {{-- Modo dblclick (padrão) — div block com min-height pra dar
                                  area clicavel mesmo quando o conteudo for vazio. --}}
                             <div class="mad-dg-edit-dblclick"
-                                 x-show="!isEditing({{ $rowIdJs }},'{{ $col->field }}')"
-                                 @dblclick="startEdit({{ $rowIdJs }},'{{ $col->field }}',{{ json_encode($editInitVal) }})"
+                                 x-show="!isEditing({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})"
+                                 @dblclick="startEdit({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!},{{ json_encode($editInitVal) }})"
                                  title="{{ __('grid.edit') }}"
                                  style="min-height:18px;cursor:text;">{!! $rendered !== '' ? $rendered : '<span style="color:var(--mad-muted-fg);opacity:.5;font-size:11px;">' . e(mad_t('mad.ui.dblclick_to_edit')) . '</span>' !!}</div>
-                            <div x-show="isEditing({{ $rowIdJs }},'{{ $col->field }}')" x-cloak>
+                            <div x-show="isEditing({{ $rowIdJs }},{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})" x-cloak>
                                 @include('components.data-grid-edit-cell', [
                                     'col'                 => $col,
                                     'cellVal'             => $cellVal,
@@ -1750,7 +1750,7 @@
                                 </button>
                                 @else
                                 <button type="button" class="{{ $gCls }}"{!! $gDis !!}
-                                        @click="open=false; $root.dispatchEvent(new CustomEvent('mad-dg-call',{detail:{method:'{{ $gAct->method }}',params:[{{ $gaIdJs }}{{ $gep }}]},bubbles:true}))">
+                                        @click="open=false; $root.dispatchEvent(new CustomEvent('mad-dg-call',{detail:{method:{!! \Mad\View\PhpLiteral::jsInAttr((string) $gAct->method) !!},params:[{{ $gaIdJs }}{{ $gep }}]},bubbles:true}))">
                                     {!! $gIco !!}{{ $gAct->label }}
                                 </button>
                                 @endif

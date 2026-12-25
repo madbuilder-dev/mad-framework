@@ -147,7 +147,7 @@
 
 <div class="mad-db-blocks {{ $class }}"
      @if($addMode === 'inline') style="display:flex;flex-direction:column;gap:14px;" @endif
-     x-data="madDbBlocks({ field: '{{ $name }}', addMode: '{{ $addMode }}' })">
+     x-data="madDbBlocks({ field: {!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!}, addMode: {!! \Mad\View\PhpLiteral::jsInAttr((string) $addMode) !!} })">
     @if($label)
         <label class="mad-label">{!! $label !!}</label>
     @endif

@@ -169,7 +169,10 @@ class FieldListAction
             if ($navStatic) {
                 $placeholders['static'] = '1';
             }
-            $navUrl = \Mad\Routing\MadRoutes::urlFor($this->navClass, $this->navMethod, $placeholders);
+            $navUrl = \Mad\Ui\NavColumn::urlTemplate(
+                \Mad\Routing\MadRoutes::urlFor($this->navClass, $this->navMethod, $placeholders),
+                array_keys($navParams)
+            );
         }
 
         return [

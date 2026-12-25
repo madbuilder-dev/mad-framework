@@ -602,9 +602,9 @@
 <script>
 (function () {
     'use strict';
-    const NAME    = '{{ $chartName }}';
+    const NAME    = {!! \Mad\Chart\Engine\JsCode::json((string) $chartName) !!};
     const OPTIONS = {!! $cfg->optionsJson !!};
-    const __dv_{{ $chartName }} = {!! $cfg->displayValuesJson !!};
+    const __dv_{!! \Mad\View\PhpLiteral::ident((string) $chartName) !!} = {!! $cfg->displayValuesJson !!};
 @include('components.partials.chart-runtime')
 @if($cfg->themeTokens)
 @include('components.partials.chart-tokens')
@@ -707,7 +707,7 @@
 
             @if($clickAction)
             // Forma 1 — handler custom
-            MadWire.call(wrapper, '{{ $clickAction }}', [
+            MadWire.call(wrapper, {!! \Mad\Chart\Engine\JsCode::json((string) $clickAction) !!}, [
                 params.name,
                 params.value,
                 params.dataIndex

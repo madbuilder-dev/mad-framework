@@ -21,6 +21,14 @@ final class MadRecordLink
     /** `{campo}` ou `{relacao->campo}`, a mesma forma de grid, kanban e calendário. */
     private const TOKEN = '/\{([A-Za-z_]\w*(?:->[A-Za-z_]\w*)*)\}/';
 
+    /**
+     * Link que abre conversa no WhatsApp: [1] até onde começa o número, [2] o
+     * número. Só no começo do link: o mesmo endereço dentro de um parâmetro de
+     * outro site não conta.
+     */
+    private const WHATSAPP = '~^(\s*(?:(?:https?:)?(?://)?wa\.me/'
+        . '|(?:(?:https?:)?(?://)?api\.whatsapp\.com/|whatsapp://)send/?\?(?:[^#]*?&(?:amp;)?)?phone=))([^/?#&]*)~i';
+
     private const HTML_TARGETS = ['_blank', '_self', '_parent', '_top'];
 
     /** O valor é destino de link do HTML, e não o nome de uma tela? */
@@ -39,6 +47,47 @@ final class MadRecordLink
      * @param array<string, string> $values
      */
     public static function fill(string $href, array $values): string
+    {
+        return self::fillWhatsapp(
+            $href,
+            static fn (string $name): string => (string) ($values[$name] ?? ''),
+            static fn (string $part): string => self::fillTokens($part, $values),
+        ) ?? self::fillTokens($href, $values);
+    }
+
+    /**
+     * Link do WhatsApp com `{campo}` no número: o número sai só com dígitos,
+     * porque o WhatsApp não reconhece o parêntese, o traço e o espaço da
+     * máscara. O resto do link, a mensagem inclusive, sai por `$fill`, como em
+     * qualquer outro link. O `mad.js` tem a mesma regra (`Mad._fillWhatsappLink`).
+     *
+     * @param callable(string): ?string $raw  valor do campo, sem codificar; null = campo desconhecido
+     * @param callable(string): string  $fill preenche um pedaço do link fora do número
+     * @return string|null null quando não é esse caso: o link segue o caminho comum
+     */
+    public static function fillWhatsapp(string $href, callable $raw, callable $fill): ?string
+    {
+        if (preg_match(self::WHATSAPP, $href, $m) !== 1 || preg_match(self::TOKEN, $m[2]) !== 1) {
+            return null;
+        }
+        $known  = true;
+        // `%2B` escrito no link é um "+", não os dígitos 2 e B.
+        $number = (string) preg_replace('/%[0-9a-f]{2}/i', '', $m[2]);
+        $number = (string) preg_replace_callback(self::TOKEN, static function (array $t) use ($raw, &$known): string {
+            $value = $raw($t[1]);
+            $known = $known && $value !== null;
+
+            return (string) $value;
+        }, $number);
+        if (!$known) {
+            return null;
+        }
+
+        return $fill($m[1]) . preg_replace('/\D+/', '', $number) . $fill(substr($href, strlen($m[0])));
+    }
+
+    /** @param array<string, string> $values */
+    private static function fillTokens(string $href, array $values): string
     {
         return (string) preg_replace_callback(self::TOKEN, static function (array $m) use ($values): string {
             $value = (string) ($values[$m[1][0]] ?? '');

@@ -431,6 +431,103 @@ window._madGridTotalsStale = function (wrap, ops) {
     return true;
 };
 
+// Quantidade de registros na linha expansível (<mad-row-expand show-count>,
+// fórum #659). O número é da grade DE FORA e muda quando algo entra ou sai da
+// grade aberta DENTRO da linha: aí a de fora pede só o número daquela linha
+// (ação onMadRowCount) e o servidor responde com a op `row_count`.
+// (tests/js/grid-row-expand.test.mjs)
+//   _madRowCountOwner(el) { wrap, id } da linha em cuja tela `el` está: a linha
+//                         anexada, ou o cartão de onde a cortina abriu; null
+//                         fora de uma tela de linha, ou sem número na tela
+//   _madRowCountOff(op)   a linha do manage_row estava sem número? Então fica
+//                         sem: sozinha ela poderia ganhar um que a página não deu
+//   _madRowCountStale(el) pede o número de novo, uma vez por rajada
+//   _madApplyRowCount(op) escreve o número, a seta apagada e o nome do botão
+window._madRowCountOwner = function (el) {
+    if (!el || typeof el.closest !== 'function') return null;
+    let wrap = null;
+    let id = null;
+    const attach = el.closest('tr.mad-dg-expand-row');
+    if (attach) {
+        id = attach.getAttribute('data-attach-for');
+        wrap = attach.closest('.mad-dg-wrap');
+    } else {
+        const inner = el.closest('.mad-dg-wrap');
+        const owner = inner ? (window._madExpandOwners || {})[inner.getAttribute('data-grid-key') || ''] : null;
+        if (!owner) return null;
+        id = owner.id;
+        wrap = document.querySelector('.mad-dg-wrap[data-grid-key="' + _madCssId(owner.key) + '"]');
+    }
+    if (!wrap || !id) return null;
+    // Sem número na linha (opção desligada, ou não dava para garantir) não há o que atualizar.
+    return _madRowCountButtons(id).length ? { wrap: wrap, id: id } : null;
+};
+
+// O botão da linha e o do cartão do mesmo registro, quando têm número.
+window._madRowCountButtons = function (rowId) {
+    const css = _madCssId(rowId);
+    return Array.prototype.slice.call(document.querySelectorAll(
+        'tr[data-row-id="' + css + '"] .mad-dg-expand-btn--count, [data-card-id="' + css + '"] .mad-dg-expand-btn--count'
+    ));
+};
+
+window._madRowCountOff = function (op) {
+    const css = _madCssId(op.rowId);
+    const own = document.querySelectorAll('tr[data-row-id="' + css + '"] .mad-dg-expand-btn, [data-card-id="' + css + '"] .mad-dg-expand-btn');
+    if (own.length) return _madRowCountButtons(op.rowId).length === 0;
+    // Linha nova: vale o que as outras da página mostram.
+    const body = _madGridEl(op.gridKey, '.mad-dg-body');
+    const wrap = body && body.closest ? body.closest('.mad-dg-wrap') : null;
+    const all = wrap ? Array.prototype.slice.call(_madGridOwnAll(wrap, '.mad-dg-expand-btn')) : [];
+    return all.length > 0 && !all.some(function (b) { return b.classList.contains('mad-dg-expand-btn--count'); });
+};
+
+window._madRowCountStale = function (el) {
+    const owner = _madRowCountOwner(el);
+    if (!owner) return false;
+    const wrap = owner.wrap;
+    const key = wrap.getAttribute('data-grid-key') || '';
+    // A linha é `App\\Control\\ClienteList_7`; a chave da grade, `App_Control_ClienteList`.
+    const id = owner.id.replace(/\\/g, '_').indexOf(key + '_') === 0 ? owner.id.slice(key.length + 1) : owner.id;
+    wrap._madCountTimers = wrap._madCountTimers || {};
+    clearTimeout(wrap._madCountTimers[id]);
+    wrap._madCountTimers[id] = setTimeout(function () {
+        delete wrap._madCountTimers[id];
+        if (wrap.isConnected === false) return;
+        wrap.dispatchEvent(new CustomEvent('mad-dg-call', { detail: { method: 'onMadRowCount', params: [id] } }));
+    }, 80);
+    return true;
+};
+
+window._madApplyRowCount = function (op) {
+    if (!op || !op.rowId) return 0;
+    const known = op.count !== null && op.count !== undefined;
+    const btns = _madRowCountButtons(op.rowId);
+    btns.forEach(function (btn) {
+        const n = btn.querySelector('.mad-dg-expand-count');
+        if (known && n) {
+            n.textContent = String(op.text);
+        } else {
+            // Sem número, a seta é a de sempre.
+            if (n) n.remove();
+            btn.classList.remove('mad-dg-expand-btn--count');
+        }
+        if (known && Number(op.count) === 0) btn.classList.add('mad-dg-expand-btn--empty');
+        else btn.classList.remove('mad-dg-expand-btn--empty');
+        const label = op.label || btn.getAttribute('title');
+        if (label) btn.setAttribute('aria-label', String(label));
+    });
+    return btns.length;
+};
+
+// Total que uma grade mostra no rodapé ("1–15 de 40" → 40; vazia → 0): é por ele
+// que se sabe se o redesenho da tela de dentro incluiu ou tirou registro.
+window._madGridShownTotal = function (wrap) {
+    const info = _madGridOwn(wrap, '.mad-dg-info');
+    const nums = info ? String(info.textContent || '').replace(/(\d)[.,\u00a0\u202f ](?=\d{3}(?!\d))/g, '$1').match(/\d+/g) : null;
+    return nums ? parseInt(nums[nums.length - 1], 10) : _madGridOwnAll(wrap, '.mad-dg-body tr[data-row-id]').length;
+};
+
 // manage_row numa grade com quebra (`group-by`, fórum #506). A <tr> avulsa não
 // sabe em que grupo entra: posta no topo ficava fora de qualquer grupo (sem o
 // cabeçalho, quando o grupo ainda não estava na tela), a edição que trocava o
@@ -1456,7 +1553,7 @@ const Mad = {
         const tr = el && el.closest ? el.closest('tr.mad-dg-row') : null;
         if (!tr) {
             return opts.expand
-                ? this._rowExpandDrawer(classMethod, params, friendlyUrl, opts)
+                ? this._rowExpandDrawer(classMethod, params, friendlyUrl, opts, el)
                 : this.get(classMethod, params, null, friendlyUrl);
         }
 
@@ -1591,8 +1688,10 @@ const Mad = {
      * <mad-row-expand> sem <tr> (modo cartão): a tela abre na cortina lateral,
      * mesmo uma listagem — `X-Mad-Wrap: drawer` pede ao servidor o chrome da
      * cortina (MadComponent::_requestWantsDrawer), com o `label` de título.
+     * `el` é o botão do cartão: a grade aberta na cortina fica ligada a ele,
+     * para o número do show-count acompanhar.
      */
-    async _rowExpandDrawer(classMethod, params = {}, friendlyUrl = null, opts = {}) {
+    async _rowExpandDrawer(classMethod, params = {}, friendlyUrl = null, opts = {}, el = null) {
         const [cls, method] = classMethod.split('@');
         const url = friendlyUrl || this._classMethodUrl(cls, method || 'show', params);
         const headers = { 'X-Mad-Partial': '1', 'X-Mad-Wrap': 'drawer' };
@@ -1614,7 +1713,19 @@ const Mad = {
                     if (Array.isArray(parsed)) { await this.applyOps(parsed); return; }
                 } catch (_) {}
             }
+            const card = el && el.closest ? el.closest('[data-card-id]') : null;
+            const outer = card ? card.closest('.mad-dg-wrap') : null;
+            const before = outer ? [...document.querySelectorAll('.mad-dg-wrap')] : [];
             this._parsePartial(text, res, { url: url, method: 'GET', source: 'Mad.rowAttach' });
+            if (outer) {
+                window._madExpandOwners = window._madExpandOwners || {};
+                document.querySelectorAll('.mad-dg-wrap').forEach((w) => {
+                    if (before.includes(w)) return;
+                    window._madExpandOwners[w.getAttribute('data-grid-key') || ''] = {
+                        key: outer.getAttribute('data-grid-key') || '', id: card.getAttribute('data-card-id') || '',
+                    };
+                });
+            }
         } catch (e) {
             this._onError(e);
         } finally {
@@ -2377,13 +2488,41 @@ const Mad = {
      * deixa aviso pendurado para depois — nem o de DOCUMENTO (`document`), que
      * abre numa aba do navegador e deixa o app onde está. Chamado pelo applyOps
      * e pelo _applyWireOps do mad-livewire.js (que aplica as ops uma a uma).
+     *
+     * Com `delay` o aviso é lido na própria página. Menos o de lista não gravada
+     * (`unsaved`): a página troca sozinha e o levava sem ninguém ler. Ele vai
+     * anotado no próprio `redirect` do lote, que chama o _keepUnread ao sair.
      */
     _flashBeforeLeaving(ops) {
+        const late = Array.isArray(ops) ? ops.find(o => o && o.op === 'redirect' && o.delay && !o.document) : null;
+        const unsaved = late ? ops.filter(o => o && o.op === 'alert' && o.unsaved) : [];
+        if (unsaved.length) late.unsaved = unsaved;
         if (!Array.isArray(ops) || !ops.some(o => o && o.op === 'redirect' && !o.delay && !o.document)) return;
-        const notes = ops.filter(o => o && (o.op === 'toast' || o.op === 'alert'));
-        if (!notes.length || typeof window === 'undefined' || !window.addEventListener) return;
+        const notes = ops.filter(o => o && (o.op === 'toast' || o.op === 'alert') && !o.muted);
+        if (!notes.length) return;
+        this._saveOnLeave(() => notes);
+    },
+
+    /**
+     * O `redirect` com `delay` vai sair para `dest`: o aviso de lista não gravada
+     * que a pessoa ainda não fechou aparece de novo lá, uma vez. Não quando o
+     * destino é esta mesma tela: ela volta com as linhas como estão no banco.
+     */
+    _keepUnread(unsaved, dest) {
+        try {
+            const to = new URL(dest, window.location.href);
+            if (to.origin + to.pathname + to.search === window.location.origin + window.location.pathname + window.location.search) return;
+        } catch (e) { return; }
+        this._saveOnLeave(() => unsaved.filter(o => o.box && o.box.isConnected));
+    },
+
+    /** Guarda, quando a página sair, os avisos que `notesOf()` disser nessa hora. */
+    _saveOnLeave(notesOf) {
+        if (typeof window === 'undefined' || !window.addEventListener) return;
 
         const save = () => {
+            const notes = notesOf().map(({ box, ...o }) => o);   // `box`: o diálogo na tela
+            if (!notes.length) return;
             try {
                 window.sessionStorage.setItem(MAD_FLASH_KEY, JSON.stringify({ at: Date.now(), ops: notes }));
             } catch (e) { /* sessionStorage indisponível: o aviso só aparece aqui */ }
@@ -2609,6 +2748,9 @@ const Mad = {
                     break;
 
                 case 'toast':
+                    // Lista que não foi gravada: a mensagem de sucesso se cala ao lado do
+                    // aviso (MadForm::settleNoticeTails), e o resto do lote segue igual.
+                    if (op.muted) break;
                     // Com os campos marcados por esta resposta, o resumo vai para a faixa fixa no topo
                     // do formulário, com um link para cada campo (fw#645): o toast sumia sozinho. Sem
                     // formulário em volta dos campos, o toast de sempre.
@@ -2632,7 +2774,11 @@ const Mad = {
                     break;
 
                 case 'alert':
-                    MadDialog.show({ type: op.type, title: op.title, message: op.message });
+                    if (op.muted) break;
+                    {
+                        const box = MadDialog.show({ type: op.type, title: op.title, message: op.message });
+                        if (op.unsaved) op.box = box;
+                    }
                     break;
 
                 case 'reload':
@@ -2660,7 +2806,10 @@ const Mad = {
                     // mesmo lote não navega por conta própria (fw#638).
                     this._leavingAt = Date.now() + (Number(op.delay) || 0);
                     if (op.delay) {
-                        setTimeout(() => { window.location.href = _dest; }, op.delay);
+                        setTimeout(() => {
+                            if (op.unsaved) this._keepUnread(op.unsaved, _dest);
+                            window.location.href = _dest;
+                        }, op.delay);
                     } else {
                         window.location.href = _dest;
                     }
@@ -3130,6 +3279,7 @@ const Mad = {
                     const row = document.querySelector(`tr[data-row-id="${_madCssId(op.rowId)}"]`);
                     // Grid DESTA linha — o rodapé dela é acertado no fim do case.
                     const rowWrap = row ? row.closest('.mad-dg-wrap') : null;
+                    const cardWrap = rowWrap ? null : _madGridEl(op.gridKey, '.mad-dg-cards');
                     // Editor da célula aberto nesta linha: é largado ANTES de
                     // ela sair — o blur do campo removido não grava nada.
                     if (row) _madGridRowGone(row);
@@ -3158,6 +3308,13 @@ const Mad = {
                     if (rowWrap) _madGridFooterAfterRemove(rowWrap);
                     // E o total do rodapé deixa de contar a linha que saiu.
                     if (rowWrap) _madGridTotalsStale(rowWrap, ops);
+                    // Saiu da tela aberta numa linha expansível: o número dela muda.
+                    _madRowCountStale(rowWrap || cardWrap);
+                    break;
+                }
+
+                case 'row_count': {
+                    _madApplyRowCount(op);
                     break;
                 }
 
@@ -3249,6 +3406,7 @@ const Mad = {
                     // servidor (fórum #506). Editor aberto nesta linha segura a
                     // op como sempre e a devolve ao fechar.
                     const groupedWrap = _madGridGroupedWrap(op, existing, scope);
+                    const countOff = _madRowCountOff(op);
                     if (groupedWrap) {
                         op._madGrouped = true;
                         if (existing && _madGridHoldRow(existing, op)) break;
@@ -3344,12 +3502,15 @@ const Mad = {
                             }
                         }
                     }
+                    if (countOff) _madApplyRowCount({ rowId: op.rowId, count: null });
                     // A linha mudou de valor (ou entrou): o total do rodapé
                     // acompanha, a menos que a resposta já o traga. A op que a
                     // grade guardou e devolveu já passou por aqui.
                     if (!op._released) {
                         const changed = document.querySelector(`tr[data-row-id="${_madCssId(op.rowId)}"]`);
                         _madGridTotalsStale(changed ? changed.closest('.mad-dg-wrap') : null, ops);
+                        // Entrou (ou mudou) na tela aberta numa linha expansível.
+                        _madRowCountStale(changed);
                     }
                     break;
                 }
@@ -4502,6 +4663,10 @@ const Mad = {
     captureUiState(root) {
         const snap = { tabs: [], scroll: [], height: 0, gridEdits: [] };
         if (!root || !root.querySelectorAll) return snap;
+        // Tela aberta numa linha expansível com show-count: quantos ela mostra agora.
+        snap.rowTotals = this._outerGridWraps(root)
+            .filter((g) => _madRowCountOwner(g.w))
+            .map((g) => ({ key: g.key, idx: g.idx, total: _madGridShownTotal(g.w) }));
         // Edição na célula aberta numa listagem: o redesenho arrancava o campo
         // (e o blur gravava a digitação pela metade). A grade nova a recebe de
         // volta — madDataGrid.captureEdit / restoreEdit, em mad-ui.js.
@@ -4551,6 +4716,16 @@ const Mad = {
         if (snap.kanbans && snap.kanbans.length) this._kanbanRestore(root, snap.kanbans);
 
         if (snap.expands && snap.expands.length) this._expandRestore(root, snap.expands);
+
+        // A tela de dentro foi redesenhada com outro total (excluir em lote,
+        // recarregar depois de incluir): o número da linha de fora acompanha.
+        if (snap.rowTotals && snap.rowTotals.length) {
+            const inner = this._outerGridWraps(root);
+            snap.rowTotals.forEach((t) => {
+                const g = inner.find((w) => w.key === t.key && w.idx === t.idx);
+                if (g && _madGridShownTotal(g.w) !== t.total) _madRowCountStale(g.w);
+            });
+        }
 
         if (!snap.scroll || !snap.scroll.length) return;
         // As telas embutidas voltam como "Carregando..." (mais baixas que o
@@ -4802,11 +4977,33 @@ const Mad = {
             const field = form && form.elements.namedItem(name);
             return field && field.value !== undefined ? field.value : known[name];
         };
-        a.setAttribute('href', a.dataset.madHrefTpl.replace(/\{([A-Za-z_]\w*(?:->[A-Za-z_]\w*)*)\}/g, (_tok, name, at) => {
+        const tpl = a.dataset.madHrefTpl;
+        const fill = (part) => part.replace(/\{([A-Za-z_]\w*(?:->[A-Za-z_]\w*)*)\}/g, (_tok, name, at) => {
             const value = String(valueOf(name) ?? '');
             if (at === 0 && /^(?:https?:\/\/|mailto:|tel:|\/(?!\/))/i.test(value)) return value;
             return encodeURIComponent(value).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
-        }));
+        });
+        a.setAttribute('href', Mad._fillWhatsappLink(tpl, (name) => String(valueOf(name) ?? ''), fill) ?? fill(tpl));
+    },
+
+    /**
+     * Link do WhatsApp com `{campo}` no número: o número sai só com dígitos (o
+     * campo com máscara traz parêntese, traço e espaço, e o WhatsApp não
+     * reconhece). O resto do link sai por `fill`. null = não é esse caso.
+     * Mesma regra do `MadRecordLink::fillWhatsapp` do PHP.
+     */
+    _fillWhatsappLink(tpl, raw, fill) {
+        const token = /\{([A-Za-z_]\w*(?:->[A-Za-z_]\w*)*)\}/g;
+        const m = /^(\s*(?:(?:https?:)?(?:\/\/)?wa\.me\/|(?:(?:https?:)?(?:\/\/)?api\.whatsapp\.com\/|whatsapp:\/\/)send\/?\?(?:[^#]*?&(?:amp;)?)?phone=))([^/?#&]*)/i.exec(tpl);
+        if (!m || m[2].search(token) === -1) return null;
+        let known = true;
+        // `%2B` escrito no link é um "+", não os dígitos 2 e B.
+        const number = m[2].replace(/%[0-9a-f]{2}/gi, '').replace(token, (_tok, name) => {
+            const value = raw(name);
+            if (value === null || value === undefined) known = false;
+            return String(value ?? '');
+        });
+        return known ? fill(m[1]) + number.replace(/\D+/g, '') + fill(tpl.slice(m[0].length)) : null;
     },
 
     /**

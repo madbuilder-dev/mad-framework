@@ -581,13 +581,13 @@
                     @foreach($hiddenCols as $col)
                         <input type="hidden"
                                name="{{ $col->field }}[]"
-                               x-model="row['{{ $col->field }}']">
+                               x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!}]">
                     @endforeach
 
                     {{-- Computed columns (x-effect auto-calc) --------------- --}}
                     @foreach($computedCols as $cc)
                         @php $_computeJs = \Mad\Form\FieldListColumn::compileFormula($cc->compute, true); @endphp
-                        <span x-effect="row['{{ $cc->field }}'] = {{ $_computeJs }}" style="display:none"></span>
+                        <span x-effect="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $cc->field) !!}] = {{ $_computeJs }}" style="display:none"></span>
                     @endforeach
 
                     {{-- Drag handle (somente quando sortable) ---------------- --}}
@@ -782,7 +782,7 @@
                                  abre; o valor continua no POST — disabled o tiraria (fw#472). --}}
                             <select class="mad-input-sm{{ $col->readonly ? ' mad-readonly-select' : '' }}"
                                     name="{{ $fld }}[]"
-                                    x-model="row['{{ $fld }}']"
+                                    x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]"
                                     data-mad-select
                                     @if($col->readonly) aria-readonly="true" @endif
                                     @if($rw !== '') :class="{ 'mad-readonly-select': !!({{ $rw }}) }" :aria-readonly="({{ $rw }}) ? 'true' : null" @endif
@@ -809,11 +809,11 @@
                                 <option value="">{{ $col->placeholder !== '' ? $col->placeholder : mad_t('mad.ui.select_placeholder') }}</option>
                                 @foreach($col->options as $optVal => $optLabel)
                                     <option value="{{ $optVal }}"
-                                            :selected="row['{{ $fld }}'] == {!! \Mad\View\PhpLiteral::jsInAttr((string) $optVal) !!}">{{ is_scalar($optLabel) ? $optLabel : $optVal }}</option>
+                                            :selected="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] == {!! \Mad\View\PhpLiteral::jsInAttr((string) $optVal) !!}">{{ is_scalar($optLabel) ? $optLabel : $optVal }}</option>
                                 @endforeach
                                 @if($__flOutCond !== '')
                                     <template x-if="{{ $__flOutCond }}">
-                                        <option :value="row['{{ $fld }}']" selected {!! \Mad\Form\OutsideOption::ATTRS !!}>{{ \Mad\Form\OutsideOption::label() }}</option>
+                                        <option :value="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]" selected {!! \Mad\Form\OutsideOption::ATTRS !!}>{{ \Mad\Form\OutsideOption::label() }}</option>
                                     </template>
                                 @endif
                             </select>
@@ -823,7 +823,7 @@
                                      invertidos: sempre UM dos dois entra no POST, arrays
                                      paralelos por row nunca desalinham). --}}
                                 <input type="hidden" name="{{ $fld }}[]"
-                                       x-model="row['{{ $fld }}']"
+                                       x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]"
                                        :disabled="!({{ $dw }})">
                             @endif
 
@@ -835,7 +835,7 @@
                             $mMax      = $col->max;
                         @endphp
                             <div class="mad-fl-money"
-                                 x-data="madMoneyCell({ decimals: {{ $mDecimals }}, min: {{ $mMin !== null ? $mMin : 'null' }}, max: {{ $mMax !== null ? $mMax : 'null' }}, fillDirection: 'left', allowNegative: {{ $col->allowNegative ? 'true' : 'false' }}, field: '{{ $fld }}', row: row })">
+                                 x-data="madMoneyCell({ decimals: {{ $mDecimals }}, min: {{ $mMin !== null ? $mMin : 'null' }}, max: {{ $mMax !== null ? $mMax : 'null' }}, fillDirection: 'left', allowNegative: {{ $col->allowNegative ? 'true' : 'false' }}, field: {!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}, row: row })">
                                 @if($mPrefix)
                                     <span class="mad-fl-money-prefix">{{ $mPrefix }}</span>
                                 @endif
@@ -859,7 +859,7 @@
                                        @if($col->attrs) {!! $col->attrs !!} @endif>
                                 <input type="hidden"
                                        name="{{ $fld }}[]"
-                                       x-model="row['{{ $fld }}']"
+                                       x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]"
                                        @if($col->onChange && $ocIsMethod) data-mad-fl-change="{{ $col->onChange }}" @endif>
                             </div>
 
@@ -869,7 +869,7 @@
                             $nMin      = $col->min;
                             $nMax      = $col->max;
                         @endphp
-                            <div x-data="madNumericCell({ decimals: {{ $nDecimals }}, min: {{ $nMin !== null ? $nMin : 'null' }}, max: {{ $nMax !== null ? $nMax : 'null' }}, allowNegative: {{ $col->allowNegative ? 'true' : 'false' }}, field: '{{ $fld }}', row: row, emptyAs: '{{ $col->keepsEmpty() ? 'null' : '' }}' })">
+                            <div x-data="madNumericCell({ decimals: {{ $nDecimals }}, min: {{ $nMin !== null ? $nMin : 'null' }}, max: {{ $nMax !== null ? $nMax : 'null' }}, allowNegative: {{ $col->allowNegative ? 'true' : 'false' }}, field: {!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}, row: row, emptyAs: '{{ $col->keepsEmpty() ? 'null' : '' }}' })">
                                 <input type="text"
                                        inputmode="decimal"
                                        class="mad-input mad-input-sm"
@@ -890,7 +890,7 @@
                                        @if($col->attrs) {!! $col->attrs !!} @endif>
                                 <input type="hidden"
                                        name="{{ $fld }}[]"
-                                       x-model="row['{{ $fld }}']"
+                                       x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]"
                                        @if($col->onChange && $ocIsMethod) data-mad-fl-change="{{ $col->onChange }}" @endif>
                             </div>
 
@@ -910,7 +910,7 @@
                             $dDefaultOpt = !empty($dOptions) ? array_key_first($dOptions) : '';
                         @endphp
                             <div class="mad-fl-discount"
-                                 x-data="madDiscountCell({ decimals: {{ $dDecimals }}, min: {{ $dMin !== null ? $dMin : 'null' }}, max: {{ $dMax !== null ? $dMax : 'null' }}, field: '{{ $fld }}', typeField: '{{ $dTypeField }}', row: row, isDiscount: {{ $dIsDiscount }}, defaultOption: '{{ $dDefaultOpt }}' })">
+                                 x-data="madDiscountCell({ decimals: {{ $dDecimals }}, min: {{ $dMin !== null ? $dMin : 'null' }}, max: {{ $dMax !== null ? $dMax : 'null' }}, field: {!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}, typeField: {!! \Mad\View\PhpLiteral::jsInAttr((string) $dTypeField) !!}, row: row, isDiscount: {{ $dIsDiscount }}, defaultOption: {!! \Mad\View\PhpLiteral::jsInAttr((string) $dDefaultOpt) !!} })">
                                 <input type="text"
                                        inputmode="numeric"
                                        class="mad-input mad-input-sm"
@@ -938,9 +938,9 @@
                                         <option value="{{ $optVal }}">{{ is_scalar($optLabel) ? $optLabel : $optVal }}</option>
                                     @endforeach
                                 </select>
-                                <input type="hidden" name="{{ $fld }}[]" x-model="row['{{ $fld }}']"
+                                <input type="hidden" name="{{ $fld }}[]" x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]"
                                        @if($col->onChange && $ocIsMethod) data-mad-fl-change="{{ $col->onChange }}" @endif>
-                                <input type="hidden" name="{{ $dTypeField }}[]" x-model="row['{{ $dTypeField }}']">
+                                <input type="hidden" name="{{ $dTypeField }}[]" x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $dTypeField) !!}]">
                             </div>
 
                         @elseif($col->type === 'file' || $col->type === 'multifile')
@@ -950,7 +950,7 @@
                             $fMulti   = $col->type === 'multifile' ? 'true' : 'false';
                         @endphp
                             <div class="mad-fl-file"
-                                 x-data="madFileCell({ field: '{{ $fld }}', flName: '{{ $name }}', row: row, multi: {{ $fMulti }}, accept: '{{ $fAccept }}', maxSize: {{ $fMaxSize }} })"
+                                 x-data="madFileCell({ field: {!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}, flName: {!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!}, row: row, multi: {{ $fMulti }}, accept: {!! \Mad\View\PhpLiteral::jsInAttr((string) $fAccept) !!}, maxSize: {{ $fMaxSize }} })"
                                  @if($fMulti === 'true') :data-mad-upload="keyFor()" @endif
                                  @if($col->attrs) {!! $col->attrs !!} @endif>
 
@@ -984,7 +984,7 @@
                                 {{-- Hidden para sincronizar nome no x-model --}}
                                 <input type="hidden"
                                        name="{{ $fld }}[]"
-                                       x-model="row['{{ $fld }}']">
+                                       x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]">
 
                                 @if($fMulti === 'true')
                                     {{-- Vários arquivos na própria linha (fw#162): os gravados que
@@ -1015,7 +1015,7 @@
                             $fExisting = '__flfiles_' . $col->field;
                         @endphp
                             <div class="mad-fl-files-cell" :data-mad-upload="keyFor()"
-                                 x-data="madFlFileModal({ field: '{{ $fld }}', row: row, flName: '{{ $name }}', storage: '{{ $fStorage }}', accept: '{{ $fAccept }}', maxSize: {{ $fMaxSize }}, existingKey: '{{ $fExisting }}' })">
+                                 x-data="madFlFileModal({ field: {!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}, row: row, flName: {!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!}, storage: {!! \Mad\View\PhpLiteral::jsInAttr((string) $fStorage) !!}, accept: {!! \Mad\View\PhpLiteral::jsInAttr((string) $fAccept) !!}, maxSize: {{ $fMaxSize }}, existingKey: {!! \Mad\View\PhpLiteral::jsInAttr((string) $fExisting) !!} })">
 
                                 {{-- Botão (abre modal) com contagem --}}
                                 <button type="button" class="mad-btn mad-btn-ghost mad-btn-sm"
@@ -1121,8 +1121,8 @@
                             <label class="mad-checkbox-wrap" style="justify-content:center;min-height:28px;">
                                 <input type="checkbox"
                                        class="mad-checkbox"
-                                       :checked="row['{{ $fld }}'] == '1' || row['{{ $fld }}'] === true"
-                                       @change="row['{{ $fld }}'] = $event.target.checked ? '1' : '0'{{ $col->onChange && !$ocIsMethod ? '; ' . $col->onChange : '' }}"
+                                       :checked="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] == '1' || row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] === true"
+                                       @change="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] = $event.target.checked ? '1' : '0'{{ $col->onChange && !$ocIsMethod ? '; ' . $col->onChange : '' }}"
                                        @if($col->onChange && $ocIsMethod) data-mad-fl-change="{{ $col->onChange }}" @endif
                                        @if($col->disabled) disabled @endif
                                        @if($dw !== '') :disabled="{{ $dw }}" @endif
@@ -1130,15 +1130,15 @@
                                 <span class="mad-checkbox-box"></span>
                                 <input type="hidden"
                                        name="{{ $fld }}[]"
-                                       :value="row['{{ $fld }}'] == '1' || row['{{ $fld }}'] === true ? '1' : '0'">
+                                       :value="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] == '1' || row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] === true ? '1' : '0'">
                             </label>
 
                         @elseif($col->type === 'toggle')
                             <label class="mad-toggle-wrap" style="justify-content:center;min-height:28px;">
                                 <span class="mad-toggle">
                                     <input type="checkbox"
-                                           :checked="row['{{ $fld }}'] == '1' || row['{{ $fld }}'] === true"
-                                           @change="row['{{ $fld }}'] = $event.target.checked ? '1' : '0'{{ $col->onChange && !$ocIsMethod ? '; ' . $col->onChange : '' }}"
+                                           :checked="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] == '1' || row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] === true"
+                                           @change="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] = $event.target.checked ? '1' : '0'{{ $col->onChange && !$ocIsMethod ? '; ' . $col->onChange : '' }}"
                                            @if($col->onChange && $ocIsMethod) data-mad-fl-change="{{ $col->onChange }}" @endif
                                            @if($col->disabled) disabled @endif
                                            @if($dw !== '') :disabled="{{ $dw }}" @endif
@@ -1147,7 +1147,7 @@
                                 </span>
                                 <input type="hidden"
                                        name="{{ $fld }}[]"
-                                       :value="row['{{ $fld }}'] == '1' || row['{{ $fld }}'] === true ? '1' : '0'">
+                                       :value="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] == '1' || row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] === true ? '1' : '0'">
                             </label>
 
                         @elseif($col->type === 'radio')
@@ -1156,10 +1156,10 @@
                                 <label class="mad-radio-wrap">
                                     <input type="radio"
                                            class="mad-radio"
-                                           :name="'{{ $fld }}_' + row.__id"
+                                           :name="{!! \Mad\View\PhpLiteral::jsInAttr($fld . '_') !!} + row.__id"
                                            value="{{ $optVal }}"
-                                           :checked="row['{{ $fld }}'] == {!! \Mad\View\PhpLiteral::jsInAttr((string) $optVal) !!}"
-                                           @change="row['{{ $fld }}'] = {!! \Mad\View\PhpLiteral::jsInAttr((string) $optVal) !!}{{ $col->onChange && !$ocIsMethod ? '; ' . $col->onChange : '' }}"
+                                           :checked="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] == {!! \Mad\View\PhpLiteral::jsInAttr((string) $optVal) !!}"
+                                           @change="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] = {!! \Mad\View\PhpLiteral::jsInAttr((string) $optVal) !!}{{ $col->onChange && !$ocIsMethod ? '; ' . $col->onChange : '' }}"
                                            @if($col->onChange && $ocIsMethod) data-mad-fl-change="{{ $col->onChange }}" @endif
                                            @if($col->disabled) disabled @endif
                                            @if($dw !== '') :disabled="{{ $dw }}" @endif>
@@ -1169,14 +1169,14 @@
                                 @endforeach
                                 <input type="hidden"
                                        name="{{ $fld }}[]"
-                                       x-model="row['{{ $fld }}']">
+                                       x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]">
                             </div>
 
                         @elseif($col->type === 'textarea')
                             <textarea class="mad-input mad-input-sm"
                                       name="{{ $fld }}[]"
                                       rows="2"
-                                      x-model="row['{{ $fld }}']"
+                                      x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]"
                                       placeholder="{{ $ph }}"
                                       @if($col->required)  required  @endif
                                       @if($col->readonly)  readonly  @endif
@@ -1196,7 +1196,7 @@
                                 {{-- textarea disabled NAO submete → hidden com bind invertido
                                      assume o name (mesmo padrao do select acima). --}}
                                 <input type="hidden" name="{{ $fld }}[]"
-                                       x-model="row['{{ $fld }}']"
+                                       x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]"
                                        :disabled="!({{ $dw }})">
                             @endif
 
@@ -1220,10 +1220,10 @@
                         @endphp
                             <div class="mad-fl-date{{ $_flDt ? ' mad-fl-datetime' : '' }} mad-input-group" style="position:relative;"
                                  x-data="{{ $_flDt ? 'madDateTimePicker' : 'madDatePicker' }}(Object.assign({{ json_encode($dpCfg, JSON_UNESCAPED_UNICODE) }}, {
-                                    initialValue: row['{{ $fld }}'] || '',
-                                    onCommit: function(iso) { row['{{ $fld }}'] = iso; }
+                                    initialValue: row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] || '',
+                                    onCommit: function(iso) { row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] = iso; }
                                  }))"
-                                 x-init="$watch(() => row['{{ $fld }}'], v => setIso(v))"
+                                 x-init="$watch(() => row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}], v => setIso(v))"
                                  @keydown.escape.window="close()"
                                  @click.outside="close()">
                                 <input type="text"
@@ -1255,7 +1255,7 @@
                                 </button>
                                 <input type="hidden"
                                        name="{{ $fld }}[]"
-                                       x-model="row['{{ $fld }}']">
+                                       x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]">
                                 @include('components.partials.date-popup', ['withTime' => $_flDt])
                             </div>
 
@@ -1267,8 +1267,8 @@
                                  na linha: o @change fica livre para o on-change da coluna. --}}
                             <input type="time"
                                    class="mad-input mad-input-sm mad-fl-time"
-                                   :value="(row['{{ $fld }}'] == null ? '' : String(row['{{ $fld }}'])).slice(0, 5)"
-                                   @input="row['{{ $fld }}'] = $event.target.value"
+                                   :value="(row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] == null ? '' : String(row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}])).slice(0, 5)"
+                                   @input="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}] = $event.target.value"
                                    @if($col->required) required @endif
                                    @if($col->readonly) readonly @endif
                                    @if($col->disabled) disabled @endif
@@ -1285,7 +1285,7 @@
                                    @if($col->attrs) {!! $col->attrs !!} @endif>
                             <input type="hidden"
                                    name="{{ $fld }}[]"
-                                   x-model="row['{{ $fld }}']">
+                                   x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]">
 
                         @elseif($col->type === 'spinner')
                         @php
@@ -1350,7 +1350,7 @@
                                 {{-- input disabled NAO submete → hidden com bind invertido
                                      assume o name (mesmo padrao do fallback abaixo). --}}
                                 <input type="hidden" name="{{ $fld }}[]"
-                                       x-model="row['{{ $fld }}']"
+                                       x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]"
                                        :disabled="!({{ $dw }})">
                             @endif
 
@@ -1379,7 +1379,7 @@
                                 // A normalização mora no FieldListColumn::cellDimStyle()
                                 // — ver a nota lá sobre o FieldDimStyleTest.
                                 $_inpDim  = $col->cellDimStyle();
-                                $_force   = in_array($_force, ['upper', 'lower', 'title'], true) ? $_force : '';
+                                $_force   = in_array($_force, ['upper', 'lower', 'title', 'sentence'], true) ? $_force : '';
                             @endphp
                             @if($_useGrp)
                             <div class="mad-input-group"@if($_toggle) x-data="{ pwVisible: false }"@endif>
@@ -1394,7 +1394,7 @@
                                  (app en num Chrome pt-BR via "5,20"). O campo visível mostra com o separador do
                                  app; a linha e o POST continuam com o valor cru ("5.20"), no hidden. --}}
                             <span style="display:contents"
-                                  x-data="madNumberCell({ field: '{{ $fld }}', row: row, min: {{ $col->min !== null ? json_encode((float) $col->min) : 'null' }}, max: {{ $col->max !== null ? json_encode((float) $col->max) : 'null' }} })">
+                                  x-data="madNumberCell({ field: {!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}, row: row, min: {{ $col->min !== null ? json_encode((float) $col->min) : 'null' }}, max: {{ $col->max !== null ? json_encode((float) $col->max) : 'null' }} })">
                             <input type="text"
                                    inputmode="decimal"
                                    class="mad-input mad-input-sm"
@@ -1416,14 +1416,14 @@
                                    @if($col->attrs) {!! $col->attrs !!}                  @endif>
                             <input type="hidden"
                                    name="{{ $fld }}[]"
-                                   x-model="row['{{ $fld }}']"
+                                   x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]"
                                    @if($col->onChange && $ocIsMethod) data-mad-fl-change="{{ $col->onChange }}" @endif>
                             </span>
                             @else
                             <input @if($_toggle) :type="pwVisible ? 'text' : 'password'" @else type="{{ $col->type }}" @endif
                                    class="mad-input mad-input-sm"
                                    name="{{ $fld }}[]"
-                                   x-model="row['{{ $fld }}']"
+                                   x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]"
                                    placeholder="{{ $ph }}"
                                    @if($col->required)        required                    @endif
                                    @if($col->readonly)        readonly                    @endif
@@ -1467,7 +1467,7 @@
                                 {{-- input disabled NAO submete → hidden com bind invertido
                                      assume o name (mesmo padrao do select/textarea). --}}
                                 <input type="hidden" name="{{ $fld }}[]"
-                                       x-model="row['{{ $fld }}']"
+                                       x-model="row[{!! \Mad\View\PhpLiteral::jsInAttr((string) $fld) !!}]"
                                        :disabled="!({{ $dw }})">
                             @endif
                         @endif
@@ -1532,7 +1532,7 @@
             @foreach($visibleCols as $col)
                 <div class="mad-fl-cell mad-fl-total-cell mad-fl-c{{ $loop->index }}">
                     @if($col->doSum)
-                        <span x-text="getSum('{{ $col->field }}')"></span>
+                        <span x-text="getSum({!! \Mad\View\PhpLiteral::jsInAttr((string) $col->field) !!})"></span>
                     @elseif($col->doCount)
                         <span x-text="getCount()"></span>
                     @endif

@@ -331,7 +331,7 @@ trait SeriesExtras
         $defaultType = $this->type === 'line' ? 'line' : 'bar';
         $colors = $this->callerColors();
         $hasTransformer = $this->hasDisplayTransformer();
-        $n = $this->name;
+        $n = \Mad\View\PhpLiteral::ident($this->name);
 
         $catLabels = [];
         foreach ($labels as $l) {
@@ -715,7 +715,7 @@ trait SeriesExtras
         $tho = JsCode::text($this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1]);
         $pre = JsCode::text($this->prefix);
         $suf = JsCode::text($this->sufix);
-        $n = $this->name;
+        $n = \Mad\View\PhpLiteral::ident($this->name);
         $val = $hasTransformer
             ? "var a = __dv_{$n}[p.seriesName]; var dv = a ? a[p.dataIndex] : null; var t = (dv !== null && dv !== undefined) ? dv : p.value;"
             : "var t = '{$pre}' + number_format(p.value, '{$p}', '{$dec}', '{$tho}') + '{$suf}';";
@@ -730,7 +730,7 @@ trait SeriesExtras
         $tho = JsCode::text($this->thousandSeparator ?? \Mad\Support\ValueFormatter::separators()[1]);
         $pre = JsCode::text($this->prefix);
         $suf = JsCode::text($this->sufix);
-        $n = $this->name;
+        $n = \Mad\View\PhpLiteral::ident($this->name);
         if ($hasTransformer) {
             return JsCode::raw("function(p) { var a = __dv_{$n}[p.seriesName]; var dv = a ? a[p.dataIndex] : null; return (dv !== null && dv !== undefined) ? dv : p.value; }");
         }

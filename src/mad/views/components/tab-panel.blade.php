@@ -17,7 +17,7 @@
      :id="$id('mad-tab-panel', '{{ $_ariaKey }}')"
      :aria-labelledby="$id('mad-tab', '{{ $_ariaKey }}')"
      @if($style) style="{{ $style }}" @endif
-     x-show="activeTab === '{{ $name }}'"
+     x-show="activeTab === {!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!}"
      x-cloak{!! $attrs !== '' ? ' ' . $attrs : '' !!}>
     {!! $slot !!}
 </div>

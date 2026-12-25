@@ -124,6 +124,8 @@ final class ActionVocab
         // Só o rodapé de totais da listagem, pedido pelo navegador depois que
         // uma linha mudou (MadDataGrid::onMadGridTotals): é consulta.
         'onMadGridTotals',
+        // Só o número da linha expansível (MadDataGrid::onMadRowCount): consulta.
+        'onMadRowCount',
         // A próxima janela do relatório grande, pedida ao rolar (MadGridWindow).
         'onGridWindow',
         // <mad-agenda>: dados de outro dia/semana/mês (navegação).

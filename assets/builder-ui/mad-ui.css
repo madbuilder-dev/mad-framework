@@ -9832,6 +9832,43 @@ html.mad-dg-cf-lock body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .mad-dg-expand-btn svg { transition: none; }
 }
+/* show-count (fórum #659): quantos registros a tela de dentro tem na linha. A
+   célula cresce com o número; zero apaga a seta, que continua abrindo. */
+.mad-dg-expand-cell .mad-dg-expand-btn--count {
+  width: auto;
+  min-width: 26px;
+  padding: 0 5px;
+  gap: 2px;
+}
+/* As setas ficam na mesma vertical com números de larguras diferentes, e também
+   na linha que ficou sem número. */
+.mad-dg-body:has(> .mad-dg-row > .mad-dg-expand-cell > .mad-dg-expand-btn--count) > .mad-dg-row > .mad-dg-expand-cell {
+  text-align: left;
+}
+.mad-dg-expand-count {
+  font-size: var(--mad-text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--mad-text-muted);
+}
+.mad-dg-expand-btn:hover .mad-dg-expand-count {
+  color: var(--mad-text);
+}
+.mad-dg-expand-btn[aria-expanded="true"] .mad-dg-expand-count {
+  color: var(--mad-primary-ink, var(--mad-primary));
+}
+.mad-dg-card-action .mad-dg-expand-count {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--mad-bg-muted);
+}
+.mad-dg-expand-btn--empty svg {
+  opacity: .35;
+}
+.mad-dg-expand-btn--empty .mad-dg-expand-count {
+  font-weight: 500;
+}
 /* A linha aberta e a tela logo abaixo dela formam um bloco: fundo leve
    (--mad-bg-subtle, redefinido nos temas escuros) e recuo até depois da
    coluna do chevron. */

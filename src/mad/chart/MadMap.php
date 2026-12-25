@@ -308,6 +308,10 @@ final class MadMap
         if (preg_match('/\(\s*\{?\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}?\s*\)\s*$/', $src, $m)) {
             $param = $m[1];
             $explicit = true;
+        } elseif ($action === '' && preg_match('/\(\s*(\{[^{}]+\})\s*\)\s*$/', $src, $m)
+            && ($column = \Mad\Ui\NavColumn::name($m[1])) !== null) {
+            $param = $column;
+            $explicit = true;
         }
         if ($action !== '') {
             $method = trim((string) preg_replace('/\(.*\)$/s', '', $action));
