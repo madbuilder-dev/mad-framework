@@ -34,6 +34,12 @@ final class WidgetSqlGuard
 {
     public const MAX_ROWS = 1000;
 
+    /** Bancos cuja leitura de texto e comentário {@see withoutComments()} conhece. */
+    private const DRIVERS = ['sqlite', 'pgsql', 'mysql', 'mariadb'];
+
+    /** Os dois com a mesma leitura: `#`, crase e barra invertida nos textos. */
+    private const MYSQL_LIKE = ['mysql', 'mariadb'];
+
     private const DENY = [
         'insert', 'update', 'delete', 'drop', 'alter', 'create', 'truncate',
         'replace', 'grant', 'revoke', 'attach', 'detach', 'vacuum', 'pragma',
@@ -158,6 +164,12 @@ final class WidgetSqlGuard
             $driver = (string) DB::connection($db)->getDriverName();
         } catch (\Throwable) {
         }
+        if (! in_array($driver, self::DRIVERS, true)) {
+            return ['ok' => false, 'error' => 'A consulta livre não está disponível para o banco de dados desta conexão.'];
+        }
+        if (! mb_check_encoding($sql, 'UTF-8')) {
+            return ['ok' => false, 'error' => 'A SQL tem caracteres inválidos. Escreva a consulta de novo.'];
+        }
         $clean = self::withoutComments($driver, $sql);
         if ($clean === null) {
             return ['ok' => false, 'error' => 'A SQL tem um comentário ou um texto entre aspas que não termina.'];
@@ -170,16 +182,27 @@ final class WidgetSqlGuard
         // Marca de comentário que sobrou só pode estar dentro de texto; se o
         // banco fechar esse texto antes do que a leitura acima (modo do
         // servidor), ela viraria comentário de verdade.
-        if (preg_match('~--|/\*|\*/~', $sql) || ($driver === 'mysql' && str_contains($sql, '#') && str_contains($sql, '\\'))) {
+        if (preg_match('~--|/\*|\*/~', $sql) || (in_array($driver, self::MYSQL_LIKE, true) && str_contains($sql, '#') && str_contains($sql, '\\'))) {
             return ['ok' => false, 'error' => 'Não use marcas de comentário (--, /* */) dentro de textos da consulta.'];
         }
         if (($err = self::validate($sql, $scan)) !== null) {
             return ['ok' => false, 'error' => $err];
         }
+        // Letras que alguns bancos leem como `i` e `k`: em nome, não; em texto
+        // entre aspas simples, sim.
+        if (preg_match('/[\x{0130}\x{212A}]/u', $clean['names'])) {
+            return ['ok' => false, 'error' => 'A SQL tem uma letra que não é aceita em nome de tabela ou coluna. Escreva o nome com as letras comuns.'];
+        }
+        // Nome que começa pelo ponto: é um nome com o banco em branco. Um número
+        // (`.5`) não é nome. O número colado antes (`1.5FROM`) não esconde a palavra.
+        if (in_array($driver, self::MYSQL_LIKE, true)
+            && preg_match('/(?:(?<![a-z_$\x80-\xff])(?:from|(?:straight_)?join|table)|\{\s*oj|[,(])\s*\.(?!\d+(?:e[+-]?\d+)?(?![\w$\x80-\xff]))/i', $clean['names'])) {
+            return ['ok' => false, 'error' => 'Escreva o nome da tabela como o db_schema mostra, sem o ponto na frente.'];
+        }
         // Credenciais (senha dos usuários, tokens, sessões, chaves do provedor
         // de pagamento), catálogos do banco e funções que executam SQL em texto:
         // recusados SEMPRE, com ou sem Multi-unidade (ver ProtectedData).
-        if (($err = \Mad\Security\ProtectedData::sqlViolation($db, $sql, 'widget_sql')) !== null) {
+        if (($err = \Mad\Security\ProtectedData::sqlViolation($db, $sql, 'widget_sql', true)) !== null) {
             return ['ok' => false, 'error' => $err];
         }
         // Concessões do perfil no manifest MCP: tabela, colunas e linhas.
@@ -221,23 +244,25 @@ final class WidgetSqlGuard
     /**
      * A SQL sem os comentários (cada um vira um espaço), lida na regra do
      * banco: `--` até o fim da linha, bloco (aninhado no Postgres), `#` no
-     * MySQL. Literal e identificador entre aspas ficam intactos: barra
-     * invertida só escapa no MySQL e no `E'…'` do Postgres; dollar-quote
+     * MySQL e no MariaDB. Literal e identificador entre aspas ficam intactos:
+     * barra invertida só escapa nesses dois e no `E'…'` do Postgres; dollar-quote
      * (`$$…$$`, `$tag$…$tag$`) no Postgres; `[…]` no SQLite.
      *
      * `scan` = a mesma SQL com o conteúdo de literais e aspas apagado (para
-     * contar `;`). null = comentário ou aspas que não fecham.
+     * contar `;`). `names` = só sem o conteúdo dos textos entre aspas simples.
+     * null = comentário ou aspas que não fecham.
      *
-     * @return array{sql: string, scan: string}|null
+     * @return array{sql: string, scan: string, names: string}|null
      */
     public static function withoutComments(string $driver, string $sql): ?array
     {
         $out  = '';
         $scan = '';
+        $names = '';
         $len  = strlen($sql);
         $i    = 0;
         $pg   = $driver === 'pgsql';
-        $my   = $driver === 'mysql';
+        $my   = in_array($driver, self::MYSQL_LIKE, true);
         while ($i < $len) {
             $c    = $sql[$i];
             $next = $i + 1 < $len ? $sql[$i + 1] : '';
@@ -270,6 +295,7 @@ final class WidgetSqlGuard
                 }
                 $out  .= substr($sql, $i, $j - $i + 1);
                 $scan .= ' ';
+                $names .= $c === "'" ? ' ' : substr($sql, $i, $j - $i + 1);
                 $i     = $j + 1;
                 continue;
             }
@@ -282,6 +308,7 @@ final class WidgetSqlGuard
                 $end  += strlen($m[0]);
                 $out  .= substr($sql, $i, $end - $i);
                 $scan .= ' ';
+                $names .= ' ';
                 $i     = $end;
                 continue;
             }
@@ -292,6 +319,7 @@ final class WidgetSqlGuard
                 }
                 $out  .= ' ';
                 $scan .= ' ';
+                $names .= ' ';
                 continue;
             }
 
@@ -314,16 +342,18 @@ final class WidgetSqlGuard
                 }
                 $out  .= ' ';
                 $scan .= ' ';
+                $names .= ' ';
                 $i     = $j;
                 continue;
             }
 
             $out  .= $c;
             $scan .= $c;
+            $names .= $c;
             $i++;
         }
 
-        return ['sql' => $out, 'scan' => $scan];
+        return ['sql' => $out, 'scan' => $scan, 'names' => $names];
     }
 
     /** Remove literais ('…', "…") e comentários (--, /* *​/) para o scan. */

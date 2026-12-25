@@ -80,7 +80,7 @@ final class McpQueryTool extends McpManifestTool
         try {
             $rows = $this->gateway()->select($entity, $columns, $filters, $order, $exposed, $limit);
         } catch (\Throwable $e) {
-            return Response::error('Erro na query: ' . $e->getMessage());
+            return Response::error('Erro na query: ' . McpToolFailure::text($e, $this->name(), $entity, reads: true));
         }
 
         return Response::json([
@@ -187,7 +187,7 @@ final class McpQueryTool extends McpManifestTool
             try {
                 return Response::json(['total' => $this->gateway()->count($entity, $filters)]);
             } catch (\Throwable $e) {
-                return Response::error('Erro na query: ' . $e->getMessage());
+                return Response::error('Erro na query: ' . McpToolFailure::text($e, $this->name(), $entity, reads: true));
             }
         }
 
@@ -212,7 +212,7 @@ final class McpQueryTool extends McpManifestTool
         try {
             $value = $this->gateway()->aggregate($entity, $fn, $column, $filters);
         } catch (\Throwable $e) {
-            return Response::error('Erro na query: ' . $e->getMessage());
+            return Response::error('Erro na query: ' . McpToolFailure::text($e, $this->name(), $entity, reads: true));
         }
 
         return Response::json(['fn' => $fn, 'column' => $column, 'value' => $value]);

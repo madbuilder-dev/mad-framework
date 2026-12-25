@@ -9,6 +9,7 @@ use Mad\Mcp\McpManifest;
 use Mad\Mcp\McpManifestLoader;
 use Mad\Mcp\McpManifestTool;
 use Mad\Mcp\McpToolFactory;
+use Mad\Mcp\McpToolFailure;
 
 /**
  * McpToolCaller — executa as tools do MCP IN-PROCESS (sem loopback HTTP).
@@ -211,7 +212,7 @@ final class McpToolCaller
             $resp = $tool->handle(new McpRequest($args));
             [$result, $ok] = self::extract($resp);
         } catch (\Throwable $e) {
-            $result = ['error' => $e->getMessage()];
+            $result = ['error' => McpToolFailure::text($e, $name)];
             $ok     = false;
         }
 

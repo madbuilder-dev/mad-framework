@@ -1247,6 +1247,12 @@ return [
             'reply_cut' => 'The AI provider cut the reply off before the end. Everything already saved is kept. Ask again or send "continue".',
         ],
 
+        // Ferramentas do MCP. Vai também ao modelo: a frase diz o que ele pode fazer em seguida.
+        'mcp' => [
+            'tool_failed' => 'The tool did not finish, and the action may be incomplete. Do not repeat it on your own: tell the person and ask them to check before trying again.',
+            'read_failed' => 'The data could not be read right now. Nothing was changed. Tell the person, and do not answer with data you did not read.',
+        ],
+
         // Formatos: prefixo do currency-usd e separadores das colunas num/money da listagem.
         'fmt' => [
             'date'          => 'm/d/Y',

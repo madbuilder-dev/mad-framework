@@ -1235,6 +1235,12 @@ return [
             'reply_cut' => 'El proveedor de IA cortó la respuesta antes del final. Lo que ya se guardó se conserva. Vuelva a pedirlo o envíe "continúa".',
         ],
 
+        // Ferramentas do MCP. Vai também ao modelo: a frase diz o que ele pode fazer em seguida.
+        'mcp' => [
+            'tool_failed' => 'La herramienta no terminó, y la acción puede haber quedado incompleta. No repita por su cuenta: avise a la persona y pídale que revise antes de intentarlo de nuevo.',
+            'read_failed' => 'No fue posible leer los datos ahora. No se modificó nada. Avise a la persona y no responda con datos que no leyó.',
+        ],
+
         // Formatos: prefixo do currency-usd e separadores das colunas num/money da listagem.
         'fmt' => [
             'date'          => 'd/m/Y',

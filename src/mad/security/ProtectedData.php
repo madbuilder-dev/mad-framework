@@ -192,10 +192,14 @@ final class ProtectedData
     /**
      * SQL crua escrita pelo modelo: null quando pode rodar; senão a recusa em
      * linguagem de gente para o modelo (o detalhe vai para o log).
+     *
+     * `$shadowed` = quem chama põe uma CTE vazia sobre a view que não pode ser
+     * lida ({@see \Mad\Ai\WidgetSqlScope}): a view cujo nome só aparece solto
+     * no texto não recusa a consulta.
      */
-    public static function sqlViolation(string $db, string $sql, string $origin = 'ai_sql'): ?string
+    public static function sqlViolation(string $db, string $sql, string $origin = 'ai_sql', bool $shadowed = false): ?string
     {
-        $hit = self::sqlHit($db, $sql);
+        $hit = self::sqlHit($db, $sql, $shadowed);
         if ($hit === null) {
             return null;
         }
@@ -271,7 +275,7 @@ final class ProtectedData
     // ── detecção na SQL crua ───────────────────────────────────────────────
 
     /** @return array{kind: string, name: string, message: string, via?: string}|null */
-    private static function sqlHit(string $db, string $sql): ?array
+    private static function sqlHit(string $db, string $sql, bool $shadowed = false): ?array
     {
         // Postgres: U&"…" escreve o identificador com escape (\005f = _).
         if (preg_match('/\bU&\s*["\']/i', $sql)) {
@@ -292,7 +296,63 @@ final class ProtectedData
             return $hit;
         }
 
-        return self::viewsHit($db, $tokens);
+        return self::viewsHit($db, $tokens, $sql, $shadowed);
+    }
+
+    /** A view lê (direto ou por outra view) o que o assistente não pode ler? */
+    public static function viewReadsProtected(string $db, string $view): bool
+    {
+        return self::viewsHit($db, [strtolower($view)]) !== null;
+    }
+
+    /**
+     * Nome que a leitura por palavras acha inteiro, com ou sem aspas. Os outros
+     * são procurados como texto contido ({@see containsName()}), também o de
+     * 63 bytes ou mais: o banco corta ali a palavra mais comprida que ele.
+     */
+    public static function isPlainName(string $name): bool
+    {
+        return strlen($name) < 63 && preg_match('/^[A-Za-z_][A-Za-z0-9_$]*$/D', $name) === 1;
+    }
+
+    /**
+     * Texto na forma em que os nomes são comparados: sem diferença de maiúscula
+     * em nenhum alfabeto. Junta mais do que qualquer banco junta, nunca menos.
+     */
+    public static function foldName(string $text): string
+    {
+        if (preg_match('/[\x80-\xff]/', $text) !== 1) {
+            return strtolower($text);
+        }
+
+        return strtr(mb_convert_case($text, MB_CASE_FOLD_SIMPLE, 'UTF-8'), ["\u{0130}" => 'i', "\u{0131}" => 'i']);
+    }
+
+    /**
+     * As formas em que um nome aparece escrito na SQL (aspas de dentro dobradas).
+     *
+     * @return list<string>
+     */
+    public static function writtenForms(string $name): array
+    {
+        $forms = [$name];
+        foreach (['"', '`', ']', "'"] as $q) {
+            $forms[] = str_replace($q, $q . $q, $name);
+        }
+
+        return array_values(array_unique($forms));
+    }
+
+    /** `$folded` (a SQL já em {@see foldName()}) traz o nome em algum ponto? */
+    public static function containsName(string $folded, string $name): bool
+    {
+        foreach (self::writtenForms(self::foldName($name)) as $form) {
+            if ($form !== '' && str_contains($folded, $form)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -337,10 +397,14 @@ final class ProtectedData
      * permissão para ver o código da view) = recusa — não dá para provar que
      * ela não lê credencial.
      *
+     * `$sql` = o texto de onde vieram os nomes: a view de nome fora do padrão
+     * simples é procurada nele. Com `$shadowed`, só conta a que está no lugar
+     * de uma tabela (FROM/JOIN).
+     *
      * @param  list<string>  $tokens
      * @return array{kind: string, name: string, message: string, via?: string}|null
      */
-    private static function viewsHit(string $db, array $tokens): ?array
+    private static function viewsHit(string $db, array $tokens, string $sql = '', bool $shadowed = false): ?array
     {
         $views = self::viewDefinitions($db);
         if ($views === null) {
@@ -348,11 +412,26 @@ final class ProtectedData
                 'message' => 'Consulta protegida: não foi possível conferir as views do banco contra as tabelas protegidas. Tente consultar direto as tabelas do negócio.'];
         }
 
+        $other = array_values(array_filter(array_map('strval', array_keys($views)), static fn (string $v): bool => ! self::isPlainName($v)));
+        $named = static function (string $text) use ($other): array {
+            $folded = $other !== [] ? self::foldName($text) : '';
+
+            return array_values(array_filter($other, static fn (string $v): bool => self::containsName($folded, $v)));
+        };
+
         $seen = [];
         $queue = [];
         foreach ($tokens as $tok) {
             if (isset($views[$tok])) {
                 $queue[] = [$tok, $tok, 0];
+            }
+        }
+        if ($sql !== '' && ($loose = $named($sql)) !== []) {
+            $targets = $shadowed ? \Mad\Ai\WidgetSqlScope::fromJoinTargets($sql) : null;
+            foreach ($loose as $v) {
+                if ($targets === null || in_array(self::foldName($v), $targets, true)) {
+                    $queue[] = [$v, $v, 0];
+                }
             }
         }
 
@@ -374,7 +453,7 @@ final class ProtectedData
             if ($hit !== null) {
                 return $hit + ['via' => $root];
             }
-            foreach ($inner as $tok) {
+            foreach (array_merge($inner, $named($definition)) as $tok) {
                 if (isset($views[$tok]) && ! isset($seen[$tok])) {
                     $queue[] = [$tok, $root, $depth + 1];
                 }
@@ -396,12 +475,19 @@ final class ProtectedData
             try {
                 $conn = DB::connection($db);
                 $out = [];
+                // nomes iguais a menos da maiúscula: as definições somam, e uma
+                // ilegível deixa as duas ilegíveis
+                $add = static function (string $name, string $definition) use (&$out): void {
+                    $key  = strtolower($name);
+                    $prev = $out[$key] ?? null;
+                    $out[$key] = $prev === null ? $definition : ($prev === '' || $definition === '' ? '' : $prev . "\n" . $definition);
+                };
                 foreach ($conn->getSchemaBuilder()->getViews() as $v) {
-                    $out[strtolower((string) $v['name'])] = (string) ($v['definition'] ?? '');
+                    $add((string) $v['name'], (string) ($v['definition'] ?? ''));
                 }
                 if ($conn->getDriverName() === 'pgsql') {
                     foreach ($conn->select('select matviewname as name, definition from pg_matviews') as $mv) {
-                        $out[strtolower((string) $mv->name)] = (string) ($mv->definition ?? '');
+                        $add((string) $mv->name, (string) ($mv->definition ?? ''));
                     }
                 }
 
@@ -425,14 +511,18 @@ final class ProtectedData
     public static function mentionedNames(string $sql): array
     {
         $names = [];
-        if (preg_match_all('/[A-Za-z_][A-Za-z0-9_$]*/', $sql, $m)) {
-            foreach ($m[0] as $t) {
-                $names[strtolower($t)] = true;
+        // a segunda leitura (só com letra fora do ASCII) soma nomes, não troca
+        $folded = self::foldName($sql);
+        foreach ($folded === strtolower($sql) ? [$sql] : [$sql, $folded] as $text) {
+            if (preg_match_all('/[A-Za-z_][A-Za-z0-9_$]*/', $text, $m)) {
+                foreach ($m[0] as $t) {
+                    $names[strtolower($t)] = true;
+                }
             }
-        }
-        if (preg_match_all('/"([^"]+)"|`([^`]+)`|\[([^\]]+)\]|\'([^\']+)\'/', $sql, $m, PREG_SET_ORDER)) {
-            foreach ($m as $set) {
-                $names[strtolower(trim((string) end($set)))] = true;
+            if (preg_match_all('/"([^"]+)"|`([^`]+)`|\[([^\]]+)\]|\'([^\']+)\'/', $text, $m, PREG_SET_ORDER)) {
+                foreach ($m as $set) {
+                    $names[strtolower(trim((string) end($set)))] = true;
+                }
             }
         }
         unset($names['']);

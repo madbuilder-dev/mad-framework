@@ -87,7 +87,7 @@ final class McpCrudTool extends McpManifestTool
             $rows  = $this->gateway()->select($entity, $columns, $filters, is_string($order) ? $order : null, $exposed, $limite);
             $total = $this->gateway()->count($entity, $filters);
         } catch (\Throwable $e) {
-            return Response::error('Erro no list: ' . $e->getMessage());
+            return Response::error('Erro no list: ' . McpToolFailure::text($e, $this->name(), $this->entity(), reads: true));
         }
 
         McpScopeAudit::query($entity, $this->name(), $filtros); // no-op se row-scope off
@@ -109,7 +109,7 @@ final class McpCrudTool extends McpManifestTool
         try {
             $row = $this->gateway()->find($this->entity(), $pk, $id, $this->manifest->exposedColumnNamesFor($this->entity()));
         } catch (\Throwable $e) {
-            return Response::error('Erro no read: ' . $e->getMessage());
+            return Response::error('Erro no read: ' . McpToolFailure::text($e, $this->name(), $this->entity(), reads: true));
         }
 
         if ($row === null) {
@@ -144,7 +144,7 @@ final class McpCrudTool extends McpManifestTool
                 return [$id, $row, $gw->written()];
             });
         } catch (\Throwable $e) {
-            return Response::error('Erro no create: ' . $e->getMessage());
+            return Response::error('Erro no create: ' . McpToolFailure::text($e, $this->name(), $this->entity()));
         }
 
         // audita o que foi ao banco: o carimbo de dono/unidade/empresa no lugar do que o pedido mandou
@@ -192,7 +192,7 @@ final class McpCrudTool extends McpManifestTool
                 return ['old' => $old, 'row' => $row, 'written' => $gw->written()];
             });
         } catch (\Throwable $e) {
-            return Response::error('Erro no update: ' . $e->getMessage());
+            return Response::error('Erro no update: ' . McpToolFailure::text($e, $this->name(), $this->entity()));
         }
 
         if (! empty($res['notfound'])) {
@@ -233,7 +233,7 @@ final class McpCrudTool extends McpManifestTool
                 return ['old' => $old];
             });
         } catch (\Throwable $e) {
-            return Response::error('Erro no delete: ' . $e->getMessage());
+            return Response::error('Erro no delete: ' . McpToolFailure::text($e, $this->name(), $this->entity()));
         }
 
         if (! empty($res['notfound'])) {

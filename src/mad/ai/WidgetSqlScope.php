@@ -75,8 +75,8 @@ final class WidgetSqlScope
 
         // `bi.grupo` / `public.grupo` → nome da CTE da relação; o que continuar
         // qualificado não é relação conhecida e pularia a CTE.
-        $grammar = DB::connection($db)->getQueryGrammar();
-        $sql     = self::unqualify($sql, $rel, static fn (string $alias): string => $grammar->wrap($alias));
+        $wrap = self::wrapper($db);
+        $sql  = self::unqualify($sql, $rel, $wrap);
         if (($q = self::qualifiedReference($db, $sql)) !== null) {
             return ['ok' => false, 'error' => "A consulta cita \"{$q}\", que não é uma tabela que o assistente possa ler. Escreva o nome da tabela como o db_schema mostra."];
         }
@@ -88,7 +88,9 @@ final class WidgetSqlScope
         $users = false;
         foreach (ProtectedData::mentionedNames($sql) as $tok) {
             if (isset($rel['alias'][$tok])) {
-                $mentioned[$tok] = $rel['alias'][$tok];
+                foreach ($rel['alias'][$tok] as $info) {
+                    $mentioned[$info['alias']] = $info;
+                }
             } elseif (isset($rel['ambiguous'][$tok])) {
                 $ambiguous[$tok] = $rel['ambiguous'][$tok];
             } elseif ($tok === UserDirectory::TABLE) {
@@ -96,9 +98,29 @@ final class WidgetSqlScope
             }
         }
 
-        foreach (self::fromJoinTargets($sql) as $target) {
-            if (isset($rel['alias'][$target]) && ! $access->canRead($rel['alias'][$target]['key'])) {
-                return ['ok' => false, 'error' => self::deniedMessage($rel['alias'][$target]['key'])];
+        // Nome fora do padrão simples: a leitura por palavras não o acha
+        // inteiro. Basta o texto conter o nome para a relação ganhar a CTE; se
+        // era outra coisa (um texto, um apelido), a CTE fica sem uso.
+        if ($rel['other'] !== []) {
+            $folded = ProtectedData::foldName($sql);
+            foreach ($rel['other'] as $key) {
+                if (! ProtectedData::containsName($folded, $key)) {
+                    continue;
+                }
+                foreach ($rel['alias'][$key] ?? [] as $info) {
+                    $mentioned[$info['alias']] = $info;
+                }
+                if (isset($rel['ambiguous'][$key])) {
+                    $ambiguous[$key] = $rel['ambiguous'][$key];
+                }
+            }
+        }
+
+        $targets = self::fromJoinTargets($sql);
+        foreach ($targets as $target) {
+            $infos = $rel['alias'][$target] ?? [];
+            if ($infos !== [] && array_filter($infos, static fn (array $i): bool => self::granted($access, $i)) === []) {
+                return ['ok' => false, 'error' => self::deniedMessage($infos[0]['key'])];
             }
             if (isset($rel['ambiguous'][$target])) {
                 return ['ok' => false, 'error' => self::ambiguousMessage($rel['ambiguous'][$target])];
@@ -111,25 +133,48 @@ final class WidgetSqlScope
 
         $ctes = $users ? [UserDirectory::cte($db)] : [];
         foreach ($mentioned as $info) {
-            $qualified = $grammar->wrap(self::reference($info));
-            $alias     = $grammar->wrap($info['alias']);
+            $qualified = self::wrappedReference($wrap, $info);
+            $alias     = $wrap($info['alias']);
+            $empty     = "{$alias} AS (SELECT * FROM {$qualified} WHERE 1=0)";
+            $target    = in_array(ProtectedData::foldName($info['alias']), $targets, true);
+            // achada só como texto contido: nunca recusa a consulta
+            $loose     = ! $target && ! ProtectedData::isPlainName($info['alias']);
 
-            if (! $access->canRead($info['key'])) {
-                $ctes[] = "{$alias} AS (SELECT * FROM {$qualified} WHERE 1=0)";
+            if (! self::granted($access, $info)) {
+                $ctes[] = $empty;
+                continue;
+            }
+            // Pelo apelido (`bi__v`) ou só no texto, a view não passou pela
+            // conferência do ProtectedData.
+            if ($info['view'] && ProtectedData::viewReadsProtected($db, $info['name'])) {
+                if ($target) {
+                    return ['ok' => false, 'error' => "A view {$info['key']} lê dados protegidos do sistema, e o assistente não pode consultá-la."];
+                }
+                $ctes[] = $empty;
                 continue;
             }
 
             $body = self::grantedBody($db, $access, $info, $qualified);
             if (! $body['ok']) {
+                if ($loose) {
+                    $ctes[] = $empty;
+                    continue;
+                }
+
                 return ['ok' => false, 'error' => $body['error']];
             }
             $ctes[] = "{$alias} AS ({$body['sql']})";
         }
         // Nome puro de mais de um schema citado fora de FROM/JOIN: CTE vazia
-        // (o SQLite resolveria o nome puro num banco anexado).
+        // (o SQLite resolveria o nome puro num banco anexado), uma por escrita.
+        $driver = DB::connection($db)->getDriverName();
         foreach ($ambiguous as $candidates) {
-            $ctes[] = $grammar->wrap($candidates[0]['name']) . ' AS (SELECT * FROM '
-                . $grammar->wrap(self::reference($candidates[0])) . ' WHERE 1=0)';
+            $written = [];
+            foreach ($candidates as $c) {
+                $written[self::spelling($driver, $c['name'])] ??= $wrap($c['name']) . ' AS (SELECT * FROM '
+                    . self::wrappedReference($wrap, $c) . ' WHERE 1=0)';
+            }
+            array_push($ctes, ...array_values($written));
         }
 
         return ['ok' => true, 'with' => 'WITH ' . implode(', ', $ctes) . ' ', 'sql' => $sql];
@@ -156,11 +201,44 @@ final class WidgetSqlScope
     }
 
     /**
+     * O nome como o banco o distingue de outro: o SQLite ignora a maiúscula das
+     * letras sem acento; nos demais, cada escrita é um nome.
+     */
+    private static function spelling(string $driver, string $name): string
+    {
+        return $driver === 'sqlite' ? strtolower($name) : $name;
+    }
+
+    /** @return \Closure(string): string nome inteiro entre as aspas do banco */
+    private static function wrapper(string $db): \Closure
+    {
+        $q = in_array(DB::connection($db)->getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
+
+        return static fn (string $name): string => $q . str_replace($q, $q . $q, $name) . $q;
+    }
+
+    /** `"schema"."nome"`: cada parte entre as suas aspas. */
+    private static function wrappedReference(\Closure $wrap, array $info): string
+    {
+        return ($info['schema'] !== '' ? $wrap($info['schema']) . '.' : '') . $wrap($info['name']);
+    }
+
+    /**
+     * Concedida ao perfil. Com outra relação de nome igual a menos da
+     * maiúscula, só vale a que o manifest nomeia.
+     */
+    private static function granted(McpAccess $access, array $info): bool
+    {
+        return $access->canRead($info['key'])
+            && (! $info['twin'] || ($access->readableTables()[strtolower($info['key'])] ?? null) === $info['key']);
+    }
+
+    /**
      * Troca `schema.nome` de relação conhecida (com ou sem "aspas", `crase`,
      * [colchetes]) pelo nome da CTE dela. Literal entre aspas simples fica
      * intacto: um `'bi.grupo'` dentro dele continua qualificado e é recusado.
      *
-     * @param array{alias: array<string, array<string, mixed>>, qualified: array<string, string>} $rel
+     * @param array{alias: array<string, list<array<string, mixed>>>, qualified: array<string, array<string, string>>} $rel
      * @param \Closure(string): string $wrap aspas do banco no nome da CTE
      */
     private static function unqualify(string $sql, array $rel, \Closure $wrap): string
@@ -169,23 +247,38 @@ final class WidgetSqlScope
             return $sql;
         }
 
-        $seg   = '(?:"([A-Za-z_][\w$]*)"|`([A-Za-z_][\w$]*)`|\[([A-Za-z_][\w$]*)\]|([A-Za-z_][\w$]*))';
-        $re    = '/(?<![\w$."`\]])' . $seg . '\s*\.\s*' . $seg . '/';
+        $seg   = '((?:"(?:[^"]|"")+"|`(?:[^`]|``)+`|\[[^\]]+\]|[A-Za-z0-9_$\x80-\xff]+))';
+        $re    = '/(?<![\w$."`\]\x80-\xff])' . $seg . '\s*\.\s*' . $seg . '/';
         $parts = preg_split("/('(?:[^'\\\\]|\\\\.|'')*')/", $sql, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$sql];
         foreach ($parts as $i => $part) {
             if ($i % 2 === 1) {
                 continue; // literal
             }
             $parts[$i] = (string) preg_replace_callback($re, static function (array $m) use ($rel, $wrap): string {
-                $schema = ($m[1] ?? '') . ($m[2] ?? '') . ($m[3] ?? '') . ($m[4] ?? '');
-                $name   = ($m[5] ?? '') . ($m[6] ?? '') . ($m[7] ?? '') . ($m[8] ?? '');
-                $alias  = $rel['qualified'][strtolower($schema . '.' . $name)] ?? null;
+                $written = self::unquote($m[1]) . '.' . self::unquote($m[2]);
+                $found   = $rel['qualified'][ProtectedData::foldName($written)] ?? [];
+                // mais de uma a menos da maiúscula: a escrita igual; sem aspas,
+                // a de minúsculas; senão fica qualificada e é recusada
+                $alias   = count($found) === 1 ? reset($found)
+                    : ($found[$written] ?? ($m[2][0] !== '"' ? ($found[strtolower($written)] ?? null) : null));
 
-                return $alias !== null ? $wrap($alias) : $m[0];
+                return $alias !== null ? $wrap((string) $alias) : $m[0];
             }, $part);
         }
 
         return implode('', $parts);
+    }
+
+    /** Nome como está no banco: sem as aspas de fora e com as de dentro simples. */
+    private static function unquote(string $written): string
+    {
+        $q = $written[0] ?? '';
+        if (! in_array($q, ['"', '`', '[', "'"], true) || strlen($written) < 2) {
+            return $written;
+        }
+        $name = substr($written, 1, -1);
+
+        return $q === '[' ? $name : str_replace($q . $q, $q, $name);
     }
 
     /**
@@ -291,13 +384,15 @@ final class WidgetSqlScope
 
     /**
      * Relações citadas logo depois de FROM/JOIN (último segmento, sem aspas,
-     * minúsculas). Só para a mensagem — a garantia é a CTE vazia.
+     * na forma de {@see ProtectedData::foldName()}). Só para a mensagem — a
+     * garantia é a CTE vazia.
      *
      * @return list<string>
      */
     public static function fromJoinTargets(string $sql): array
     {
-        $id = '(?:`[^`]+`|"[^"]+"|\[[^\]]+\]|\'[^\']+\'|[A-Za-z_][A-Za-z0-9_$]*)';
+        // número sozinho (`substring(x from 2)`) não é nome
+        $id = '(?:`(?:[^`]|``)+`|"(?:[^"]|"")+"|\[[^\]]+\]|\'(?:[^\']|\'\')+\'|(?!\d+(?![\w$\x80-\xff]))[A-Za-z0-9_$\x80-\xff]+)';
         $re = '/\b(?:from|join)\s+(?:(?:only|lateral)\s+)?(' . $id . '(?:\s*\.\s*' . $id . ')*)/i';
         if (! preg_match_all($re, $sql, $m)) {
             return [];
@@ -305,14 +400,14 @@ final class WidgetSqlScope
 
         $out = [];
         foreach ($m[1] as $ref) {
-            $parts = preg_split('/\s*\.\s*/', $ref) ?: [$ref];
-            $last  = strtolower(trim((string) end($parts), " \t\n\r`\"'[]"));
+            preg_match_all('/' . $id . '/', $ref, $parts);
+            $last = ProtectedData::foldName(trim(self::unquote((string) (end($parts[0]) ?: ''))));
             if ($last !== '') {
                 $out[$last] = true;
             }
         }
 
-        return array_keys($out);
+        return array_map('strval', array_keys($out));
     }
 
     /**
@@ -321,9 +416,14 @@ final class WidgetSqlScope
      */
     private static function qualifiedReference(string $db, string $sql): ?string
     {
+        $folded = ProtectedData::foldName($sql);
         foreach (self::schemas($db) as $schema) {
-            $re = '/(?<![\w$])[`"\[\']?' . preg_quote($schema, '/') . '[`"\]\']?\s*\.\s*([`"\[\']?[A-Za-z_][\w$]*)/i';
-            if (preg_match($re, $sql, $m)) {
+            $name = implode('|', array_map(static fn (string $f): string => preg_quote($f, '/'), ProtectedData::writtenForms($schema)));
+            // 63 bytes ou mais: o banco corta ali o que vier depois
+            $tail = strlen($schema) >= 63 ? '[^`"\]\s.]*' : '';
+            $re   = '/(?<![\w$])[`"\[\']?(?:' . $name . ')' . $tail . '[`"\]\']?\s*\.\s*'
+                . '(`[^`]+`?|"[^"]+"?|\[[^\]]+\]?|\'[^\']+\'?|\d*[a-z_$\x80-\xff][\w$\x80-\xff]*)/';
+            if (preg_match($re, $folded, $m)) {
                 return $schema . '.' . trim($m[1], "`\"'[]");
             }
         }
@@ -339,7 +439,7 @@ final class WidgetSqlScope
             try {
                 $conn = DB::connection($db);
                 foreach ($conn->getSchemaBuilder()->getSchemas() as $s) {
-                    $out[strtolower((string) ($s['name'] ?? ''))] = true;
+                    $out[ProtectedData::foldName((string) ($s['name'] ?? ''))] = true;
                 }
                 if ($conn->getDriverName() === 'sqlite') {
                     $out['main'] = true;
@@ -350,22 +450,24 @@ final class WidgetSqlScope
             }
             unset($out['']);
 
-            return array_keys($out);
+            return array_map('strval', array_keys($out));
         });
     }
 
     /**
      * Tabelas e views da conexão (memo por request):
-     *   - alias:     nome da CTE em minúsculas → relação. O nome puro fica com a
-     *                do schema padrão (ou com a única que tem esse nome); as
-     *                outras ganham `schema__nome`.
-     *   - qualified: `schema.nome` em minúsculas → nome da CTE (o que o
-     *                {@see unqualify()} escreve no lugar).
+     *   - alias:     nome da CTE em {@see ProtectedData::foldName()} → relações
+     *                (mais de uma só quando diferem na maiúscula). O nome puro
+     *                fica com a do schema padrão (ou com a única que tem esse
+     *                nome); as outras ganham `schema__nome`.
+     *   - qualified: `schema.nome` na mesma forma → [`schema.nome` exato → nome
+     *                da CTE] (o que o {@see unqualify()} escreve no lugar).
      *   - ambiguous: nome puro sem dono → as relações dos schemas que o têm.
+     *   - other:     as chaves de alias/ambiguous fora do padrão simples.
      * `key` é a chave da relação no manifest/permissão: `bi.grupo`, ou só
      * `grupo` no schema padrão.
      *
-     * @return array{alias: array<string, array{name: string, schema: string, view: bool, key: string, alias: string}>, qualified: array<string, string>, ambiguous: array<string, list<array{name: string, schema: string, view: bool}>>}|null
+     * @return array{alias: array<string, list<array{name: string, schema: string, view: bool, key: string, alias: string, twin: bool}>>, qualified: array<string, array<string, string>>, ambiguous: array<string, list<array{name: string, schema: string, view: bool}>>, other: list<string>}|null
      */
     private static function relations(string $db): ?array
     {
@@ -386,7 +488,7 @@ final class WidgetSqlScope
                     $defaults[] = 'public';
                 }
 
-                return self::indexRelations($all, $defaults);
+                return self::indexRelations($all, $defaults, $conn->getDriverName());
             } catch (\Throwable $e) {
                 error_log('[WidgetSqlScope] introspecção de ' . $db . ' falhou: ' . $e->getMessage());
 
@@ -399,14 +501,15 @@ final class WidgetSqlScope
      * @param list<array{name: string, schema: string, view: bool}> $all
      * @param list<string> $defaults schemas do search_path, em ordem (minúsculas)
      */
-    private static function indexRelations(array $all, array $defaults): array
+    private static function indexRelations(array $all, array $defaults, string $driver): array
     {
         $byName = [];
         foreach ($all as $r) {
-            $byName[strtolower($r['name'])][] = $r;
+            $byName[ProtectedData::foldName($r['name'])][] = $r;
         }
 
-        $out = ['alias' => [], 'qualified' => [], 'ambiguous' => []];
+        $out = ['alias' => [], 'qualified' => [], 'ambiguous' => [], 'other' => []];
+        $other = []; // relações de outro schema com outra escrita do nome puro
         $own = []; // relações que ficam com o nome puro
         foreach ($byName as $lname => $list) {
             $rank = static function (array $r) use ($defaults): int {
@@ -415,33 +518,55 @@ final class WidgetSqlScope
                 return $r['schema'] === '' ? -1 : ($i === false ? PHP_INT_MAX : (int) $i);
             };
             usort($list, static fn (array $a, array $b): int => $rank($a) <=> $rank($b));
-            if (count($list) === 1 || $rank($list[0]) !== PHP_INT_MAX) {
-                $own[$lname] = $list[0];
+            $first = array_values(array_filter($list, static fn (array $r): bool => $r['schema'] === $list[0]['schema']));
+            if (count($first) === count($list) || $rank($list[0]) !== PHP_INT_MAX) {
+                $own[$lname] = $first;
+                // Outra escrita do nome, em outro schema: o banco chega a ela
+                // pelo nome puro, então ela também precisa da CTE. No MySQL o
+                // nome puro nunca sai do banco da conexão.
+                if (! in_array($driver, ['mysql', 'mariadb'], true)) {
+                    $taken = array_fill_keys(array_map(static fn (array $r): string => self::spelling($driver, $r['name']), $first), true);
+                    foreach ($list as $r) {
+                        $as = self::spelling($driver, $r['name']);
+                        if (! isset($taken[$as])) {
+                            $taken[$as]      = true;
+                            $other[$lname][] = $r;
+                        }
+                    }
+                }
             } else {
                 $out['ambiguous'][$lname] = $list;
             }
         }
 
         foreach ($all as $r) {
-            $lname   = strtolower($r['name']);
-            $mine    = $own[$lname] ?? null;
-            $isOwn   = $mine !== null && $mine['schema'] === $r['schema'] && $mine['view'] === $r['view'];
+            $lname   = ProtectedData::foldName($r['name']);
+            $isOwn   = in_array($r, $own[$lname] ?? [], true);
+            $isBare  = $isOwn || in_array($r, $other[$lname] ?? [], true);
+            $r['twin'] = count(array_filter($byName[$lname], static fn (array $o): bool => $o['schema'] === $r['schema'])) > 1;
             $default = $r['schema'] === '' || in_array(strtolower($r['schema']), $defaults, true);
             // a chave do manifest: só o nome no schema padrão (como a plataforma publica)
             $r['key'] = $isOwn && $default ? $r['name'] : $r['schema'] . '.' . $r['name'];
-            if ($isOwn) {
+            if ($isBare) {
+
                 $r['alias'] = $r['name'];
             } else {
                 $r['alias'] = $r['schema'] . '__' . $r['name'];
                 // `schema__nome` que já é o nome de outra relação: sem apelido —
                 // citada com o schema, continua qualificada e é recusada.
-                if (isset($byName[strtolower($r['alias'])])) {
+                if (isset($byName[ProtectedData::foldName($r['alias'])])) {
                     continue;
                 }
             }
-            $out['alias'][strtolower($r['alias'])] = $r;
+            $out['alias'][ProtectedData::foldName($r['alias'])][] = $r;
             if ($r['schema'] !== '') {
-                $out['qualified'][strtolower($r['schema'] . '.' . $r['name'])] = $r['alias'];
+                $full = $r['schema'] . '.' . $r['name'];
+                $out['qualified'][ProtectedData::foldName($full)][$full] = $r['alias'];
+            }
+        }
+        foreach (array_keys($out['alias'] + $out['ambiguous']) as $key) {
+            if (! ProtectedData::isPlainName((string) $key)) {
+                $out['other'][] = (string) $key;
             }
         }
 

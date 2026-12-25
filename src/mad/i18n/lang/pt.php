@@ -1239,6 +1239,12 @@ return [
             'reply_cut' => 'O provedor de IA interrompeu a resposta no meio. O que já foi gravado continua salvo. Peça de novo ou envie "continua".',
         ],
 
+        // Ferramentas do MCP. Vai também ao modelo: a frase diz o que ele pode fazer em seguida.
+        'mcp' => [
+            'tool_failed' => 'A ferramenta não terminou, e a ação pode ter ficado incompleta. Não repita sozinho: avise a pessoa e peça que ela confira antes de tentar de novo.',
+            'read_failed' => 'Não foi possível ler os dados agora. Nada foi alterado. Avise a pessoa e não responda com dado que você não leu.',
+        ],
+
         // Formatos: prefixo do currency-usd e separadores das colunas num/money da listagem.
         'fmt' => [
             'date'          => 'd/m/Y',
