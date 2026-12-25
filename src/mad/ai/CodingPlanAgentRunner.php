@@ -8,6 +8,8 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\ObjectSchema;
 use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Tools\ToolNameResolver;
+use Mad\Database\OpenTransactions;
+use Mad\Database\UnclosedTransactionException;
 
 /**
  * CodingPlanAgentRunner — o MESMO turno do AgentRunner, mas com o modelo
@@ -388,10 +390,12 @@ final class CodingPlanAgentRunner
                     $out = 'Tool desconhecida: ' . $u['name'];
                 } else {
                     try {
-                        $out = (string) $tool->handle(new \Laravel\Ai\Tools\Request($u['input']));
+                        $out = OpenTransactions::guard(fn (): string => (string) $tool->handle(new \Laravel\Ai\Tools\Request($u['input'])));
+                    } catch (UnclosedTransactionException $e) {
+                        throw $e; // a conversa para: a próxima gravação se perderia
                     } catch (\Throwable $e) {
                         \error_log('[coding-plan] tool ' . $u['name'] . ': ' . $e->getMessage());
-                        $out = json_encode(['error' => 'Falha ao executar a ferramenta.']);
+                        $out = json_encode(['error' => ToolFailure::text($e, logged: true)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                     }
                 }
                 if (mb_strlen($out) > self::MAX_TOOL_RESULT_CHARS) {

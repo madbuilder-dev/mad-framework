@@ -186,7 +186,7 @@ trait MadGridSavedViews
     /** Marca a abertura que veio com filtro no link (o padrão não a sobrescreve). */
     protected function _svNoteOpenSource(array ...$sources): void
     {
-        $names = array_merge(['mes', 'ano', 'dtIni', 'dtFim', 'preset'], $this->discoverFilterProps());
+        $names = array_merge(['mes', 'ano', 'dtIni', 'dtFim', 'preset'], $this->_filterLinkNames());
         foreach ($sources as $src) {
             foreach ($names as $n) {
                 $v = $src[$n] ?? null;
@@ -367,7 +367,7 @@ trait MadGridSavedViews
         if (isset($this->form) && $this->form instanceof \Mad\Form\MadForm) {
             foreach ($this->discoverFilterProps() as $name) {
                 if ($this->form->isReadonlyFor($name)) {
-                    $locked[$name] = $this->$name;
+                    $locked[$name] = $this->_filterValue($name);
                 }
             }
         }
@@ -379,11 +379,11 @@ trait MadGridSavedViews
             $this->$k = '';
         }
         foreach ($this->_clientFilterProps() as $name) {
-            $this->$name = is_array($this->$name) ? [] : '';
+            $this->_writeFilter($name, is_array($this->$name) ? [] : '');
         }
         $this->applyFilterStateSnapshot(is_array($p['filters'] ?? null) ? $p['filters'] : []);
         foreach ($locked as $name => $value) {
-            $this->$name = $value;
+            $this->_writeFilter($name, $value);
         }
         $this->_noteOpenFilterOutside($before);
         $this->syncFormFields();

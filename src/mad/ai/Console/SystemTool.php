@@ -8,6 +8,8 @@ use Laravel\Ai\Tools\Request;
 use Mad\Ai\ConfirmCoordinator;
 use Mad\Ai\JsonSchemaBuilder;
 use Mad\Ai\SseSink;
+use Mad\Database\OpenTransactions;
+use Mad\Database\UnclosedTransactionException;
 
 /**
  * SystemTool — adapta um SystemToolHandler (operação de backend) para o loop do
@@ -61,7 +63,12 @@ final class SystemTool implements Tool
             $this->sink->toolUseStart($this->handler->name(), $args);
             $start = microtime(true);
             try {
-                $outcome = $this->handler->execute($args, $this->sink);
+                $outcome = OpenTransactions::guard(
+                    fn (): ToolOutcome => $this->handler->execute($args, $this->sink),
+                    fn (ToolOutcome $o): bool => ! $o->ok,
+                );
+            } catch (UnclosedTransactionException $e) {
+                throw $e;
             } catch (\Throwable $e) {
                 error_log('[agent-console] safe ' . $this->handler->name() . ': ' . $e->getMessage());
                 $outcome = ToolOutcome::fail($e->getMessage());

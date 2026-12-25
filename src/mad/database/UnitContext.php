@@ -36,9 +36,37 @@ namespace Mad\Database;
  *   - 'open' (padrão): pedido sem unidade lê as linhas de todas — o histórico;
  *   - 'closed': pedido HTTP sem unidade (visitante de uma página do site, rota
  *     sem login) não lê linha nenhuma — readIds() devolve []. A página define a
- *     unidade com set($id); quem quer mesmo ler todas diz isso com set(null) ou
- *     com `->withoutGlobalScope('mad_unit')` na consulta. Console, agendador e
- *     fila seguem abertos ({@see closedWhenEmpty()}).
+ *     unidade com set($id); quem quer mesmo ler todas diz isso com
+ *     `->withoutGlobalScope('mad_unit')` na consulta. Console, agendador e fila
+ *     seguem abertos ({@see closedWhenEmpty()}).
+ *
+ * COMO FIXAR: set() vale até o clear(). Quem chama devolve no fim, também com erro:
+ *
+ * ```php
+ * UnitContext::set($id);
+ * try {
+ *     $pedidos = Pedido::query()->get();
+ * } finally {
+ *     UnitContext::clear();
+ * }
+ * ```
+ *
+ * Para ler todas as unidades, diga isso na consulta; só ela muda:
+ *
+ * ```php
+ * $pedidos = Pedido::query()->withoutGlobalScope('mad_unit')->get();
+ * ```
+ *
+ * Um trecho inteiro sem unidade usa set(null), sempre com o clear():
+ *
+ * ```php
+ * UnitContext::set(null);
+ * try {
+ *     $pedidos = Pedido::query()->get();
+ * } finally {
+ *     UnitContext::clear();
+ * }
+ * ```
  */
 class UnitContext
 {
@@ -178,7 +206,7 @@ class UnitContext
                 \Illuminate\Support\Facades\Log::warning('mad.unit_scope.closed', [
                     'model' => $model,
                     'path'  => $path,
-                    'hint'  => 'Sem unidade no pedido: defina com UnitContext::set($id) antes de ler, ou UnitContext::set(null) para ler todas de propósito.',
+                    'hint'  => 'Sem unidade no pedido: antes de ler, defina com UnitContext::set($id) e, no finally, UnitContext::clear(). Para ler todas de propósito, use ->withoutGlobalScope(\'mad_unit\') na consulta.',
                 ]);
 
                 return true;

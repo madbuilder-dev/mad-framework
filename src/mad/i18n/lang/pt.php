@@ -1237,6 +1237,8 @@ return [
         // Chat de IA do app.
         'ai' => [
             'reply_cut' => 'O provedor de IA interrompeu a resposta no meio. O que já foi gravado continua salvo. Peça de novo ou envie "continua".',
+            // Vai também ao modelo: a frase diz o que ele pode fazer em seguida.
+            'tool_failed' => 'A ferramenta não terminou, e a ação pode ter ficado incompleta. Não repita sozinho: avise a pessoa e peça que ela confira antes de tentar de novo.',
         ],
 
         // Ferramentas do MCP. Vai também ao modelo: a frase diz o que ele pode fazer em seguida.

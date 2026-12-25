@@ -24,6 +24,10 @@ namespace Mad\Database;
  * 'tenantname'), então é sempre uma leitura no model do esqueleto; sem
  * tenant_id na sessão deriva da unidade ativa (mesma regra do ChangeTenantForm).
  * Nunca lança: sem tenant, sem sessão ou sem DB devolve ''.
+ *
+ * COMO FIXAR: set() vale até o clear(). Quem chama devolve no fim, também com
+ * erro: `TenantContext::set($id); try { … } finally { TenantContext::clear(); }`
+ * ({@see UnitContext} tem o exemplo inteiro).
  */
 class TenantContext
 {

@@ -2418,8 +2418,32 @@ abstract class MadComponent
         return true;
     }
 
-    /** Propriedade sendo conferida em {@see _screenLocks()}. */
+    /** Nome sendo conferido em {@see _refusedFilterLocked()} e {@see _screenLocks()}. */
     private ?string $_refusedFilterProbe = null;
+
+    /**
+     * A tela trancou a coluna do par `$prop` (`filtro__X`), em
+     * `_lockedStateProps()` ou sobrescrevendo `_isModelAssignable()`? Trancar
+     * `X` ou `filtro__X` tranca os dois: o par não vale e a tela fica só com `X`
+     * ({@see \Mad\Filters\RefusedFilterNames}).
+     *
+     * @internal
+     */
+    public function _refusedFilterLocked(string $prop): bool
+    {
+        $column = (string) \Mad\Filters\RefusedFilterNames::columnOf($prop);
+        if (array_intersect([$column, $prop], $this->_lockedStateProps()) !== []) {
+            return true;
+        }
+        // O framework já recusa `X` pelo nome; aqui interessa só a recusa que a
+        // tela escreveu.
+        $this->_refusedFilterProbe = $column;
+        try {
+            return ! $this->_isModelAssignable($column) || ! $this->_isModelAssignable($prop);
+        } finally {
+            $this->_refusedFilterProbe = null;
+        }
+    }
 
     /**
      * A própria tela recusa esta propriedade do navegador, em `_lockedStateProps()`
@@ -2451,7 +2475,8 @@ abstract class MadComponent
         // Filtra props nao-assignaveis (mass-assignment defense).
         $filtered = [];
         foreach ($values as $prop => $newValue) {
-            if (! $this->_isModelAssignable((string) $prop)) {
+            if (! $this->_isModelAssignable((string) $prop)
+                || (\Mad\Filters\RefusedFilterNames::isMarked($this, (string) $prop) && $this->_refusedFilterLocked((string) $prop))) {
                 $this->_warnLockedStateWrite((string) $prop, $newValue);
                 continue;
             }

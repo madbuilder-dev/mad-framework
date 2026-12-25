@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
+use Mad\Database\OpenTransactions;
 
 /**
  * McpCrudTool
@@ -52,14 +53,14 @@ final class McpCrudTool extends McpManifestTool
 
     public function handle(Request $request): Response
     {
-        return match ($this->verb()) {
+        return OpenTransactions::guard(fn (): Response => match ($this->verb()) {
             'list'   => $this->doList($request),
             'read'   => $this->doRead($request),
             'create' => $this->doCreate($request),
             'update' => $this->doUpdate($request),
             'del'    => $this->doDelete($request),
             default  => Response::error('Verbo desconhecido: ' . $this->verb()),
-        };
+        }, fn (Response $r): bool => $r->isError());
     }
 
     private function doList(Request $request): Response

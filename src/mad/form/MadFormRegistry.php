@@ -219,6 +219,7 @@ class MadFormRegistry
         self::$editorDepth       = 0;
         self::$editorOnly        = [];
         self::$pendingFormulas   = [];
+        self::$pendingRelCombos  = [];
         self::$pendingExprCombos = [];
         self::$comboSources      = [];
     }

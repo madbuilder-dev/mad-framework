@@ -23,6 +23,7 @@ use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -117,6 +118,8 @@ class MadServiceProvider extends ServiceProvider
         // Memória do pedido e cache com carimbo: quem grava numa tabela vigiada
         // carimba sozinho.
         \Mad\Support\MadCache::listen($this->app['events']);
+        // Valores em memória de cada trabalho da fila e de cada tarefa agendada.
+        \Mad\Support\RunState::listen($this->app['events']);
 
         $this->registerTrace();
         $this->registerDatabaseDrivers();
@@ -252,6 +255,7 @@ class MadServiceProvider extends ServiceProvider
         $this->bootDatabase();
         $this->bootTransactionCorrelation();
         $this->bootAiTurnUsage();
+        $this->bootAiToolLoop();
         $this->bootTranslators();
         $this->bootRoutes();
         $this->bootSitePostLimiter();
@@ -286,6 +290,8 @@ class MadServiceProvider extends ServiceProvider
         $this->bootAppNotFound();
         $this->bootSocialAccountLink();
         self::applyTrustedProxies(config('mad.trusted_proxies', \Mad\Support\MadEnv::get('TRUSTED_PROXIES')));
+        // Por último: o começo do pedido vem antes dos outros middlewares.
+        \Mad\Support\RunState::serve($this->app);
     }
 
     /**
@@ -1090,8 +1096,45 @@ class MadServiceProvider extends ServiceProvider
             }
         });
 
+        $this->forgetPreferencesBetweenJobs();
+
         BladeDirectives::register();
         Site\BladeDirectives::register();
+    }
+
+    /**
+     * O que os serviços do APP guardam das Preferências num `static` (opções do
+     * app, limites de login, política de senha): no processo da fila, a opção
+     * mudada só valia quando ele reiniciasse. São os três que o Salvar da tela já
+     * limpa. O arquivo é do app e o "Atualizar framework" não o troca; a limpeza
+     * daqui chega a quem já publicou.
+     *
+     * Job síncrono roda no meio do pedido, que segue com o que já leu. O serviço
+     * pode não existir (app antigo) ou ter sido mudado pelo cliente: na dúvida,
+     * não mexe, um não atrapalha o outro, e nada disto derruba o job.
+     */
+    private function forgetPreferencesBetweenJobs(): void
+    {
+        $forget = static function (): void {
+            foreach (['AppConfigService', 'SecuritySettings', 'PasswordPolicyService'] as $service) {
+                $flush = ['App\\Service\\Iam\\' . $service, 'flush'];
+                try {
+                    // Classe ainda não carregada neste processo não guardou nada.
+                    if (class_exists($flush[0], false) && is_callable($flush)) {
+                        $flush();
+                    }
+                } catch (\Throwable) {
+                    // serviço alterado no app: fica como estava antes desta limpeza
+                }
+            }
+        };
+
+        $this->app->terminating($forget);
+        Event::listen(JobProcessing::class, static function (JobProcessing $e) use ($forget): void {
+            if (! $e->job instanceof SyncJob) {
+                $forget();
+            }
+        });
     }
 
     private function bootDatabase(): void
@@ -1124,6 +1167,33 @@ class MadServiceProvider extends ServiceProvider
     private function bootAiTurnUsage(): void
     {
         Event::listen(\Laravel\Ai\Events\StepCompleted::class, static fn (\Laravel\Ai\Events\StepCompleted $e) => \Mad\Ai\AiTurnUsage::add($e));
+    }
+
+    /**
+     * Todo agente do laravel/ai (o do framework e os do aplicativo) roda com o
+     * AgentToolLoop. O pacote cria o laço dentro do provedor, fora do container,
+     * e avisa logo antes de usá-lo: é nesse aviso que ele é trocado, em qualquer
+     * provedor e a cada execução. Laço posto pelo próprio aplicativo fica.
+     */
+    private function bootAiToolLoop(): void
+    {
+        $package = \Laravel\Ai\Gateway\TextGenerationLoop::class;
+        if (! method_exists($package, 'failedToolResult')) {
+            return; // laravel/ai antigo: a falha da ferramenta encerra a conversa
+        }
+
+        $install = static function (\Laravel\Ai\Events\PromptingAgent $e) use ($package): void {
+            $provider = $e->prompt->provider;
+            if (! property_exists($provider, 'textGenerationLoop')
+                || ! in_array($provider->textGenerationLoop()::class, [$package, \Mad\Ai\AgentToolLoop::class], true)) {
+                return;
+            }
+            (function (): void {
+                $this->textGenerationLoop = new \Mad\Ai\AgentToolLoop($this->textGateway());
+            })->call($provider);
+        };
+        Event::listen(\Laravel\Ai\Events\PromptingAgent::class, $install);
+        Event::listen(\Laravel\Ai\Events\StreamingAgent::class, $install);
     }
 
     /**

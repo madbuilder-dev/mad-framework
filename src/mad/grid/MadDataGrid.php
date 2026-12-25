@@ -587,10 +587,11 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         if (!empty($this->requireFilterFields)) {
             foreach ($this->requireFilterFields as $name) {
                 $name = (string) $name;
+                $prop = $this->_filterProp($name);
                 $candidates = [
-                    property_exists($this, $name) && !str_starts_with($name, '_')
-                        ? ($this->{$name} ?? null) : null,
-                    $formData[$name] ?? null,
+                    property_exists($this, $prop) && !str_starts_with($prop, '_')
+                        ? $this->_filterValue($prop) : null,
+                    $formData[$prop] ?? null,
                     $this->colFilters[$name]['value'] ?? null,
                     $this->filters[$name] ?? null,
                 ];
@@ -1427,7 +1428,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             return;   // parent::mount() já aplicou (ou é uma ação)
         }
         $link  = array_merge($_GET ?? [], $_POST ?? []);
-        $names = array_merge(['mes', 'ano', 'dtIni', 'dtFim', 'preset'], $this->discoverFilterProps());
+        $names = array_merge(['mes', 'ano', 'dtIni', 'dtFim', 'preset'], $this->_filterLinkNames());
         $hit   = false;
         foreach ([$link, $params] as $src) {
             foreach ($names as $n) {
@@ -1471,10 +1472,10 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         }
         [$screen, $outside] = $this->_openFilterOutside[$name];
         unset($this->_openFilterOutside[$name]);
-        if (($this->$name ?? null) !== $outside) {
+        if ($this->_filterValue($name) !== $outside) {
             return;   // a tela trocou o valor depois: fica o dela
         }
-        $this->$name = $screen;
+        $this->_writeFilter($name, $screen);
         if (isset($this->form) && $this->form instanceof \Mad\Form\MadForm) {
             $this->form->set($name, $screen);
         }
@@ -1497,7 +1498,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
     {
         $values = [];
         foreach ($this->discoverFilterProps() as $name) {
-            $values[$name] = $this->$name ?? null;
+            $values[$name] = $this->_filterValue($name);
         }
 
         return $values;
@@ -1565,7 +1566,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         if (!$shown) {
             return true;   // o campo já veio com outro valor (link, lembrado, escolhido)
         }
-        $current = $this->$name ?? null;
+        $current = $this->_filterValue($name);
         // Filtro de várias opções (prop array) tem o padrão dele no próprio campo.
         if ($current !== null && $current !== '') {
             return true;
@@ -2832,7 +2833,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
     {
         $vals = [];
         foreach ($this->_userFilterProps() as $name) {
-            $vals[$name] = $this->$name ?? null;
+            $vals[$name] = $this->_filterValue($name);
         }
         if (isset($this->form) && $this->form instanceof \Mad\Form\MadForm) {
             $vals['__form'] = $this->form->fields;
@@ -4096,6 +4097,11 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             if (in_array($name, self::_GRID_RESERVED_FILTER_PROPS, true)) continue;
             // Estado guardado que ainda traz uma propriedade trancada pela tela.
             if ($this->_filterIsLocked($name)) continue;
+            // Estado lembrado de antes do par (RefusedFilterNames): o valor é do filtro.
+            $pair = $this->_filterProp($name);
+            if ($pair !== $name && !array_key_exists($pair, $state)) {
+                $name = $pair;
+            }
             $rp = new \ReflectionProperty($this, $name);
             if (!$rp->isPublic() || $rp->isStatic()) continue;
             // Skip props com tipo de classe (ex: MadForm) — nao restauraveis via array
@@ -4287,12 +4293,13 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             return true;
         }
         foreach ($this->discoverFilterProps() as $name) {
-            if (static::_filterValueIsEmpty($this->$name)) {
+            $now = $this->_filterValue($name);
+            if (static::_filterValueIsEmpty($now)) {
                 continue;
             }
             // Igual ao padrão do campo de filtro: é a tela abrindo como sempre abre.
             $default = $this->_filterFieldDefaults[$name] ?? null;
-            if ($default !== null && is_scalar($this->$name) && (string) $this->$name === $default) {
+            if ($default !== null && is_scalar($now) && (string) $now === $default) {
                 continue;
             }
             return true;
@@ -5436,7 +5443,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         }
         $this->_seedDefaultPeriod();
         foreach ($this->_clientFilterProps() as $name) {
-            $this->$name = is_array($this->$name) ? [] : '';
+            $this->_writeFilter($name, is_array($this->$name) ? [] : '');
         }
         $this->syncFormFields();
         $this->saveFilterSession();

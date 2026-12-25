@@ -83,6 +83,12 @@ class MadBladeCompiler extends BladeCompiler
      */
     private array $_whenRel = [];
 
+    /**
+     * A máscara de valores de atributo está ligada na compilação em curso? Fica
+     * desligada na tela que já tem o texto dos marcadores (ver MASK_TAG).
+     */
+    private bool $_attrMask = false;
+
     public function compileString($value)
     {
         $this->_whenRel      = self::whenRelRefs((string) $value);
@@ -268,6 +274,19 @@ class MadBladeCompiler extends BladeCompiler
         );
         $value = preg_replace('#</mad-(' . $chartTypes . ')-chart>#s', '</mad-db-chart>', $value);
 
+        // 2.9. Mascara o TEXTO dos valores de atributo das tags <mad-*>/<x-*>:
+        //      as trocas dos passos 3 a 5 agem no arquivo inteiro e não sabem
+        //      que estão dentro de aspas. `label="Veja <mad-btn close />"`
+        //      virava um botão no meio da string PHP (a tela caía), `@php` virava
+        //      bloco PHP e `mad:click=` virava `data-mad-click=`. Volta no fim.
+        //      Tela que já tem o texto dos marcadores não é mascarada: a volta
+        //      trocaria esse texto também.
+        $outerMask       = $this->_attrMask;
+        $this->_attrMask = strpos((string) $value, self::MASK_TAG) === false;
+        if ($this->_attrMask) {
+            $value = static::maskAttributeValues($value);
+        }
+
         // 3. Converte <mad-xxx> → <x-xxx> (exceto as tags de grid já compiladas).
         //    Preserva Blade comments {{-- ... --}} — caso contrário, exemplos
         //    de uso dentro de comentários seriam compilados em invocações reais
@@ -337,7 +356,142 @@ class MadBladeCompiler extends BladeCompiler
             'mad:loading'         => 'data-mad-loading',
         ]);
 
-        return strtr($compiled, $preserved);
+        $compiled        = strtr($compiled, $preserved);
+        $masked          = $this->_attrMask;
+        $this->_attrMask = $outerMask;
+
+        return $masked ? static::unmaskAttributeValues($compiled) : $compiled;
+    }
+
+    /**
+     * Marcadores da máscara de valores de atributo: letras maiúsculas entre
+     * dois `~`. Nenhuma função por onde o compilador passa o texto de um valor
+     * muda esses caracteres (addslashes, var_export, trim, htmlspecialchars,
+     * json_encode, a string JS do atributo), e nenhum é aspa, barra, cifrão ou
+     * chave: a string PHP montada em volta do valor continua válida e o
+     * marcador chega inteiro à volta. O `~` dos lados deixa o marcador fora de
+     * palavra, como o caractere que ele guarda. A tela que já tem MASK_TAG
+     * escrito não é mascarada.
+     */
+    private const MASK_TAG = 'MADMASK';
+    private const MASK_LT  = '~MADMASKLT~';
+    private const MASK_AT  = '~MADMASKAT~';
+    private const MASK_CO  = '~MADMASKCO~';
+
+    /**
+     * Mascara, dentro dos valores entre aspas (simples ou duplas, literais ou
+     * `:bound`) de cada tag `<mad-*>`/`<x-*>`, o que as trocas do arquivo
+     * inteiro reconheceriam: `<` antes de `mad-`, `x-`, `/mad-`, `/x-` e `?`
+     * (tag e PHP), `@` antes de `php`/`endphp`/`verbatim`/`endverbatim`, e o
+     * `:` das diretivas que o passo 5 reescreve (`mad:click=`, `mad:model=`,
+     * `mad:loading`…). O nome do atributo não é tocado (`mad:click="…"` segue
+     * virando `data-mad-click`), nem `{{ }}`, nem o valor sem aspas, nem o
+     * que está em comentário Blade e bloco PHP — que o passo 3 já guarda.
+     * Template sem nada disso em valor sai igual, byte a byte.
+     */
+    protected static function maskAttributeValues(string $value): string
+    {
+        if (strpos($value, '<mad-') === false && strpos($value, '<x-') === false) {
+            return $value;
+        }
+        $re      = '/\{\{--.*?--\}\}|<\?(?:php|=)[\s\S]*?\?>|@php\b[\s\S]*?@endphp\b|<(?:mad|x)-/s';
+        $len     = strlen($value);
+        $out     = '';
+        $copied  = 0;     // até onde $value já foi para $out
+        $changed = false;
+        $pos     = 0;
+        while ($pos < $len && preg_match($re, $value, $m, PREG_OFFSET_CAPTURE, $pos)) {
+            $pos = $m[0][1] + strlen($m[0][0]);
+            if ($m[0][0][0] !== '<' || $m[0][0][1] === '?') {
+                continue; // comentário Blade ou bloco PHP: fica como está
+            }
+            // Dentro da tag até o `>` fora de aspas. Um `<` fora de aspas é
+            // outra tag (o valor sem aspas não é atributo para o compilador).
+            $tagStart = $m[0][1];
+            $edits    = [];   // [início do valor, fim do valor, texto mascarado]
+            $closed   = false;
+            while ($pos < $len) {
+                $pos += strcspn($value, ">\"'{<", $pos);
+                if ($pos >= $len) {
+                    break;
+                }
+                $c = $value[$pos];
+                if ($c === '>') {
+                    $closed = true;
+                    break;
+                }
+                if ($c === '<') {
+                    break;
+                }
+                if ($c === '{') {
+                    // `{{ expr }}` / `{!! expr !!}` como atributo: as aspas de
+                    // dentro são do PHP, não delimitam valor.
+                    $close = substr_compare($value, '{!!', $pos, 3) === 0 ? '!!}'
+                        : (substr_compare($value, '{{', $pos, 2) === 0 ? '}}' : null);
+                    $end   = $close === null ? false : strpos($value, $close, $pos + 2);
+                    $pos   = $end === false ? $pos + 1 : $end + strlen($close);
+                    continue;
+                }
+                $end = strpos($value, $c, $pos + 1);
+                if ($end === false) {
+                    $pos++;
+                    break; // aspa sem fechamento
+                }
+                $inner  = substr($value, $pos + 1, $end - $pos - 1);
+                $masked = self::maskAttrText($inner);
+                if ($masked !== $inner) {
+                    $edits[] = [$pos + 1, $end, $masked];
+                }
+                $pos = $end + 1;
+            }
+            // Só a tag que o compileComponents() compila (mesma gramática):
+            // nela os valores viram string PHP. Tag quebrada (aspa sem par,
+            // valor sem aspas) não compila — fica como sempre ficou.
+            if ($edits && $closed
+                && preg_match(self::TAG_GRAMMAR, substr($value, $tagStart, $pos - $tagStart + 1))) {
+                foreach ($edits as [$from, $to, $masked]) {
+                    $out    .= substr($value, $copied, $from - $copied) . $masked;
+                    $copied  = $to;
+                }
+                $changed = true;
+            }
+        }
+
+        return $changed ? $out . substr($value, $copied) : $value;
+    }
+
+    /**
+     * Uma tag `<mad-*>`/`<x-*>` inteira, de `<` a `>`, que o compileComponents()
+     * casa: os mesmos atributos do `$attr` de lá.
+     */
+    private const TAG_GRAMMAR = '/^<(?:mad|x)-[a-z0-9.-]+'
+        . '(?:\s+(?:@?:?[a-zA-Z0-9_:.-]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'))?|\{\{[^}]*\}\}|\{!![^!]*!!\}))*\s*\/?>$/s';
+
+    /** O texto de UM valor de atributo, mascarado (ver maskAttributeValues). */
+    private static function maskAttrText(string $v): string
+    {
+        if (strpos($v, '<') !== false) {
+            $v = (string) preg_replace('/<(?=\/?(?:mad|x)-|\?)/', self::MASK_LT, $v);
+        }
+        if (strpos($v, '@') !== false) {
+            $v = (string) preg_replace('/@(?=(?:end)?(?:php|verbatim))/', self::MASK_AT, $v);
+        }
+        if (strpos($v, 'mad:') !== false) {
+            // Só o que o strtr do passo 5 reescreveria: `Ahmad: gerente` fica.
+            $v = (string) preg_replace('/(?<=mad):(?=click=|model\.live=|model=|submit=|change=|loading)/', self::MASK_CO, $v);
+        }
+
+        return $v;
+    }
+
+    /** Devolve o que maskAttributeValues() mascarou, depois de todas as trocas. */
+    protected static function unmaskAttributeValues(string $compiled): string
+    {
+        if (strpos($compiled, '~' . self::MASK_TAG) === false) {
+            return $compiled;
+        }
+
+        return strtr($compiled, [self::MASK_LT => '<', self::MASK_AT => '@', self::MASK_CO => ':']);
     }
 
     /**
@@ -698,6 +852,14 @@ class MadBladeCompiler extends BladeCompiler
      */
     private const PERM_TAGS = ['btn'];
 
+    /**
+     * Props que os componentes imprimem sem escapar no lugar de atributo HTML
+     * (`<input … {!! $attrs !!}>`) e o `name` dos campos, que sai cru em
+     * `name="…"`: em `:prop="…"` o `&quot;` delas não vira `"` — a aspa crua
+     * fecharia o atributo. Ficam como antes da 5.437.0.
+     */
+    private const QUOTE_KEEP_PROPS = ['attrs', 'attrs_start', 'attrs_end', 'name', 'name_start', 'name_end'];
+
     /** Tags em que o `title` é a dica do elemento (nas outras é um título na tela). */
     private const TIP_TAGS = ['btn', 'dropdown', 'tab', 'image', 'sidebar-nav-btn'];
 
@@ -899,16 +1061,23 @@ class MadBladeCompiler extends BladeCompiler
         // tem a limpeza dela.
         if (in_array($tag, self::TIP_TAGS, true) && str_contains((string) $params, 'title')
             && !self::hasParamAttr((string) $params, 'hint-icon')) {
+            $_mask  = $this->_attrMask;
             $params = (string) preg_replace_callback(
                 '/(?<![\w:.@-])title\s*=\s*(?|"([^"]*)"|\'([^\']*)\')/s',
-                static function (array $m) use (&$compiled): string {
-                    $text = html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                static function (array $m) use (&$compiled, $_mask): string {
+                    // A limpeza da dica lê o texto como foi escrito: com a
+                    // máscara (maskAttributeValues) ela não via o `<` de um
+                    // `<mad-…>` do texto e o deixava cru no HTML da dica. O que
+                    // sai volta mascarado até o fim do compileString (só com a
+                    // máscara ligada nesta compilação).
+                    $text = html_entity_decode($_mask ? self::unmaskAttributeValues($m[1]) : $m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
                     if (!\Mad\Support\MadTip::hasTag($text)) {
                         return $m[0];
                     }
                     $html       = \Mad\Support\MadTip::clean($text);
-                    $compiled[] = '"title"=>' . self::phpString(\Mad\Support\MadTip::plain($html));
-                    $compiled[] = '"madTipHtml"=>' . self::phpString($html);
+                    $plain      = \Mad\Support\MadTip::plain($html);
+                    $compiled[] = '"title"=>' . self::phpString($_mask ? self::maskAttrText($plain) : $plain);
+                    $compiled[] = '"madTipHtml"=>' . self::phpString($_mask ? self::maskAttrText($html) : $html);
 
                     return '';
                 },
@@ -936,6 +1105,20 @@ class MadBladeCompiler extends BladeCompiler
                 $pos  += strlen($m[0]);
                 $key   = $m[2];
                 $val   = $m[3];
+                // `:prop` é PHP: o `"` que o Studio escreve como `&quot;` (valor
+                // com as duas aspas) é aspa do PHP. Sem isto a tela mostrava
+                // `&quot;`. Só ela: `&lt;` etc. seguem como o autor escreveu.
+                // Só em valor entre aspas duplas: ali não cabe `"` cru, então
+                // não havia string PHP de aspas duplas para o `&quot;` fechar
+                // (o `"` que sai dele dentro de `'…'` fica texto). Entre
+                // aspas simples pode haver `"…"` do PHP com `&quot;` de texto:
+                // decodificar ali fecharia a string e o resto viraria código.
+                // Nas props que o componente imprime cruas no lugar de atributo
+                // (QUOTE_KEEP_PROPS) o `&quot;` fica: a aspa crua fecharia o atributo.
+                if ($m[1] === ':' && substr($m[0], -1) === '"' && strpos($val, '&quot;') !== false
+                    && !in_array(self::kebabToCamel($key), self::QUOTE_KEEP_PROPS, true)) {
+                    $val = str_replace('&quot;', '"', $val);
+                }
 
                 // <mad-btn duplicate mark=… reset=… with=… model=…> (fórum #614): a config
                 // do Duplicar do formulário vai cifrada no atributo (MadFormDuplicate).

@@ -15,14 +15,19 @@ use Laravel\Ai\Providers\Provider;
 /**
  * Gateway do provider `coding_plan` do MadAi: o driver anthropic do
  * laravel/ai INTEIRO (corpo, tools, saída estruturada, stream, cache), com
- * duas trocas:
+ * quatro trocas:
  *
  *  - a credencial e a URL vêm da sessão curta que o MadAi minta no MadBuilder
  *    (POST /api/app-llm/session com o MAD_PROJECT_TOKEN) NA HORA da chamada
  *    — renovada sozinha antes de vencer, sem segurar nada no boot (e sem
  *    chamada à plataforma quando ninguém usa IA);
  *  - qualquer falha sai como MadAiException com a mensagem pronta para o
- *    usuário (`MadAi::mensagemDeErro`), nunca a exceção crua do HTTP.
+ *    usuário (`MadAi::mensagemDeErro`), nunca a exceção crua do HTTP;
+ *  - a Criatividade (temperature) e o top_p vão sempre que preenchidos: quem
+ *    escolhe o modelo é o MadBuilder, e a regra do pacote, que os tira pelo
+ *    nome do modelo da Anthropic, não vale aqui;
+ *  - uma tentativa só por chamada: a segunda do pacote soma a espera pedida
+ *    pelo provedor e outro tempo máximo inteiro, e passa do limite da fila.
  *
  * Sem IA disponível (sem plano, opção desligada, nada configurado) a sessão
  * não existe e a chamada falha antes de sair do app, com o motivo. É também a
@@ -64,6 +69,30 @@ final class CodingPlanGateway extends AnthropicGateway
         return yield from parent::generateStreamStep($invocationId, $provider, $model, $instructions, $messages, $tools, $schema, $options, $timeout, $stepContext);
     }
 
+    protected function supportsSamplingParameters(string $model): bool
+    {
+        return true;
+    }
+
+    protected function buildTextRequestBody(
+        Provider $provider,
+        string $model,
+        ?string $instructions,
+        array $messages,
+        array $tools,
+        ?array $schema,
+        ?TextGenerationOptions $options,
+    ): array {
+        $body = parent::buildTextRequestBody($provider, $model, $instructions, $messages, $tools, $schema, $options);
+
+        // Com a Criatividade preenchida, o pacote deixa o top_p de fora.
+        if ($options?->topP !== null) {
+            $body['top_p'] ??= $options->topP;
+        }
+
+        return $body;
+    }
+
     protected function client(Provider $provider, ?int $timeout = null): PendingRequest
     {
         $session = MadAi::codingPlanSession();
@@ -79,6 +108,11 @@ final class CodingPlanGateway extends AnthropicGateway
             [],
             $timeout ?? 60,
         );
+    }
+
+    protected function retryAfterSeconds(\Throwable $exception): ?int
+    {
+        return null;
     }
 
     protected function withErrorHandling(string $providerName, Closure $callback): mixed

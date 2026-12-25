@@ -12,6 +12,104 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.437.0] — 2026-12-25
+
+### Correções
+
+- **Segurança:** recomendamos atualizar; esta versão traz correções de segurança na montagem das telas.
+- **Telas com tag no texto de uma propriedade:** um rótulo ou uma lista de Items com uma tag no meio do texto derrubava a tela inteira (fórum #332). Agora a tela abre e o texto aparece como foi escrito.
+- **Propriedade com dois-pontos (`:label`, `:items`…):** as aspas duplas que o Studio grava quando o texto tem os dois tipos de aspa apareciam na tela como `&quot;`. Agora aparecem como aspas.
+- **Documentos (GED):** abrir ou baixar o arquivo por um link público que venceu, pede senha ou não permite aquela ação mostrava uma página de erro em inglês. Agora aparece um aviso no idioma do sistema, dizendo o que fazer.
+
+### Atenção
+
+- **Tag dentro do valor de outra tag:** passa a ser texto, não componente. Para pôr um componente dentro de outro, use o corpo da tag ou um slot.
+
+## [5.435.39] — 2026-12-25
+
+### Melhorias
+
+- **Meu perfil e Esqueci a senha:** ajustes no encerramento das outras sessões depois da troca da senha.
+
+## [5.435.38] — 2026-12-25
+
+### Correções
+
+- **Filtros:** o campo da barra de filtros ligado a colunas como `user_id`, `created_by`, `tenant_id` ou `role` aparecia e não mudava a lista. Agora filtra na listagem, no quadro, no calendário e no dashboard. Para valer, salve a tela de novo no MadBuilder depois que esta mudança aparecer nas Novidades do Editor. Continuam como estão a tela que não for salva e as telas em que o código também usa a coluna, em que o campo já abre preenchido ou que servem de base para outra tela do projeto.
+
+## [5.435.37] — 2026-12-25
+
+### Correções
+
+- **Preferências:** a opção mudada em Preferências (limites do login, regras e validade da senha, ações sem permissão) passa a valer na tarefa seguinte da fila, sem reiniciar o processo.
+
+## [5.435.30] — 2026-12-25
+
+### Correções
+
+- **Tela de entrada:** a caixa de marcar agora fica ao lado do texto em "Trocar senha", em "Redefinir senha" e no aceite dos termos de uso. Antes, em alguns modelos, ela ficava acima.
+
+## [5.435.28] — 2026-12-25
+
+### Correções
+
+- **Formulários:** o calendário de data, data e hora e período abria cortado, sem mostrar os dias, em formulário curto numa janela baixa, comum em notebook. Agora ele abre por cima da página e, se faltar altura, rola por dentro até os botões do fim.
+- **Gaveta lateral:** em janela baixa, os botões do fim do calendário ficavam fora do alcance. Agora o calendário rola por dentro.
+
+## [5.435.26] — 2026-12-25
+
+### Correções
+
+- **Meu perfil:** em app com SQLite de arquivo único, a senha troca também quando a conta está aberta em outro navegador ou aparelho. As outras sessões caem depois que a senha nova é gravada.
+- **Meu perfil e Esqueci a senha:** se alguma sessão continuar aberta depois da troca, a tela avisa para sair da conta nos outros aparelhos.
+- **Esqueci a senha:** depois de redefinir a senha pelo link, a pessoa entra de novo com a senha nova.
+
+## [5.435.18] — 2026-12-25
+
+### Melhorias
+
+- **Documentos:** excluir uma pasta que tem permissão cadastrada, nela ou numa pasta acima, passa a levar as subpastas e os documentos dela para a pasta de cima, com as permissões da pasta excluída. Antes de excluir, a tela diz para onde vai o conteúdo e pergunta. Se alguém fosse ficar com um nível maior num documento, a pasta não é excluída, e a tela avisa. Sem permissão cadastrada, nada muda. Publique o projeto de novo para receber.
+
+## [5.435.17] — 2026-12-25
+
+### Correções
+
+- **Painel:** o título e o subtítulo do cabeçalho aparecem como foram escritos, inclusive com sinais como `<` e `&`. Para usar negrito ou outra formatação, escreva o cabeçalho pronto em `panel-heading`: um `bph-left` com `bph-icon-circle` (o ícone), `bph-vsep` e `bph-text`; no `bph-text`, um `<span>` dentro de `bpage-header-subtitle` e o título em `bph-title`. Se o texto vier de uma variável, use `{{ }}`. Não use `panel-title`, `card-title` nem `data-bph-*`. Para receber a mudança, publique o projeto de novo.
+
+## [5.435.15] — 2026-12-25
+
+### Melhorias
+
+- **Documentos:** quando há permissão cadastrada em pasta, a lista, a árvore de pastas, a busca e os contadores passam a mostrar a cada pessoa só o que ela pode abrir. Nenhum documento é apagado. Quem tem acesso a um documento dentro de uma pasta com permissão chega a ele pela árvore. Sem permissão cadastrada, nada muda. Publique o projeto de novo para receber.
+
+## [5.435.12] — 2026-12-25
+
+### Correções
+
+- **Agente de IA dos aplicativos:** em alguns casos, uma gravação feita pelo agente depois de uma ferramenta falhar não ficava salva. Agora fica.
+
+## [5.435.11] — 2026-12-25
+
+### Correções
+
+- **Agente de IA dos aplicativos:** os valores de `temperature` e `top_p` postos no código do agente voltam a valer para quem usa o Mad Coding Plan. O agente respondia, mas ignorava os dois.
+
+## [5.434.131] — 2026-12-25
+
+### Correções
+
+- Correção de segurança; publique o projeto completo para recebê-la inteira.
+
+## [5.434.130] — 2026-12-25
+
+### Melhorias
+
+- **Multi-unidade:** o texto do `UnitContext` traz o exemplo completo de como fixar a unidade no código e devolvê-la no fim, e de como ler todas as unidades numa consulta. O aviso do log de leitura sem unidade diz o mesmo.
+
+### Correções
+
+- **App gerado:** ajuste interno; nada muda nas telas. Chega pelo Atualizar framework.
+
 ## [5.434.65] — 2026-12-25
 
 ### Correções

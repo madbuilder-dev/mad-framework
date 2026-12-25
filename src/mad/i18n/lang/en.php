@@ -1245,6 +1245,8 @@ return [
         // Chat de IA do app.
         'ai' => [
             'reply_cut' => 'The AI provider cut the reply off before the end. Everything already saved is kept. Ask again or send "continue".',
+            // Vai também ao modelo: a frase diz o que ele pode fazer em seguida.
+            'tool_failed' => 'The tool did not finish, and the action may be incomplete. Do not repeat it on your own: tell the person and ask them to check before trying again.',
         ],
 
         // Ferramentas do MCP. Vai também ao modelo: a frase diz o que ele pode fazer em seguida.

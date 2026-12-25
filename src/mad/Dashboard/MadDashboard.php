@@ -683,6 +683,7 @@ abstract class MadDashboard extends MadComponent implements MadFilterable
      */
     public function applyFilterFromLabel(string $prop, string $model, string $field, string $label, bool $toggle = true): void
     {
+        $prop = $this->_filterProp($prop);
         if (!property_exists($this, $prop)) return;
         if (!in_array($prop, $this->discoverFilterProps(), true)) return;
         if (!$this->_acceptsClientFilter($prop, 'applyFilterFromLabel')) return;
@@ -710,11 +711,7 @@ abstract class MadDashboard extends MadComponent implements MadFilterable
         if (!$rec) return;
 
         $id = (string) $rec->getKey();
-        if ($toggle && $this->$prop === $id) {
-            $this->$prop = '';
-        } else {
-            $this->$prop = $id;
-        }
+        $this->_writeFilter($prop, $toggle && $this->_filterValue($prop) === $id ? '' : $id);
         $this->syncFormFields();
         $this->saveFilterSession();
         $this->forceFullRender();
@@ -731,15 +728,12 @@ abstract class MadDashboard extends MadComponent implements MadFilterable
      */
     public function applyFilterDirect(string $prop, string $value, bool $toggle = true): void
     {
+        $prop = $this->_filterProp($prop);
         if (!property_exists($this, $prop)) return;
         if (!in_array($prop, $this->discoverFilterProps(), true)) return;
         if (!$this->_acceptsClientFilter($prop, 'applyFilterDirect')) return;
         $value = (string) $value;
-        if ($toggle && $this->$prop === $value) {
-            $this->$prop = '';
-        } else {
-            $this->$prop = $value;
-        }
+        $this->_writeFilter($prop, $toggle && $this->_filterValue($prop) === $value ? '' : $value);
         $this->syncFormFields();
         $this->saveFilterSession();
         $this->forceFullRender();

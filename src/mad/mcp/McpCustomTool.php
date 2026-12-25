@@ -5,6 +5,7 @@ namespace Mad\Mcp;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
+use Mad\Database\OpenTransactions;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -176,6 +177,16 @@ final class McpCustomTool extends McpManifestTool
     }
 
     public function handle(Request $request): Response
+    {
+        // O metodo pode falhar com transacao aberta: a dele (transaction:false), uma
+        // dentro da do MCP ou a de outra conexao. Nenhuma fica para a proxima acao.
+        return OpenTransactions::guard(
+            fn (): Response => $this->run($request),
+            fn (Response $r): bool => $r->isError(),
+        );
+    }
+
+    private function run(Request $request): Response
     {
         $class  = (string) ($this->spec['class'] ?? '');
         $method = (string) ($this->spec['method'] ?? '');

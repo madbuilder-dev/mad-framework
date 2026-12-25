@@ -807,6 +807,14 @@ class MadDashFiltersCompiler
         // um esquecido viraria filtro que ignora o operador em silencio.
         $opsPhp = self::exportArray(self::filterOpsOf($fields));
 
+        // Campo com nome que a tela não recebe do navegador (`user_id`): a tela
+        // que guarda o filtro em `filtro__user_id` troca o nome no desenho. Barra
+        // sem nome desses sai igual.
+        $namesPhp = \Mad\Filters\RefusedFilterNames::inFields($fields) === [] ? '' :
+            "    if (\$__dashHost && method_exists(\$__dashHost, 'refusedFilterFields')) {\n"
+            . "        [\$__dashFields, \$__dashWrapper] = \$__dashHost->refusedFilterFields(\$__dashFields, \$__dashWrapper);\n"
+            . "    }\n";
+
         // PHP CRU (tag de abertura + tag de fechamento), NUNCA `@php`/`@endphp`.
         // Não é estilo: é correção de bug. O `storePhpBlocks()` do Blade casa
         // `/(?<!@)@php(.*?)@endphp/s` — não-guloso a partir do PRIMEIRO `@php`,
@@ -832,6 +840,7 @@ class MadDashFiltersCompiler
              . "    \$__dashWrapper = {$wrapperPhp};\n"
              . "    \$__dashOps     = {$opsPhp};\n"
              . "    \$__dashHost    = \\Mad\\Component\\MadRenderContext::getComponent();\n"
+             . $namesPhp
              . "    if (\$__dashOps && \$__dashHost && method_exists(\$__dashHost, 'declareFilterOps')) {\n"
              . "        \$__dashHost->declareFilterOps(\$__dashOps);\n"
              . "    }\n"
@@ -887,6 +896,37 @@ class MadDashFiltersCompiler
               . "    }\n";
 
         return ['[' . implode(', ', $parts) . ']', $pre];
+    }
+
+    /**
+     * Troca o nome dos campos (`$map`: coluna => propriedade) nos metadados, no
+     * HTML de cada campo e no miolo cru dos layouts próprios.
+     *
+     * @param array<int,array<string,mixed>> $fields
+     * @param array<string,mixed>            $wrapper
+     * @param array<string,string>           $map
+     * @return array{0:array<int,array<string,mixed>>,1:array<string,mixed>}
+     */
+    public static function renameFields(array $fields, array $wrapper, array $map): array
+    {
+        $tags = array_keys(self::TAG_TYPES);
+        $html = static fn (string $b64): string => base64_encode(\Mad\Filters\RefusedFilterNames::renameHtml(
+            (string) base64_decode($b64),
+            $tags,
+            self::ATTR_PATTERN,
+            $map
+        ));
+        foreach ($fields as $i => $f) {
+            $fields[$i]['attrs'] = \Mad\Filters\RefusedFilterNames::renameAttrs($f['attrs'] ?? [], $map);
+            if (isset($f['raw_html_b64'])) {
+                $fields[$i]['raw_html_b64'] = $html((string) $f['raw_html_b64']);
+            }
+        }
+        if (isset($wrapper['_raw_inner_b64'])) {
+            $wrapper['_raw_inner_b64'] = $html((string) $wrapper['_raw_inner_b64']);
+        }
+
+        return [$fields, $wrapper];
     }
 
     /**

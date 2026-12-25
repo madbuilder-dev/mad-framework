@@ -471,11 +471,14 @@
         try {
             $__comp = \Mad\Component\MadRenderContext::getComponent();
             if ($__comp) {
-                if ($filterProp !== '' && property_exists($__comp, $filterProp)) {
-                    $activeFilterValue = $__comp->{$filterProp};
+                // Coluna de nome recusado: o filtro fica em `filtro__X` (RefusedFilterNames).
+                $__fp = \Mad\Filters\RefusedFilterNames::activeProp($__comp, (string) $filterProp) ?? $filterProp;
+                $__fs = \Mad\Filters\RefusedFilterNames::activeProp($__comp, (string) $filterSecondary) ?? $filterSecondary;
+                if ($filterProp !== '' && property_exists($__comp, $__fp)) {
+                    $activeFilterValue = \Mad\Filters\RefusedFilterNames::value($__comp, $__fp);
                 }
-                if ($filterSecondary !== '' && property_exists($__comp, $filterSecondary)) {
-                    $activeFilterSecondary = $__comp->{$filterSecondary};
+                if ($filterSecondary !== '' && property_exists($__comp, $__fs)) {
+                    $activeFilterSecondary = \Mad\Filters\RefusedFilterNames::value($__comp, $__fs);
                 }
                 if ($filterMode === 'period') {
                     if (property_exists($__comp, 'mes')) $activeFilterMes = (string) $__comp->mes;

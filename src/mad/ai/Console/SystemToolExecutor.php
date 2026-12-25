@@ -3,6 +3,8 @@
 namespace Mad\Ai\Console;
 
 use Mad\Ai\SseSink;
+use Mad\Database\OpenTransactions;
+use Mad\Database\UnclosedTransactionException;
 
 /**
  * SystemToolExecutor — caminho DETERMINÍSTICO pós-aprovação (sem chamar o modelo).
@@ -35,7 +37,12 @@ final class SystemToolExecutor
         $start = microtime(true);
 
         try {
-            $outcome = $handler->execute($args, $sink);
+            $outcome = OpenTransactions::guard(
+                fn (): ToolOutcome => $handler->execute($args, $sink),
+                fn (ToolOutcome $o): bool => ! $o->ok,
+            );
+        } catch (UnclosedTransactionException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             error_log('[agent-console] execute ' . $tool . ': ' . $e->getMessage());
             $outcome = ToolOutcome::fail($e->getMessage());

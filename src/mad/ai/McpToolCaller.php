@@ -4,6 +4,8 @@ namespace Mad\Ai;
 
 use Laravel\Mcp\Request as McpRequest;
 use Laravel\Mcp\Response as McpResponse;
+use Mad\Database\OpenTransactions;
+use Mad\Database\UnclosedTransactionException;
 use Mad\Mcp\McpCustomTool;
 use Mad\Mcp\McpManifest;
 use Mad\Mcp\McpManifestLoader;
@@ -209,8 +211,13 @@ final class McpToolCaller
         $sink?->toolUseStart($name, $args, $label);
 
         try {
-            $resp = $tool->handle(new McpRequest($args));
+            $resp = OpenTransactions::guard(
+                fn (): McpResponse => $tool->handle(new McpRequest($args)),
+                fn (McpResponse $r): bool => $r->isError(),
+            );
             [$result, $ok] = self::extract($resp);
+        } catch (UnclosedTransactionException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             $result = ['error' => McpToolFailure::text($e, $name)];
             $ok     = false;

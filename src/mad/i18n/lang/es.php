@@ -1233,6 +1233,8 @@ return [
         // Chat de IA do app.
         'ai' => [
             'reply_cut' => 'El proveedor de IA cortó la respuesta antes del final. Lo que ya se guardó se conserva. Vuelva a pedirlo o envíe "continúa".',
+            // Vai também ao modelo: a frase diz o que ele pode fazer em seguida.
+            'tool_failed' => 'La herramienta no terminó, y la acción puede haber quedado incompleta. No repita por su cuenta: avise a la persona y pídale que revise antes de intentarlo de nuevo.',
         ],
 
         // Ferramentas do MCP. Vai também ao modelo: a frase diz o que ele pode fazer em seguida.

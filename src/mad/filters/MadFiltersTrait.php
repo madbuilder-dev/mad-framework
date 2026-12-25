@@ -205,13 +205,19 @@ trait MadFiltersTrait
             }
         }
         foreach ($this->discoverFilterProps() as $name) {
-            if (!array_key_exists($name, $source)) continue;
-            $val = $this->_coerceFilterValue($name, $source[$name]);
+            $key = $this->_filterKeyIn($source, $name);
+            if ($key === null) continue;
+            $val = $this->_coerceFilterValue($name, $source[$key]);
             // Vazio nao sobrescreve (simetrico com as period keys acima) —
             // um campo vazio no request nao apaga valor restaurado da session.
             if ($val === null || $val === '' || $val === []) continue;
-            if ($this->_filterIsLocked($name) && !$this->_lockedFilterTakes($name, $name, $val)) continue;
-            $this->$name = $val;
+            if ($this->_filterIsLocked($name) && !$this->_lockedFilterTakes($name, $key, $val)) continue;
+            $column = $this->_filterColumn($name);
+            if ($column !== $name && !$this->_cameFromBrowser($key, $source[$key])) {
+                $this->$column = $val;   // de quem abre a tela, no servidor
+                continue;
+            }
+            $this->_writeFilter($name, $val);
         }
     }
 
@@ -332,7 +338,7 @@ trait MadFiltersTrait
     private function _coerceFilterValue(string $name, mixed $value): string|array|null
     {
         try {
-            $type = (new \ReflectionProperty($this, $name))->getType();
+            $type = (new \ReflectionProperty($this, $this->_filterColumn($name)))->getType();
         } catch (\ReflectionException $e) {
             return null;
         }
@@ -362,7 +368,7 @@ trait MadFiltersTrait
             $this->form->set($k, $this->$k);
         }
         foreach ($this->discoverFilterProps() as $name) {
-            $this->form->set($name, $this->$name);
+            $this->form->set($name, $this->_filterValue($name));
         }
     }
 
@@ -412,7 +418,7 @@ trait MadFiltersTrait
         static $cache = [];
         $class = static::class;
         if (isset($cache[$class])) {
-            return $cache[$class];
+            return $this->_pairedFilterProps($cache[$class]);
         }
         $props = [];
         $framework = self::_frameworkOwnedProps($class);
@@ -433,7 +439,167 @@ trait MadFiltersTrait
             }
             $props[] = $name;
         }
-        return $cache[$class] = $props;
+        $cache[$class] = $props;
+
+        return $this->_pairedFilterProps($props);
+    }
+
+    // ── Coluna de nome recusado (RefusedFilterNames) ─────────────────────
+    // Link, clique, visão salva e a configuração escrita com o nome da coluna
+    // (`user_id`) valem para a propriedade que guarda o filtro
+    // (`filtro__user_id`), e só passam por aqui. Nas outras telas e colunas as
+    // funções devolvem o nome que receberam.
+
+    /**
+     * Na tela com par, o filtro descoberto como `user_id` é `filtro__user_id`.
+     *
+     * @param  list<string> $props
+     * @return list<string>
+     */
+    private function _pairedFilterProps(array $props): array
+    {
+        $pairs = RefusedFilterNames::pairs($this);
+        if ($pairs === []) {
+            return $props;
+        }
+        $names = array_map(static fn (string $n): string => $pairs[$n] ?? $n, $props);
+
+        return array_values(array_diff(array_unique($names), $this->notFilterProps ?? []));
+    }
+
+    /** Coluna da propriedade de filtro `$prop`. */
+    protected function _filterColumn(string $prop): string
+    {
+        // `filtro->user_id` (relação chamada "filtro") usa o mesmo nome de propriedade.
+        if (isset($this->_relationFilters[$prop])) {
+            return $prop;
+        }
+
+        return RefusedFilterNames::activeColumn($this, $prop) ?? $prop;
+    }
+
+    /** Propriedade que guarda o filtro da coluna `$name`. */
+    protected function _filterProp(string $name): string
+    {
+        return RefusedFilterNames::activeProp($this, $name) ?? $name;
+    }
+
+    /**
+     * Valor que filtra. Num par, `user_id` preenchido pelo código vence: o campo
+     * da barra não passa por cima dele.
+     */
+    protected function _filterValue(string $prop): mixed
+    {
+        return $this->_filterColumn($prop) === $prop ? ($this->$prop ?? null) : RefusedFilterNames::value($this, $prop);
+    }
+
+    /**
+     * Grava o filtro por um caminho que sempre pôde mudar a coluna (link,
+     * clique, visão salva, Limpar): o valor antigo de `user_id` sai junto.
+     */
+    protected function _writeFilter(string $prop, mixed $value): void
+    {
+        $this->$prop = $value;
+        $column = $this->_filterColumn($prop);
+        if ($column !== $prop) {
+            $this->$column = is_array($this->$column ?? '') ? [] : '';
+        }
+    }
+
+    /**
+     * O valor está no endereço ou no pedido do navegador? Fora dele, veio só dos
+     * parâmetros que outra tela passou no servidor (`:params="['user_id' =>
+     * session('userid')]"`): isso limita a lista, e o campo da barra não muda.
+     */
+    private function _cameFromBrowser(string $key, mixed $value): bool
+    {
+        $request = array_merge($_GET ?? [], $_POST ?? []);
+        if (!array_key_exists($key, $request)) {
+            return false;
+        }
+        $sent = $request[$key];
+
+        return is_array($value) || is_array($sent)
+            ? $value === $sent
+            : (is_scalar($value) && is_scalar($sent) && (string) $value === (string) $sent);
+    }
+
+    /** @return list<string> nomes com que um filtro da tela pode vir no link */
+    protected function _filterLinkNames(): array
+    {
+        $names = [];
+        foreach ($this->discoverFilterProps() as $name) {
+            $names[] = $name;
+            $names[] = $this->_filterColumn($name);
+        }
+
+        return array_values(array_unique($names));
+    }
+
+    /** Chave de `$source` com o valor do filtro `$prop`: a propriedade ou a coluna. */
+    private function _filterKeyIn(array $source, string $prop): ?string
+    {
+        foreach ([$prop, $this->_filterColumn($prop)] as $key) {
+            if (array_key_exists($key, $source)) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /** Metadados de um campo da barra com o nome da propriedade que guarda o filtro. */
+    private function _filterField(array $field): array
+    {
+        $map = $this->_filterNameMap([$field]);
+        if ($map !== []) {
+            $field['attrs'] = RefusedFilterNames::renameAttrs($field['attrs'], $map);
+        }
+
+        return $field;
+    }
+
+    /** @return array<string,string> coluna => propriedade, só dos nomes que mudam nesta tela */
+    private function _filterNameMap(array $fields): array
+    {
+        $map = [];
+        foreach (RefusedFilterNames::inFields($fields) as $name) {
+            $prop = $this->_filterProp($name);
+            if ($prop !== $name) {
+                $map[$name] = $prop;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Os campos da barra e o miolo cru com os nomes desta tela. Chamado pelo
+     * bloco compilado de <mad-*-filters> só quando ele cita um nome recusado.
+     *
+     * @internal
+     * @param array<int,array<string,mixed>> $fields
+     * @param array<string,mixed>            $wrapper
+     * @return array{0:array<int,array<string,mixed>>,1:array<string,mixed>}
+     */
+    public function refusedFilterFields(array $fields, array $wrapper): array
+    {
+        $map = $this->_filterNameMap($fields);
+        // Valor posto em `user_id` vence: o campo mostra ele, e não o digitado.
+        foreach ($map as $prop) {
+            $value = $this->_filterValue($prop);
+            if ($value === ($this->$prop ?? null)) {
+                continue;
+            }
+            \Mad\Component\MadRenderContext::overrideValue($this, $prop, $value);
+            if (isset($this->form) && $this->form instanceof MadForm) {
+                $this->form->set($prop, $value);
+            }
+        }
+
+        return $map === []
+            ? [$fields, $wrapper]
+            : \Mad\Dashboard\MadDashFiltersCompiler::renameFields($fields, $wrapper, $map);
     }
 
     /**
@@ -537,7 +703,7 @@ trait MadFiltersTrait
         if (empty($skip)) return $this->discoverFilterProps();
         return array_values(array_filter(
             $this->discoverFilterProps(),
-            fn($n) => !in_array($n, $skip, true)
+            fn($n) => !in_array($n, $skip, true) && !in_array($this->_filterColumn($n), $skip, true)
         ));
     }
 
@@ -670,10 +836,11 @@ trait MadFiltersTrait
         if ($name === '' || $name[0] === '_') {
             return null;
         }
+        $name = $this->_filterProp($name);
         if (property_exists($this, $name)) {
             $p = new \ReflectionProperty($this, $name);
             if ($p->isPublic() && !$p->isStatic()) {
-                return $p->isInitialized($this) ? $p->getValue($this) : null;
+                return $p->isInitialized($this) ? $this->_filterValue($name) : null;
             }
         }
         if (isset($this->form) && $this->form instanceof MadForm) {
@@ -716,7 +883,7 @@ trait MadFiltersTrait
         }
         $label = trim((string) ($this->requiredFilters[$key]['label'] ?? ''));
 
-        return $label !== '' ? $label : $key;
+        return $label !== '' ? $label : $this->_filterColumn($key);
     }
 
     /** Alias publico — compatibilidade com mad:click="onRefresh". */
@@ -823,7 +990,7 @@ trait MadFiltersTrait
         $this->_seedDefaultPeriod();
 
         foreach ($this->_clientFilterProps() as $name) {
-            $this->$name = is_array($this->$name) ? [] : '';
+            $this->_writeFilter($name, is_array($this->$name) ? [] : '');
         }
 
         $this->syncFormFields();
@@ -849,12 +1016,13 @@ trait MadFiltersTrait
      */
     public function setProp(string $prop, string $value = ''): void
     {
+        $prop = $this->_filterProp($prop);
         if (!$this->_acceptsClientFilter($prop, 'setProp')) return;
         // Prop array (multi-select): string vira lista de 1 (vazio limpa) —
         // atribuicao direta fatalaria com TypeError.
-        $this->$prop = is_array($this->$prop)
+        $this->_writeFilter($prop, is_array($this->$prop)
             ? ($value === '' ? [] : [$value])
-            : $value;
+            : $value);
         $this->syncFormFields();
         $this->saveFilterSession();
         $this->applyFiltersChanged();
@@ -866,12 +1034,13 @@ trait MadFiltersTrait
         // "a|b" limpa múltiplas props de um filtro composto (ex.: daterange
         // com name_start|name_end) num único wire.
         foreach (explode('|', $name) as $one) {
+            $one = $this->_filterProp($one);
             if ($one === '_period') {
                 $this->mes = '';
                 $this->ano = '';
             } elseif ($this->_acceptsClientFilter($one, 'clearFilter')) {
                 $current = $this->$one;
-                $this->$one = is_array($current) ? [] : '';
+                $this->_writeFilter($one, is_array($current) ? [] : '');
             }
         }
         $this->syncFormFields();
@@ -1019,10 +1188,11 @@ trait MadFiltersTrait
             : null;
 
         foreach ($this->autoFilterProps() as $name) {
-            if (is_array($only) && !in_array($name, $only, true)) continue;
-            if (in_array($name, $exclude, true)) continue;
+            $column = $this->_filterColumn($name);
+            if (is_array($only) && !in_array($name, $only, true) && !in_array($column, $only, true)) continue;
+            if (in_array($name, $exclude, true) || in_array($column, $exclude, true)) continue;
 
-            $val = $this->$name;
+            $val = $this->_filterValue($name);
             if ($val === '' || $val === null || $val === []) continue;
             // Campo da barra com coluna de tabela ligada (`pessoa->celular`,
             // fórum #566): segue a relação, como o filtro da coluna da grade.
@@ -1031,6 +1201,8 @@ trait MadFiltersTrait
                 $this->_applyRelationAutoFilter($q, $name, $path, $val);
                 continue;
             }
+            // `filtro__user_id` filtra a coluna `user_id` (RefusedFilterNames).
+            $name = $column;
             if ($model !== null && !$this->modelHasColumn($model, $name)) {
                 // Campo calculado do Model com `#[FilterBy('cpf', 'cnpj')]`
                 // (fórum #393): filtra nas colunas declaradas, com OU.
@@ -1268,7 +1440,7 @@ trait MadFiltersTrait
     public function hideFilterFields(array $names): void
     {
         $this->_hiddenFilters = array_values(array_unique(array_filter(
-            array_map('strval', $names),
+            array_map(fn ($n) => $this->_filterProp((string) $n), $names),
             static fn (string $n) => $n !== ''
         )));
         $this->_forgetHiddenFilters();
@@ -1287,8 +1459,9 @@ trait MadFiltersTrait
         $own  = $this->discoverFilterProps();
         $form = isset($this->form) && $this->form instanceof MadForm ? $this->form : null;
         foreach ($this->_hiddenFilters as $name) {
+            $name = $this->_filterProp($name);
             if (in_array($name, $own, true)) {
-                $this->$name = is_array($this->$name) ? [] : '';
+                $this->_writeFilter($name, is_array($this->$name) ? [] : '');
             }
             if ($form !== null && array_key_exists($name, $form->fields)) {
                 $form->set($name, is_array($form->fields[$name]) ? [] : '');
@@ -1320,8 +1493,14 @@ trait MadFiltersTrait
      */
     protected function _declaredFilterOp(string $name): string
     {
+        $column   = $this->_filterColumn($name);
+        $prop     = $this->_filterProp($name);
         $declared = ($this->autoFilterOps ?? [])[$name]
+            ?? ($this->autoFilterOps ?? [])[$column]
+            ?? ($this->autoFilterOps ?? [])[$prop]
             ?? $this->_filterOps[$name]
+            ?? $this->_filterOps[$column]
+            ?? $this->_filterOps[$prop]
             ?? $this->_madBladeFilterOps[$name]
             ?? '';
         $declared = strtolower(trim(is_scalar($declared) ? (string) $declared : ''));
@@ -1351,6 +1530,7 @@ trait MadFiltersTrait
      */
     public function declareFilterFields(array $fields): void
     {
+        $fields = array_map(fn ($f) => is_array($f) ? $this->_filterField($f) : $f, $fields);
         $this->requiredFilters = self::requiredFiltersOf($fields);
         $this->_maskedFilters  = self::maskedFiltersOf($fields);
         // Soma em vez de trocar: tela com mais de um bloco de filtros não perde
@@ -1536,7 +1716,7 @@ trait MadFiltersTrait
             return $declared;
         }
 
-        return $this->_isTextColumn($model, $name) ? 'like' : '=';
+        return $this->_isTextColumn($model, $this->_filterColumn($name)) ? 'like' : '=';
     }
 
     /**
@@ -1554,6 +1734,9 @@ trait MadFiltersTrait
     protected function _autoFilterValues(string $name, string $val): array
     {
         $masks = $this->_maskedFilters ?? [];
+        if (is_array($masks) && !array_key_exists($name, $masks)) {
+            $name = $this->_filterProp($name);
+        }
         if (!is_array($masks) || !array_key_exists($name, $masks)) {
             return [$val];
         }
@@ -2168,7 +2351,7 @@ trait MadFiltersTrait
             if ($prop === '' || !property_exists($this, $prop)) {
                 return '';
             }
-            $v = (string) $this->$prop;
+            $v = (string) $this->_filterValue($prop);
             if ($v === '') {
                 return '';
             }
@@ -2192,6 +2375,7 @@ trait MadFiltersTrait
     /** Resolve label exibivel pro valor atual de um filter field metadata. */
     public function resolveFilterLabel(array $field): string
     {
+        $field = $this->_filterField($field);
         // daterange: "01/01/2026 → 31/12/2026" (hook filterValueLabel do host
         // vence a formatação default de cada ponta; um lado só = "a partir de"
         // / "até").
@@ -2220,7 +2404,7 @@ trait MadFiltersTrait
         }
 
         // '__single' = item isolado de um filtro multi-valor (recursão abaixo)
-        $value = array_key_exists('__single', $field) ? $field['__single'] : $this->$name;
+        $value = array_key_exists('__single', $field) ? $field['__single'] : $this->_filterValue($name);
         if ($value === '' || $value === null || $value === []) {
             return '';
         }
@@ -2414,7 +2598,8 @@ trait MadFiltersTrait
     /** Check if a filter has an active (non-empty) value. */
     public function isFilterActive(array $field): bool
     {
-        $name = $field['attrs']['name'] ?? '';
+        $field = $this->_filterField($field);
+        $name  = $field['attrs']['name'] ?? '';
         if (($field['type'] ?? '') === 'period-monthyear') {
             return $this->mes !== '' || $this->ano !== '';
         }
@@ -2422,7 +2607,7 @@ trait MadFiltersTrait
         if (($field['type'] ?? '') === 'daterange') {
             foreach (['name_start', 'name_end'] as $k) {
                 $p = $field['attrs'][$k] ?? '';
-                if ($p !== '' && property_exists($this, $p) && (string) $this->$p !== '') {
+                if ($p !== '' && property_exists($this, $p) && (string) $this->_filterValue($p) !== '') {
                     return true;
                 }
             }
@@ -2432,7 +2617,7 @@ trait MadFiltersTrait
         if ($name === '' || !property_exists($this, $name)) {
             return false;
         }
-        $value = $this->$name;
+        $value = $this->_filterValue($name);
         if ($value === '' || $value === null || $value === [] || $value === false) {
             return false;
         }
@@ -2491,7 +2676,7 @@ trait MadFiltersTrait
     {
         $count = $this->_periodIsActive() ? 1 : 0;
         foreach ($this->discoverFilterProps() as $name) {
-            $value = $this->$name;
+            $value = $this->_filterValue($name);
             if (!($value === '' || $value === null || $value === [])) $count++;
         }
         return $count;
@@ -2549,7 +2734,7 @@ trait MadFiltersTrait
                 $clear = trim(($f['attrs']['name_start'] ?? '') . '|' . ($f['attrs']['name_end'] ?? ''), '|');
             }
             $out[] = [
-                'label' => $f['attrs']['label'] ?? ucfirst($name),
+                'label' => $f['attrs']['label'] ?? ucfirst($this->_filterColumn((string) $name)),
                 'value' => $this->resolveFilterLabel($f),
                 'clear' => $clear,
             ];
@@ -2569,8 +2754,8 @@ trait MadFiltersTrait
             if ($this->$k !== '') $f[$k] = $this->$k;
         }
         foreach ($this->discoverFilterProps() as $name) {
-            $val = $this->$name;
-            if ($val !== '' && $val !== null && $val !== []) $f[$name] = $val;
+            $val = $this->_filterValue($name);
+            if ($val !== '' && $val !== null && $val !== []) $f[$this->_filterColumn($name)] = $val;
         }
         return $f;
     }
@@ -2616,7 +2801,7 @@ trait MadFiltersTrait
             $state[$k] = $this->$k;
         }
         foreach ($this->discoverFilterProps() as $name) {
-            $state[$name] = $this->$name;
+            $state[$this->_filterColumn($name)] = $this->_filterValue($name);
         }
         return $state;
     }
@@ -2631,13 +2816,14 @@ trait MadFiltersTrait
         }
         // Filtro trancado que um retrato antigo ainda traz é ignorado.
         foreach ($this->_clientFilterProps() as $name) {
-            if (!array_key_exists($name, $saved)) continue;
+            $key = $this->_filterKeyIn($saved, $name);
+            if ($key === null) continue;
             // Session pode ter snapshot de versao anterior da classe (prop que
             // mudou de tipo) — coercao evita TypeError; vazio AQUI restaura
             // (snapshot representa o estado completo).
-            $val = $this->_coerceFilterValue($name, $saved[$name]);
+            $val = $this->_coerceFilterValue($name, $saved[$key]);
             if ($val !== null) {
-                $this->$name = $val;
+                $this->_writeFilter($name, $val);
             }
         }
     }

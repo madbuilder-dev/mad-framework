@@ -6929,6 +6929,9 @@ document.addEventListener('alpine:init', () => {
  *     o corpo de uma janela) e cabendo na tela → sai dele: `position: fixed`
  *     no mesmo lugar (fw#329). Num painel fixo a página não rola para mostrar
  *     o resto, então ali ela sai mesmo sem caber na altura e rola por dentro.
+ *     Também sai, e rola por dentro, quando o ancestral acaba bem antes do pé
+ *     da tela (formulário curto numa janela baixa): rolar um quadro curto só
+ *     mostra o painel aos pedaços.
  * Cabendo como está, nenhum estilo em linha é gravado. Folha de borda a borda
  * (calendário e lista do combo no celular) é desenho, não estouro: fica. O
  * calendário dentro do balão de um filtro tem regra própria: não cobre os botões.
@@ -6948,7 +6951,8 @@ window.madFloatPlace = function (panel, anchor) {
 
     // Desfaz o que a chamada anterior gravou — só o que ninguém mexeu depois.
     // O ponto de partida é sempre a posição de origem, não a última correção.
-    var last = panel._madFloat;
+    // Sem a altura limitada, o navegador zera a rolagem de dentro: volta no fim.
+    var last = panel._madFloat, rolled = panel.scrollTop;
     if (last) {
         for (var k in last.set) if (style[k] === last.set[k]) style[k] = last.was[k];
         panel._madFloat = null;
@@ -7110,22 +7114,36 @@ window.madFloatPlace = function (panel, anchor) {
             || rect.top < clip.top - EPS || rect.bottom > clip.bottom + EPS;
         var inX = rect.left >= GAP - EPS && rect.right <= vw - GAP + EPS;
         var inY = rect.top >= GAP - EPS && rect.bottom <= vh - GAP + EPS;
-        if (cut && inX && (inY || (clipFixed && rect.top >= GAP - EPS))) {
+        // Uma linha de dias a mais já compensa sair do ancestral.
+        var gain = !clipFixed && vh - GAP - clip.bottom >= 40;
+        if (cut && inX && (inY || ((clipFixed || gain) && rect.top >= GAP - EPS))) {
+            // Campo perto do pé da tela: sobe o que faltar para sobrar altura útil.
+            var y0 = inY || clipFixed ? rect.top : Math.min(rect.top, Math.max(GAP, vh - GAP - Math.min(rect.height, 240)));
             put('width', px(rect.width - pad()));
             put('position', 'fixed');
             fixed = true;
             put('right', 'auto');
             put('bottom', 'auto');
             put('left', px(rect.left));
-            put('top', px(rect.top));
+            put('top', px(y0));
             if (!inY) {
-                put('maxHeight', px(vh - GAP - rect.top));
-                if (cs.overflowY === 'visible') put('overflowY', 'auto');
+                put('maxHeight', px(vh - GAP - y0));
+                // `hidden` (o calendário) também: sem rolagem, os botões do fim
+                // ficariam fora do alcance.
+                if (cs.overflowY === 'visible' || cs.overflowY === 'hidden') {
+                    put('overflowY', 'auto');
+                    // A barra de rolagem não pode comer a largura do conteúdo.
+                    var bar = panel.offsetWidth - panel.clientWidth
+                        - (parseFloat(cs.borderLeftWidth) || 0) - (parseFloat(cs.borderRightWidth) || 0);
+                    if (bar > EPS && rect.left + rect.width + bar <= vw - GAP + EPS) put('width', px(rect.width - pad() + bar));
+                }
+                if (gain) put('overscrollBehavior', 'contain');
+                if (rolled) panel.scrollTop = rolled;
             }
             // Ancestral com transform vira a referência do `fixed`: compensa.
             var now = box();
             if (Math.abs(now.left - rect.left) > EPS) put('left', px(2 * rect.left - now.left));
-            if (Math.abs(now.top - rect.top) > EPS) put('top', px(2 * rect.top - now.top));
+            if (Math.abs(now.top - y0) > EPS) put('top', px(2 * y0 - now.top));
             mine.out = true;
             (window._madFloatOut || (window._madFloatOut = new Set())).add(panel);
         }
