@@ -1511,6 +1511,17 @@ class MadGridCompiler
         // x-drawer/x-modal (sm|md|lg|xl|full) ou medida livre ("70%", "820px",
         // "640"). Alias `size` porque é o nome da prop nos dois componentes.
         $overlayWidth  = static::str($attrs, 'width', static::str($attrs, 'size', ''));
+        // Janela do item (fórum #634), com os nomes e valores do <mad-modal>:
+        // `confirm-close` pergunta antes de fechar com algo digitado e ainda não
+        // adicionado (modal e cortina); `draggable` move a janela pelo cabeçalho
+        // (modal); `cancel-outline` dá borda ao Cancelar e o leva para a direita (modal
+        // e cortina). Só vão ao array quando escritos: sem eles a tela compila como antes.
+        $overlayFlag = static fn (string $attr): string => isset($attrs[$attr])
+            && ($attrs[$attr]['type'] !== 'php' || trim((string) $attrs[$attr]['value']) !== '')
+            ? static::emit($attrs[$attr]) : '';
+        $confirmCloseExpr = $overlayFlag('confirm-close');
+        $draggableExpr    = $overlayFlag('draggable');
+        $cancelOutlineExpr = $overlayFlag('cancel-outline');
 
         // ── Extrair <mad-detail-fields>...</mad-detail-fields> ──────────
         $fieldSlot = '';
@@ -1662,6 +1673,9 @@ class MadGridCompiler
              . "'foreignKey' => " . static::qs($foreignKey) . ", "
              . "'database' => " . static::qs($detailDb) . ", "
              . "'width' => " . static::qs($overlayWidth) . ", "
+             . ($confirmCloseExpr !== '' ? "'confirmClose' => {$confirmCloseExpr}, " : '')
+             . ($draggableExpr !== '' ? "'draggable' => {$draggableExpr}, " : '')
+             . ($cancelOutlineExpr !== '' ? "'cancelOutline' => {$cancelOutlineExpr}, " : '')
              . "'perPage' => " . (int)$perPage . ", "
              . ($listHeight !== '' ? "'height' => " . static::qs($listHeight) . ", " : '')
              . "'sticky' => {$sticky}, "
@@ -2644,6 +2658,16 @@ class MadGridCompiler
             default                      => static::str($a, 'variant', $defaults['variant']),
         };
         $c[] = static::kv('variant', static::qs(in_array($variant, ['primary', 'danger', 'secondary', 'ghost', 'success', 'warning'], true) ? $variant : $defaults['variant']));
+
+        // Cor livre no lugar da variante (fórum #636), como nas ações da linha.
+        // A literal já sai conferida, em #rrggbb (o que não é cor some); a
+        // expressão (`:color`) quem confere é o runtime, com o mesmo ButtonFill.
+        $color = ($a['color']['type'] ?? '') === 'php'
+            ? static::emit($a['color'])
+            : \Mad\Support\ButtonFill::hex(static::str($a, 'color'));
+        if ($color !== '') {
+            $c[] = static::kv('color', $a['color']['type'] === 'php' ? $color : static::qs($color));
+        }
 
         $min = isset($a['min']) && $a['min']['type'] === 'string' && is_numeric($a['min']['value'])
             ? max(0, (int) $a['min']['value'])

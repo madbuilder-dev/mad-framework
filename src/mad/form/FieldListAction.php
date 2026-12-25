@@ -101,10 +101,13 @@ class FieldListAction
     /**
      * Retorna style inline quando color livre e definido.
      * A cor sobrescreve o tom do icone; hover mantem a cor com bg suave.
+     * Conferida aqui, e nao no setter: a propriedade e publica.
      */
     public function btnStyle(): string
     {
-        return $this->color !== '' ? 'color:' . $this->color . ';' : '';
+        $color = \Mad\Support\CssUnits::color($this->color);
+
+        return $color !== '' ? 'color:' . $color . ';' : '';
     }
 
     /**

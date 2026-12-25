@@ -3039,6 +3039,10 @@ const MadWire = (() => {
     document.addEventListener('input', (e) => {
         const el = e.target;
         if (!el.dataset.madModelLive) return;
+        // Campo do editor do item (Detail Form): o valor é da linha e não vai no
+        // pedido. O <mad-range-field> é `.live` por padrão, e o editor avisa os
+        // campos ao montar: cada redesenho disparava o seguinte, sem fim.
+        if (el.closest('[data-df-fields]')) return;
         const wrapper = _getWrapper(el);
         if (!wrapper) return;
         if (!_debouncedHandlers.has(el)) {

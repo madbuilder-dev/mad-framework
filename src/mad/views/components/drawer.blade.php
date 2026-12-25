@@ -27,7 +27,7 @@
     $help = is_string($help) && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $help) ? $help : '';
 @endphp
 <div x-data="{ open: false }"
-     @maddrawer.window="$event.detail.name === {!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!} && (open = $event.detail.action === 'open')"
+     @maddrawer.window="$event.detail.name === {!! \Mad\View\PhpLiteral::jsInAttr((string) $name) !!} && (!$event.detail.from || $event.detail.from.contains($el)) && (open = $event.detail.action === 'open')"
      x-cloak>
     {{-- Teleport overlay pra body — escapa de containing blocks (transform/filter/contain
          em ancestrais) que prendem position:fixed dentro do <mad-page-content>.        --}}

@@ -12,6 +12,13 @@
 return [
     'mad' => [
 
+        // Faixa do ambiente no topo e na entrada (Mad\Support\EnvironmentBar).
+        'environment' => [
+            'label'       => 'Environment:',
+            'test_online' => 'Online Test',
+            'staging'     => 'Staging',
+        ],
+
         // Primeira entrada com Google ou Microsoft numa conta que já tem senha.
         'social_link' => [
             'title'           => 'Link your account to :provider',
@@ -1233,6 +1240,11 @@ return [
             'wf_no_events'              => 'No events recorded yet.',
             'wf_not_sent'               => 'This record has not been sent for approval yet.',
             'yes'                       => 'Yes',
+        ],
+
+        // Chat de IA do app.
+        'ai' => [
+            'reply_cut' => 'The AI provider cut the reply off before the end. Everything already saved is kept. Ask again or send "continue".',
         ],
 
         // Formatos: prefixo do currency-usd e separadores das colunas num/money da listagem.

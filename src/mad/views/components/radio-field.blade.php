@@ -118,7 +118,7 @@
     @endif
     <div class="{{ $wrapClass }}"
         @if($wrapStyle) style="{{ $wrapStyle }}" @endif
-        data-mad-radio-group="{{ $name }}" data-mad-model="{{ $name }}">
+        data-mad-radio-group="{{ $name }}" data-mad-model="{{ $name }}"{!! $required ? ' data-mad-required="1"' : '' !!}>
         @foreach($options as $optVal => $optLabel)
             @php
                 $isArray   = is_array($optLabel);

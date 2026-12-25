@@ -9,6 +9,13 @@
 return [
     'mad' => [
 
+        // Faixa do ambiente no topo e na entrada (Mad\Support\EnvironmentBar).
+        'environment' => [
+            'label'       => 'Ambiente:',
+            'test_online' => 'Teste Online',
+            'staging'     => 'Staging',
+        ],
+
         // Primeira entrada com Google ou Microsoft numa conta que já tem senha.
         'social_link' => [
             'title'           => 'Ligar a sua conta ao :provider',

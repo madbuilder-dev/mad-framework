@@ -5,6 +5,7 @@ namespace Mad\Ai\Http;
 use Illuminate\Http\Request;
 use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\UserMessage;
+use Mad\Ai\AgentResult;
 use Mad\Ai\AgentRunner;
 use Mad\Ai\ChatDashboards;
 use Mad\Ai\ChatStorage;
@@ -188,7 +189,7 @@ final class EmbedChatController
                             'provider'    => MadAi::provider(),
                             'model'       => $result->model ?: MadAi::model(), // o que respondeu; sem ele, o configurado (#577)
                             'requestId'   => $sessionKey,
-                            'status'      => $result->aborted ? 'aborted' : ($result->usage ? 'ok' : 'no_usage'),
+                            'status'      => $result->status(),
                             'metadata'    => ['aborted' => $result->aborted, 'confirm_summary' => true],
                         ], $db);
 
@@ -296,16 +297,7 @@ final class EmbedChatController
                 // frase do usuário: sem system, tools, histórico nem confirmação.
                 // Chave própria do Google/OpenAI/xAI escolhida em Preferências › IA
                 // vale também com o Coding Plan ligado (MadAi::usaChaveDireta).
-                $runner = match (true) {
-                    MadAi::usaChaveDireta()             => new AgentRunner($sink),
-                    (bool) config('mad.ai.coding_plan') => new CodingPlanAgentRunner($sink),
-                    self::proxyEnabled()                => CodingPlanAgentRunner::viaProxy($sink),
-                    default                             => new AgentRunner($sink),
-                };
-                $result    = $runner->run($system, $history, $tools, $message, $context);
-                $finalText = $result->text;
-
-                UsageLog::record($result->usage, [
+                $logUsage = static fn (AgentResult $result) => UsageLog::record($result->usage, [
                     'userId'      => $usageUserId,
                     'tokenId'     => $usageTokenId,
                     'tokenPrefix' => $usageTokenPrefix,
@@ -314,9 +306,19 @@ final class EmbedChatController
                     'provider'    => MadAi::provider(),
                     'model'       => $result->model ?: MadAi::model(), // o que respondeu; sem ele, o configurado (#577)
                     'requestId'   => $sessionKey,
-                    'status'      => $result->aborted ? 'aborted' : ($result->usage ? 'ok' : 'no_usage'),
+                    'status'      => $result->status(),
                     'metadata'    => ['aborted' => $result->aborted],
                 ], $db);
+                $runner = match (true) {
+                    MadAi::usaChaveDireta()             => new AgentRunner($sink, $logUsage),
+                    (bool) config('mad.ai.coding_plan') => new CodingPlanAgentRunner($sink),
+                    self::proxyEnabled()                => CodingPlanAgentRunner::viaProxy($sink),
+                    default                             => new AgentRunner($sink, $logUsage),
+                };
+                $result    = $runner->run($system, $history, $tools, $message, $context);
+                $finalText = $result->text;
+
+                $logUsage($result);
 
                 if ($result->usage !== null && ! $sink->aborted()) {
                     $sink->usage([

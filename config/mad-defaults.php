@@ -40,6 +40,14 @@ return [
     ],
     // Ver a doc completa no config/mad.php do template (seção 'toast_position').
     'toast_position' => env('MAD_TOAST_POSITION', ''),
+    // Faixa do ambiente no topo e na entrada (fórum #637, Mad\Support\EnvironmentBar).
+    // Vazio = sem faixa. `staging` vem do MadCloud e `test_online` da plataforma.
+    'environment' => [
+        'name' => env('MAD_ENVIRONMENT_NAME', ''),
+        'color' => env('MAD_ENVIRONMENT_COLOR', ''),
+        'staging' => env('MAD_STAGING', false),
+        'test_online' => env('MAD_TEST_ONLINE', false),
+    ],
     // Ver a doc completa no config/mad.php do template (seção 'migrations').
     'migrations' => [
         'skip_superseded_revisions' => filter_var(env('MAD_MIGRATIONS_SKIP_SUPERSEDED', true), FILTER_VALIDATE_BOOL),

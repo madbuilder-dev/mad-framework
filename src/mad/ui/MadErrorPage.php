@@ -396,6 +396,41 @@ class MadErrorPage
             HTML);
     }
 
+    /**
+     * Arquivo que não está mais disponível (410), aberto direto pelo endereço:
+     * um link de download guardado não passa pelo casco, então aqui vai o
+     * documento inteiro, sem depender do CSS nem dos ícones do app.
+     */
+    public static function fileGone(string $title, string $body): string
+    {
+        $home = self::esc(self::t('mad.forbidden_home', 'Ir para o início'));
+        $url  = self::esc(self::homeUrl());
+        $lang = self::esc(str_replace('_', '-', function_exists('app') ? (string) app()->getLocale() : 'pt-BR'));
+        $icon = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2"'
+            . ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>';
+        $card = self::card('clock', '#d97706', self::esc($title), self::esc($body), '<a href="' . $url . '" class="mad-btn">' . $home . '</a>');
+        $card = (string) preg_replace('/<i data-lucide="clock"[^>]*><\/i>/', $icon, $card);
+        $head = self::esc($title);
+
+        return <<<HTML
+        <!DOCTYPE html>
+        <html lang="{$lang}">
+        <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta name="robots" content="noindex">
+            <title>{$head}</title>
+            <style>
+                body { margin: 0; background: #fafafa; }
+                h1 { overflow-wrap: anywhere; }
+                .mad-btn { display: inline-block; padding: 9px 16px; border-radius: 8px; background: #18181b; color: #fff; font-size: 14px; text-decoration: none; }
+            </style>
+        </head>
+        <body>{$card}</body>
+        </html>
+        HTML;
+    }
+
     // ── internos ───────────────────────────────────────────────────────────
 
     /**

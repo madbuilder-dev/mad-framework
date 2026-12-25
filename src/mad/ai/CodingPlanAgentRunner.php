@@ -282,8 +282,10 @@ final class CodingPlanAgentRunner
             $leaked = false;
             $turn = $this->streamRound($sess, $messages, $defs, $usage, $aborted, $leaked);
             if ($turn === null) {
-                // erro já emitido no sink
-                return new AgentResult($finalText, null, $aborted, $this->answeredModel);
+                // erro já emitido no sink; as rodadas anteriores já foram cobradas
+                $spent = self::total($usage);
+
+                return new AgentResult($finalText, $spent, $aborted, $this->answeredModel, partial: $spent !== null);
             }
             [$text, $uses, $dropped] = $turn;
             $finalText .= $text;
@@ -411,16 +413,27 @@ final class CodingPlanAgentRunner
             \error_log('[coding-plan] troca de alfabeto: ' . $this->drift->removed() . ' trecho(s) CJK removido(s) da resposta (ex.: ' . $this->drift->sample() . ')');
         }
 
-        $hasUsage = $usage['in'] > 0 || $usage['out'] > 0;
+        return new AgentResult($finalText, self::total($usage), $aborted, $this->answeredModel);
+    }
+
+    /**
+     * Soma das rodadas; null = o stream não informou consumo.
+     *
+     * @param array{in: int, out: int, cache_read: int, cache_write: int} $usage
+     */
+    private static function total(array $usage): ?TextUsage
+    {
+        if ($usage['in'] <= 0 && $usage['out'] <= 0) {
+            return null;
+        }
+
         // Nomeados: o construtor do TextUsage poe cache READ antes do WRITE.
-        $total = new TextUsage(
+        return new TextUsage(
             inputTokens: $usage['in'],
             outputTokens: $usage['out'],
             cacheReadInputTokens: $usage['cache_read'],
             cacheWriteInputTokens: $usage['cache_write'],
         );
-
-        return new AgentResult($finalText, $hasUsage && ! $aborted ? $total : null, $aborted, $this->answeredModel);
     }
 
     /**

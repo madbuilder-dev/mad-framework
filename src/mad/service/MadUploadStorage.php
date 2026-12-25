@@ -391,24 +391,27 @@ final class MadUploadStorage
     private const PUBLIC_FOLDER = '#^' . MadPublicUpload::PREFIX . '/(?:[^/]+/)+[0-9a-f]{24}$#';
 
     /**
-     * Remove o arquivo do disco de uploads (idempotente; false engolido).
+     * Remove o arquivo do disco de uploads (idempotente). False = o
+     * disco não apagou, e o arquivo continua lá.
      *
      * Arquivo público (`_public/<pasta>/<hmac>/<nome>`, #244): a pasta do
      * `<hmac>` existe só para ele e sobrava vazia depois da exclusão (fórum
      * #269). Sai junto, se ficou vazia. Nunca sobe além dela: `_public/<pasta>`
      * e o resto ficam como estão.
      */
-    public static function delete(string $relPath): void
+    public static function delete(string $relPath): bool
     {
         if ($relPath === '') {
-            return;
+            return true;
         }
 
-        self::disk()->delete($relPath);
+        $gone = self::disk()->delete($relPath);
 
         if (MadPublicUpload::isPublicPath($relPath)) {
             self::removeIfEmpty(dirname($relPath));
         }
+
+        return $gone;
     }
 
     /**

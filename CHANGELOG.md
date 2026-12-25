@@ -12,6 +12,74 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.433.5] — 2026-12-25
+
+### Correções
+
+- **Anexos:** o arquivo antigo que tem acento gravado em outro formato no nome continua abrindo, baixando e podendo ser excluído.
+
+## [5.433.4] — 2026-12-25
+
+### Melhorias
+
+- **Chat de IA:** pelo OpenRouter, os modelos que não são Claude continuam recebendo as instruções no formato de sempre com os pacotes novos do aplicativo.
+- **Chat de IA:** quando o provedor de IA interrompe a resposta no meio, o chat mostra um aviso no idioma do aplicativo (português, inglês ou espanhol). O pedaço já recebido fica na tela.
+- **MCP:** com os pacotes novos do aplicativo, os programas que se conectam ao endereço MCP continuam entrando como antes. O token continua obrigatório.
+- **MCP:** a lista `allowed_origins` escrita no `config/mcp.php` do aplicativo passa a valer, com os pacotes novos.
+
+### Correções
+
+- **Consumo de IA:** quando a resposta do chat para no meio, os passos já concluídos entram no consumo e no limite de uso, com a situação `partial`.
+- **Consumo de IA:** quando a pessoa fecha a página antes de a resposta do chat terminar, os passos já concluídos entram no consumo e no limite de uso. Antes, o pedido inteiro ficava com zero.
+- **Consumo de IA:** quando o provedor recusa ou a conexão cai no meio de uma resposta do chat, os passos já concluídos entram no consumo e no limite de uso.
+
+## [5.433.3] — 2026-12-25
+
+### Novidades
+
+- **App gerado:** dê um nome e uma cor ao ambiente e o app mostra uma faixa no topo e na tela de entrada, para ninguém testar no lugar errado. Escreva `MAD_ENVIRONMENT_NAME` (ex.: `Homologação`) e, se quiser, `MAD_ENVIRONMENT_COLOR` (`orange`, `yellow`, `green`, `blue`, `red` ou `gray`) no `.env` do servidor. Depois, rode `php artisan config:clear`. Sem nome, nada aparece.
+- **App gerado:** o Teste Online mostra "Teste Online" e o Staging mostra "Staging" sozinhos.
+
+### Atenção
+
+- **App gerado:** o site público, a demonstração pública, as páginas sem login, a aprovação por link e o documento compartilhado não mostram a faixa. Não conte com ela nesses lugares.
+- **CSS próprio:** com a faixa ligada, o app desce 28 px. Se você tem CSS com algo preso ao topo (`position: fixed; top: 0`) ou com altura de `100vh`, use `var(--mad-environment-height, 0px)`: por exemplo, `top: var(--mad-environment-height, 0px)` e `height: calc(100vh - var(--mad-environment-height, 0px))`. Sem a faixa, a variável vale zero.
+
+## [5.433.2] — 2026-12-25
+
+### Novidades
+
+- **Listagem:** `<mad-bulk-action>` ganha `color`, a cor livre do botão no lugar da variante (`color="#7c3aed"`), como nas ações da linha. A confirmação do Excluir continua vermelha.
+- **Formulário:** `<mad-btn>` ganha `bg`, a cor livre do botão. O `color` continua sendo a cor do ícone, e a `variant="danger"` continua deixando a confirmação vermelha.
+- **Tema:** nos dois, o texto e o ícone saem claros ou escuros conforme a cor escolhida, iguais no tema claro e no escuro. Aceita `#hex`, `rgb()`, `hsl()` e nome de cor em inglês; valor que não é cor é ignorado.
+
+### Melhorias
+
+- **Formulário:** o `color` do `<mad-field-list-action>` passa a aceitar só cor, como nas ações da listagem: `#hex`, `rgb()`, `hsl()`, nome de cor em inglês ou `var(--token)`.
+
+## [5.433.1] — 2026-12-25
+
+### Novidades
+
+- **Detalhe:** `confirm-close` no `<mad-detail-form>` com `mode="modal"` ou `mode="drawer"`: fechar a janela do item pelo X, Esc ou Cancelar, com algo digitado e ainda não adicionado, pergunta se a pessoa quer descartar ou continuar editando. Sem alteração, ou depois de Adicionar/Atualizar, fecha direto. Vem desligado (fórum #634).
+- **Detalhe:** `draggable` no `<mad-detail-form mode="modal">`: a janela do item pode ser arrastada pelo cabeçalho, como no `<mad-modal>`. No celular ela continua fixa. Vem desligado (fórum #634).
+- **Detalhe:** `cancel-outline` no `<mad-detail-form>` com `mode="modal"` ou `mode="drawer"`: o Cancelar da janela do item ganha borda e vai para a direita; o Adicionar/Atualizar continua à esquerda. Sem espaço para os dois, o Cancelar desce para a linha de baixo. Vem desligado (fórum #634).
+
+### Correções
+
+- **Detail Form:** em tela com confirmação ao fechar ou ao sair, adicionar, editar ou remover um item da lista não contava como alteração: o Esc fechava a tela sem perguntar e o item se perdia. Agora a tela pergunta. Adicionar e remover o mesmo item, atualizar sem mudar nada, ou só abrir um item e fechar, não pergunta.
+- **Cortina lateral e modal:** com uma tela em modal ou cortina aberta por cima de outra, a cortina do item do Detail Form, ou qualquer `<mad-drawer>` da segunda tela, abria atrás dela, e o Esc não fechava nada. Agora ela abre na frente e o Esc fecha a janela de cima.
+- **Cortina lateral e modal:** em tela com confirmação ao fechar, digitar um número e apertar Esc sem sair do campo, ou começar a edição pelo texto rico, fechava a tela sem perguntar e a mudança se perdia. Agora as duas contam como alteração.
+- **Detail Form:** Radio, DB Radio e grupo de caixas de seleção, inclusive o do banco, marcados como obrigatórios deixavam adicionar o item sem escolha. Agora o Adicionar e o Atualizar não deixam passar o item vazio e mostram qual campo falta, como já faziam com texto e lista. Registro antigo com item sem a escolha continua abrindo e salvando; o aviso só aparece ao adicionar ou atualizar um item. Se o Radio tem uma opção de valor vazio, como "Nenhum", ela conta como escolha.
+- **Listagem:** clicar em Baixar depois que a exportação expirou só mostrava falha no download, e abrir o endereço direto mostrava uma página de erro em inglês. Agora a tela avisa que o arquivo expirou e pede para gerar de novo, no idioma do sistema.
+- **Detail Form:** com um `<mad-range-field>` entre os campos do item, a tela chamava o servidor sem parar, a janela do item se fechava sozinha e o que estava digitado sumia. Agora o Range funciona como os outros campos do item.
+
+## [5.433.0] — 2026-12-25
+
+### Novidades
+
+- **Campos:** `<mad-datetime-field>` ganha `display-time-only`, que mostra só a hora (14:30) fora da edição. Ao clicar para editar aparecem a data e a hora, e o valor gravado não muda. Sem a opção, o campo fica como antes.
+
 ## [5.432.5] — 2026-12-24
 
 ### Correções

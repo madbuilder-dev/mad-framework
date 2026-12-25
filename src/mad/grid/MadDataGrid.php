@@ -3874,6 +3874,9 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             if (!is_array($b)) continue;
             // Condição Blade em volta da tag (fw#659): só a falsa fica marcada.
             $off    = array_key_exists('when', $b) && !$b['when'] ? ['when' => false] : [];
+            // Cor livre (fórum #636): já conferida, em #rrggbb; o que não é cor some.
+            $color  = \Mad\Support\ButtonFill::hex($b['color'] ?? null);
+            if ($color !== '') $off['color'] = $color;
             $preset = static::_normalizeBulkPreset($b);
             if ($preset !== null) {
                 $out[] = $preset + $off;
@@ -7695,9 +7698,18 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         $dlUrl  = GridExportAccess::url($file, $safeName);
         $urlJs  = json_encode($dlUrl, JSON_UNESCAPED_SLASHES);
         $nameJs = json_encode($safeName, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $downloadCb = '()=>{const a=document.createElement("a");a.href=' . $urlJs
+        // Antes, pergunta à rota: com o aviso aberto além da validade do link, o
+        // navegador só mostrava "falha no download". Sem resposta, baixa direto.
+        $expired = json_encode([
+            'type'    => 'warning',
+            'title'   => $safeName,
+            'message' => __('grid.export_expired'),
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $downloadCb = '()=>{const go=()=>{const a=document.createElement("a");a.href=' . $urlJs
                     . ';a.download=' . $nameJs
-                    . ';document.body.appendChild(a);a.click();document.body.removeChild(a);}';
+                    . ';document.body.appendChild(a);a.click();document.body.removeChild(a);};'
+                    . 'fetch(' . $urlJs . ',{method:"HEAD",credentials:"same-origin"})'
+                    . '.then(r=>r.status===410?MadDialog.show(' . $expired . '):go(),go);}';
 
         $opts = json_encode([
             'type'    => 'success',

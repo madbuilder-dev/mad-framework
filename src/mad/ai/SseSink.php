@@ -160,6 +160,19 @@ final class SseSink
     }
 
     /**
+     * O provedor parou a resposta no meio. Com texto na tela, o chat mantém o
+     * pedaço e não mostra o quadro `error`: o aviso segue também como texto.
+     * Em chamada acessória ({@see withoutErrors()}) nada vai para a tela.
+     */
+    public function replyCut(string $notice, bool $hasText): void
+    {
+        if ($hasText && ! $this->swallowErrors) {
+            $this->textDelta("\n\n⚠️ " . $notice);
+        }
+        $this->error($notice);
+    }
+
+    /**
      * Desfecho de uma confirmação aprovada (fw#564): `ok` só quando a escrita
      * rodou; `message` diz ao usuário o motivo da falha. Sai antes do
      * message_end/error do turno, para o cartão mostrar o resultado real.

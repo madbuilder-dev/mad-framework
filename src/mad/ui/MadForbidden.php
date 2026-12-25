@@ -386,8 +386,12 @@ class MadForbidden
                 return null;
             }
             $response = $shell->renderLayout();
+            if (! $response instanceof Response) {
+                return null;
+            }
+            \Mad\Support\EnvironmentBar::apply($response);
 
-            return $response instanceof Response ? $response : null;
+            return $response;
         } catch (\Throwable $e) {
             return null;
         }

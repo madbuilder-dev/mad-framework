@@ -465,14 +465,16 @@
                 $_bMin     = (int) ($_ba['min'] ?? 1);
                 $_bVariant = in_array(($_ba['variant'] ?? 'primary'), ['primary', 'danger', 'secondary', 'ghost', 'success', 'warning'], true) ? $_ba['variant'] : 'primary';
                 $_bHint    = $_bMin > 0 ? trans_choice('grid.bulk_min', $_bMin, ['count' => $_bMin]) : '';
+                // Cor livre (fórum #636): só hex calculado chega ao style.
+                $_bFill    = \Mad\Support\ButtonFill::style($_ba['color'] ?? null);
             @endphp
             @if(!empty($_ba['deny']))
             {{-- Recusado, modo Desabilitados: aria-disabled + data-mad-deny, nunca
                  `disabled` — o tema tira o mouse de button:disabled e a dica não
                  aparecia (mesma regra do GridAction::stateAttrs). --}}
-            <button type="button" class="mad-btn mad-btn-{{ $_bVariant }} mad-btn-sm mad-dg-bulk-btn" data-bulk-index="{{ $_bi }}" aria-disabled="true" data-mad-deny title="{{ $_ba['deny'] }}">
+            <button type="button" class="mad-btn mad-btn-{{ $_bVariant }} mad-btn-sm mad-dg-bulk-btn{{ $_bFill !== '' ? ' mad-btn-fill' : '' }}"{!! $_bFill !== '' ? ' style="' . $_bFill . '"' : '' !!} data-bulk-index="{{ $_bi }}" aria-disabled="true" data-mad-deny title="{{ $_ba['deny'] }}">
             @else
-            <button type="button" class="mad-btn mad-btn-{{ $_bVariant }} mad-btn-sm mad-dg-bulk-btn"
+            <button type="button" class="mad-btn mad-btn-{{ $_bVariant }} mad-btn-sm mad-dg-bulk-btn{{ $_bFill !== '' ? ' mad-btn-fill' : '' }}"{!! $_bFill !== '' ? ' style="' . $_bFill . '"' : '' !!}
                     data-bulk-index="{{ $_bi }}"
                     @if($_bMin > 0 && count($selected) < $_bMin) disabled @endif
                     :disabled="selected.length < {{ $_bMin }}"

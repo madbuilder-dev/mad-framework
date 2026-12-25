@@ -195,7 +195,7 @@
         {!! \Mad\Support\FieldHint::iconLine($__hintTip, $reqStar) !!}
     @endif
     <div style="{{ $wrapStyle }}"
-        @if($__groupModel) data-mad-radio-group="{{ $name }}" data-mad-model="{{ $name }}" @endif>
+        @if($__groupModel) data-mad-radio-group="{{ $name }}" data-mad-model="{{ $name }}" @endif{!! $required ? ' data-mad-required="1"' : '' !!}>
         @foreach($options as $optKey => $optLabel)
             @php
                 $oId = $name . '_' . preg_replace('/[^a-zA-Z0-9_]/', '_', $optKey);

@@ -5571,7 +5571,16 @@ const MadOverlayEsc = {
     close(el) {
         const kind = el.getAttribute('data-mad-overlay') === 'modal' ? 'madmodal' : 'maddrawer';
         const name = el.getAttribute('data-mad-overlay-name') || '';
-        window.dispatchEvent(new CustomEvent(kind, { detail: { name, action: 'close' } }));
+        window.dispatchEvent(new CustomEvent(kind, { detail: { name, action: 'close', from: this._host(el) } }));
+    },
+
+    /**
+     * O <mad-modal>/<mad-drawer> de `el` no lugar em que foi escrito (a gaveta
+     * é levada para o <body>). Vai no `from` do evento: a janela do item leva o
+     * nome do Detail Form, e duas telas abertas podem ter um de mesmo nome.
+     */
+    _host(el) {
+        return (el._x_teleportBack || el).parentElement || null;
     },
 
     // ── Confirmar antes de fechar com alteração não salva (fw#142) ─────────
@@ -5635,6 +5644,19 @@ const MadOverlayEsc = {
         const parts = [];
         const inner = this.embeds(el);
         const isEmbed = !!el.closest && el.closest(this.EMBED) === el;
+        // Itens marcados na lista do `multi-add`: as caixas não têm `name`, e a
+        // busca tira da tela a que está marcada. Vale o que o editor guarda.
+        const item = this.itemFields(el);
+        if (item && window.Alpine) {
+            try { parts.push('picks=' + (Alpine.$data(item).multiPicks || []).join('|')); } catch (e) { /* sem Alpine */ }
+        }
+        // Itens do Detail Form: moram no Alpine, sem campo com `name` na tela.
+        if (window.Alpine) {
+            el.querySelectorAll('[data-mad-df-name]').forEach((d) => {
+                if (inner.length && inner.includes(d.closest(this.EMBED))) return;
+                try { parts.push('rows:' + d.getAttribute('data-mad-df-name') + '=' + this._rows(Alpine.$data(d))); } catch (e) { /* ainda montando */ }
+            });
+        }
         el.querySelectorAll('input[name], select[name], textarea[name], [contenteditable="true"]').forEach((f) => {
             const name = f.getAttribute('name') || '';
             if (name.startsWith('__mad') || name === '_token' || name === 'mad_state') return;
@@ -5643,6 +5665,7 @@ const MadOverlayEsc = {
             const type = (f.getAttribute('type') || '').toLowerCase();
             let v;
             if (!name) v = f.innerHTML;
+            else if (type === 'hidden' || f.tagName === 'TEXTAREA') v = this._fieldValue(f);
             else if (type === 'checkbox' || type === 'radio') v = f.checked ? 'on:' + f.value : '';
             else if (type === 'file') v = [...(f.files || [])].map((x) => x.name + ':' + x.size).join('|');
             else if (f.multiple && f.options) v = [...f.options].filter((o) => o.selected).map((o) => o.value).join('|');
@@ -5650,6 +5673,61 @@ const MadOverlayEsc = {
             parts.push(name + '=' + v);
         });
         return parts.join('\u0001');
+    },
+
+    /**
+     * Os itens de um Detail Form em texto, para comparar: só o que se grava.
+     * Ficam fora as chaves internas (`__id`, `__fmt`…), as colunas de exibição
+     * que o servidor resolve depois e o vazio, que o editor troca de null para
+     * ''. "10.00" do banco e "10" do editor são o mesmo número.
+     */
+    _rows(df) {
+        const show = df && typeof df._displayCols === 'function' ? df._displayCols() : [];
+        const plain = (v) => {
+            if (Array.isArray(v)) return v.map(plain);
+            if (v && typeof v === 'object') {
+                const out = [];
+                Object.keys(v).sort().forEach((k) => {
+                    if (k.startsWith('__') || show.includes(k)) return;
+                    const x = plain(v[k]);
+                    if (x !== '' && !(Array.isArray(x) && !x.length)) out.push([k, x]);
+                });
+                return out;
+            }
+            if (v === null || v === undefined) return '';
+            const t = v === true ? '1' : (v === false ? '0' : String(v));
+            return /^-?\d+\.\d+$/.test(t) ? t.replace(/\.?0+$/, '') : t;
+        };
+        return JSON.stringify(((df && df.rows) || []).map(plain));
+    },
+
+    /**
+     * Valor de um campo. Número e dinheiro: o que o Alpine guarda (o campo
+     * escondido recebe depois). Texto rico: o conteúdo do editor, que arruma o
+     * HTML do registro sem ninguém digitar; enquanto é só o arrumado
+     * (`_madEditorFirst`), vale o do registro, igual a antes de o editor montar.
+     */
+    _fieldValue(f) {
+        try {
+            if (f.tagName === 'TEXTAREA') {
+                const ed = window.tinymce && f.id ? window.tinymce.get(f.id) : null;
+                const v = ed && ed.initialized ? ed.getContent() : f.value;
+                const first = f._madEditorFirst;
+                return first && first.html === v ? first.raw : v;
+            }
+            const box = window.Alpine ? f.closest('[x-data]') : null;
+            const ad  = box ? Alpine.$data(box) : null;
+            if (ad && 'rawValue' in ad) return String(ad.rawValue);
+        } catch (e) { /* sem escopo Alpine ou editor ainda montando */ }
+        return f.value;
+    },
+
+    /** Os campos do item, quando `el` é a janela de um <mad-detail-form> (fórum #634); senão, null. */
+    itemFields(el) {
+        const name = (el.getAttribute && el.getAttribute('data-mad-overlay-name')) || '';
+        if (!name.startsWith('df_')) return null;
+        const f = el.querySelector('[data-df-fields]');
+        return f && name === 'df_' + f.getAttribute('data-df-name') ? f : null;
     },
 
     /** Quem tem alteração em `el`: ele mesmo (retrato em `key`) e as telas embutidas nele. */
@@ -5710,6 +5788,9 @@ const MadOverlayEsc = {
      * sem a opção, salvar um fecharia e descartaria o outro.
      */
     saveForm(el) {
+        // Janela do item do Detail Form: quem guarda o item é o Adicionar dela,
+        // não um formulário. Só as duas opções (fórum #634).
+        if (this.itemFields(el)) return null;
         const dirty = this.dirtyOwners(el, '_madBaseline');
         if (dirty.length > 1) return null;
         const owner = dirty[0] || el;
@@ -5783,7 +5864,9 @@ const MadOverlayEsc = {
      */
     dismiss(el) {
         if (!el) return;
-        if (el.getAttribute('data-mad-confirm-close') !== '1' || !this.isDirty(el)) { this.close(el); return; }
+        const ask = el.getAttribute('data-mad-confirm-close') === '1';
+        if (ask) this.leaveNumber(el);
+        if (!ask || !this.isDirty(el)) { this.close(el); return; }
         if (el._madAsking || el._madSaving) return;   // Esc repetido com a pergunta aberta / salvando
         el._madAsking = true;
         // Depois do despacho do Esc: o madConfirm escuta o Esc no document e o
@@ -5795,6 +5878,29 @@ const MadOverlayEsc = {
                 if (r) MadOverlayEsc.close(el);
             });
         }, 0);
+    },
+
+    /**
+     * O número digitado só vale ao sair do campo, e o Esc não sai dele. Sai e
+     * volta, como o Adicionar do item faz (fórum #634).
+     */
+    leaveNumber(el) {
+        const f = document.activeElement;
+        if (!f || !el.contains(f) || f.tagName !== 'INPUT' || f.getAttribute('name')) return;
+        f.blur();
+        if (this.isDirty(el)) f.focus({ preventScroll: true });
+    },
+
+    /**
+     * O clique dentro do editor de texto rico fica no iframe dele: a página só
+     * percebe que perdeu o foco para ele. É o primeiro toque também.
+     */
+    onFrame() {
+        const f = document.activeElement;
+        // Só o editor: um iframe qualquer (mapa, PDF) não é campo.
+        if (!f || f.tagName !== 'IFRAME' || !f.closest('.tox-tinymce')) return;
+        MadOverlayEsc.onTouch({ isTrusted: true, target: f });
+        if (typeof MadLeaveGuard !== 'undefined') MadLeaveGuard.onTouch({ isTrusted: true, target: f });
     },
 
     /** Primeiro toque do usuário numa camada com confirm-close: retrato dos campos. */
@@ -5814,9 +5920,33 @@ const MadOverlayEsc = {
     onOpen(e) {
         const d = e.detail || {};
         if (d.action !== 'open') return;
-        document.querySelectorAll('[data-mad-confirm-close="1"]').forEach((el) => {
-            if ((el.getAttribute('data-mad-overlay-name') || '') === (d.name || '')) MadOverlayEsc.forget(el, '_madBaseline');
+        document.querySelectorAll('[data-mad-overlay]').forEach((el) => {
+            if ((el.getAttribute('data-mad-overlay-name') || '') !== (d.name || '')) return;
+            if (d.from && !d.from.contains(MadOverlayEsc._host(el))) return;
+            if (el.getAttribute('data-mad-confirm-close') === '1') MadOverlayEsc.forget(el, '_madBaseline');
+            MadOverlayEsc.raise(el);
         });
+    },
+
+    /**
+     * A janela que abre fica por cima das que já estão abertas. Cada tela em
+     * camada sobe 10 no z-index; a gaveta/modal de dentro dela tem o fixo do
+     * CSS: sobre a segunda tela empilhada ela abria atrás, e o Esc procurava a
+     * camada errada. Só mexe se precisa, e desfaz na abertura seguinte.
+     */
+    raise(el) {
+        if (el._madZ !== undefined) { el.style.zIndex = el._madZ; delete el._madZ; }
+        const own = this._z(el);
+        let z = own;
+        document.querySelectorAll('[data-mad-overlay]').forEach((o) => {
+            if (o === el || el.contains(o) || !this._visible(o)) return;
+            // Empate: vale quem vem depois no documento.
+            const after = !!(o.compareDocumentPosition(el) & 4);
+            z = Math.max(z, this._z(o) + (after ? 0 : 1));
+        });
+        if (z === own) return;
+        el._madZ = el.style.zIndex;
+        el.style.zIndex = z;
     },
 
     onKeydown(e) {
@@ -5836,6 +5966,7 @@ const MadOverlayEsc = {
         window.addEventListener('pointerdown', MadOverlayEsc.onTouch, true);
         // Arquivo solto sobre a tela: chega sem tecla nem clique nela.
         window.addEventListener('drop', MadOverlayEsc.onTouch, true);
+        window.addEventListener('blur', () => { MadOverlayEsc.onFrame(); setTimeout(MadOverlayEsc.onFrame, 0); });
         window.addEventListener('keydown', MadOverlayEsc.onKeydown, true);
         window.addEventListener('maddrawer', MadOverlayEsc.onOpen);
         window.addEventListener('madmodal', MadOverlayEsc.onOpen);

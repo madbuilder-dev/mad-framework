@@ -450,12 +450,17 @@ class MadAppController
 
         $shell = app(\App\Http\Controllers\ShellController::class);
 
-        switch ($this->resolveShellKind()) {
-            case 'iframe': return $shell->renderIframe();
-            case 'public': return $shell->renderPublic();
-            case 'layout': return $shell->renderLayout();
-            default:       return $shell->renderLogin();
-        }
+        $kind = $this->resolveShellKind();
+        $response = match ($kind) {
+            'iframe' => $shell->renderIframe(),
+            'public' => $shell->renderPublic(),
+            'layout' => $shell->renderLayout(),
+            default  => $shell->renderLogin(),
+        };
+        // Faixa do ambiente (fórum #637): sem nome no `.env`, não toca no HTML.
+        \Mad\Support\EnvironmentBar::apply($response, $kind);
+
+        return $response;
     }
 
     /**

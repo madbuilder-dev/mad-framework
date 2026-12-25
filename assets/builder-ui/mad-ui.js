@@ -3853,14 +3853,51 @@ var _madWhen = (function () {
             || String(ctl.name || '').replace(/\[\]$/, '');
     }
 
+    // Rádio ou grupo de caixas no editor do item (Detail Form): as opções do
+    // grupo; null nos outros campos e no formulário principal, onde quem
+    // confere o obrigatório fixo é o servidor.
+    function groupBoxes(field) {
+        if (!field.closest || !field.closest('[data-df-fields]')) return null;
+        var list = [];
+        var all = field.querySelectorAll('input');
+        for (var i = 0; i < all.length; i++) {
+            var t = String(all[i].type || '').toLowerCase();
+            if (t === 'radio' || (t === 'checkbox' && /\[\]$/.test(all[i].name || ''))) list.push(all[i]);
+        }
+        return list.length ? list : null;
+    }
+
+    // Tem escolha? Vale a opção marcada, também a de valor vazio ("Nenhum"),
+    // que o dono da tela ofereceu, e o valor gravado que não é mais uma opção
+    // (o editor o mantém: `_radioOff`).
+    function groupChosen(boxes) {
+        for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) return true;
+        try {
+            var ad = (window.Alpine && typeof window.Alpine.$data === 'function') ? window.Alpine.$data(boxes[0]) : null;
+            var off = ad && ad._radioOff ? ad._radioOff[boxes[0].name] : null;
+            return off !== null && off !== undefined && String(off) !== '';
+        } catch (e) { return false; }
+    }
+
+    // O obrigatório fixo desses grupos vem no `data-mad-required`: o `required`
+    // do navegador em cada caixa pediria todas marcadas.
+    function groupMissing(field, boxes) {
+        if (!requiredControl(field) && !field.querySelector('[data-mad-required]')) return null;
+        if (groupChosen(boxes)) return null;
+        for (var i = 0; i < boxes.length; i++) if (!boxes[i].disabled) return boxes[i];
+        return null;
+    }
+
     // O campo ainda precisa ser preenchido? (obrigatório, editável, à vista e
     // vazio.) Desabilitado e somente leitura ficam de fora, como na validação
     // nativa do navegador: o usuário não teria como preencher.
     function missing(field, stop) {
-        var ctl = requiredControl(field);
-        if (!ctl || ctl.disabled || ctl.readOnly) return null;
         if (field.classList.contains('mad-readonly')) return null;
         if (hiddenByCondition(field, stop)) return null;
+        var boxes = groupBoxes(field);
+        if (boxes) return groupMissing(field, boxes);
+        var ctl = requiredControl(field);
+        if (!ctl || ctl.disabled || ctl.readOnly) return null;
         var v = modelValue(field);
         if (v === null) v = ctl.value;
         if (String(v == null ? '' : v).trim() !== '') return null;
@@ -9302,8 +9339,12 @@ document.addEventListener('alpine:init', () => {
                 setup(ed) {
                     self.editor = ed;
                     ed.on('init', function () {
+                        const raw = textarea.value;
                         if (cfg.initVal) ed.setContent(cfg.initVal);
                         textarea.value = ed.getContent();
+                        // Para a confirmação de fechar: o HTML que o editor
+                        // arrumou sozinho é o mesmo do registro (mad.js).
+                        textarea._madEditorFirst = { raw, html: textarea.value };
                     });
                     // `paste="clean"` (fw#629): registrado aqui, antes dos
                     // filtros do plugin paste, para ver o estilo ainda inteiro
@@ -16124,6 +16165,10 @@ document.addEventListener('alpine:init', () => {
             // (o x-data das abas, do card). Com dois detalhes na mesma tela, o
             // 2º lia o combo do 1º e ficava com a lista vazia (fórum #610).
             _multiSel:  null,
+            // Confirmar antes de fechar a janela do item (`confirm-close`, fórum #634).
+            confirmClose: !!cfg.confirmClose,
+            _closing:     false,
+            _closeOff:    null,
             beforeAdd:    cfg.beforeAdd || '',    // método PHP para validação server-side
             beforeDelete: cfg.beforeDelete || '', // método PHP para validação server-side ao deletar
             // Ao totalizar (fórum #554): método PHP chamado com os totais das
@@ -16158,6 +16203,7 @@ document.addEventListener('alpine:init', () => {
                 this._bindMaster();
                 this.$nextTick(() => this._recalcAll());
                 this._watchTotals();
+                this._watchClose();
             },
 
             // ── Ao totalizar (`on-totalize`, fórum #554) ────────────────────
@@ -16956,6 +17002,7 @@ document.addEventListener('alpine:init', () => {
 
             destroy() {
                 if (this._masterOff) this._masterOff();
+                if (this._closeOff) this._closeOff();
             },
 
             // ── Evaluate: computa campos calculados client-side ────
@@ -17449,26 +17496,56 @@ document.addEventListener('alpine:init', () => {
                 this._closeFormOverlay();
             },
 
+            // ── Confirmar antes de fechar (`confirm-close`, fórum #634) ──
+            // O X, o Esc e o Cancelar da janela do item passam pelo mesmo
+            // MadOverlayEsc.dismiss() da tela em modal: com algo digitado e
+            // ainda não adicionado, ele pergunta. Adicionar e Atualizar fecham
+            // direto (_closeFormOverlay).
+            askCancel() {
+                const c  = this._getFieldsContainer();
+                const el = c && c.closest ? c.closest('[data-mad-overlay]') : null;
+                if (!el || typeof MadOverlayEsc === 'undefined') { this.cancelEdit(); return; }
+                MadOverlayEsc.dismiss(el);
+            },
+
+            // Fechou pelo Esc, X ou clique fora, com ou sem `confirm-close`: o
+            // editor fica limpo, como no Cancelar. O descartado não sobra nos
+            // campos, que moram dentro da tela de baixo no modo modal e
+            // entrariam na conta de alterações dela.
+            _watchClose() {
+                if (this.mode === 'inline') return;
+                const type = this.mode === 'modal' ? 'madmodal' : 'maddrawer';
+                const fn = (e) => {
+                    const d = e.detail || {};
+                    if (d.from && this._root && !this._root.contains(d.from)) return;   // a de outra tela, de mesmo nome
+                    if (d.action === 'close' && d.name === 'df_' + this.name && !this._closing) this._resetForm();
+                };
+                window.addEventListener(type, fn);
+                this._closeOff = () => window.removeEventListener(type, fn);
+            },
+
             // ── Modal/Drawer helpers ────────────────────────────────
 
             _openFormOverlay() {
                 if (this.mode === 'modal') {
                     window.dispatchEvent(new CustomEvent('madmodal',
-                        { detail: { name: 'df_' + this.name, action: 'open' } }));
+                        { detail: { name: 'df_' + this.name, action: 'open', from: this._root } }));
                 } else if (this.mode === 'drawer') {
                     window.dispatchEvent(new CustomEvent('maddrawer',
-                        { detail: { name: 'df_' + this.name, action: 'open' } }));
+                        { detail: { name: 'df_' + this.name, action: 'open', from: this._root } }));
                 }
             },
 
             _closeFormOverlay() {
+                this._closing = true;
                 if (this.mode === 'modal') {
                     window.dispatchEvent(new CustomEvent('madmodal',
-                        { detail: { name: 'df_' + this.name, action: 'close' } }));
+                        { detail: { name: 'df_' + this.name, action: 'close', from: this._root } }));
                 } else if (this.mode === 'drawer') {
                     window.dispatchEvent(new CustomEvent('maddrawer',
-                        { detail: { name: 'df_' + this.name, action: 'close' } }));
+                        { detail: { name: 'df_' + this.name, action: 'close', from: this._root } }));
                 }
+                this._closing = false;
             },
 
             openNew() {
@@ -19903,6 +19980,10 @@ document.addEventListener('alpine:init', () => {
             // Dia da semana fora da edição (fórum #293): 7 nomes (0 = domingo)
             // vindos do servidor no idioma do app; null = recurso desligado.
             _weekdays: Array.isArray(cfg.weekdays) && cfg.weekdays.length === 7 ? cfg.weekdays : null,
+            // Só a hora fora da edição (fórum #631): a parte da hora da máscara
+            // do campo ("hh:ii"); '' = recurso desligado. Usa a mesma camada do
+            // dia da semana e o input continua com a data e a hora.
+            _timeOnlyMask: withTime && typeof cfg.timeOnlyMask === 'string' ? cfg.timeOnlyMask : '',
             // Usuário mexendo no campo (clique, tecla de edição, colar): só aí
             // o dia some. Foco sozinho não conta (fórum #293 r2): a janela que
             // abre com o cursor na data escondia o dia até o Tab.
@@ -19941,7 +20022,7 @@ document.addEventListener('alpine:init', () => {
                     // já notificado.
                     self._lastNotified = inp.value;
                     inp.addEventListener('change', function() { self._lastNotified = inp.value; });
-                    if (this._weekdays) {
+                    if (this._weekdays || this._timeOnlyMask) {
                         // Texto da tela depois de cada escrita (a máscara do
                         // `_onInput` já rodou: este ouvinte vem depois dele).
                         self._shown = inp.value;
@@ -19953,12 +20034,16 @@ document.addEventListener('alpine:init', () => {
                         // escreve o valor de fora). O foco da abertura da tela
                         // (`autofocus`, `focus()`) e o Tab que só passa pelo
                         // campo deixam o dia à vista.
-                        var startEdit = function() { self.editing = true; };
+                        var startEdit = function() {
+                            // Só a hora: campo bloqueado não entra em edição.
+                            if (self._timeOnlyMask && (inp.disabled || inp.readOnly)) return;
+                            self.editing = true;
+                        };
                         inp.addEventListener('pointerdown', startEdit);
                         inp.addEventListener('mousedown',   startEdit);
                         inp.addEventListener('beforeinput', startEdit);
                         inp.addEventListener('keydown', function(e) {
-                            if (!_drpKeepsWeekday(e)) self.editing = true;
+                            if (!_drpKeepsWeekday(e)) startEdit();
                         });
                         inp.addEventListener('blur',   function() { self._shown = inp.value; self.editing = false; });
                         // Tema claro/escuro trocado com a tela aberta: a camada
@@ -19971,14 +20056,18 @@ document.addEventListener('alpine:init', () => {
                 }
             },
 
-            // "Ter, 24/03/2026" por cima do campo quando ele NÃO está em edição.
+            // "Ter, 24/03/2026" (ou "14:30", com só a hora) por cima do campo
+            // quando ele NÃO está em edição.
             // Só quando o texto da tela é a data escolhida, inteira: digitação
             // pela metade, data inválida ou valor trocado por fora sem evento
             // deixam o campo como sempre.
             get weekdayText() {
-                if (!this._weekdays || this.editing || !this.selectedDate) return '';
+                if (!(this._weekdays || this._timeOnlyMask) || this.editing || !this.selectedDate) return '';
+                // Calendário aberto é edição: quem escolhe o dia precisa vê-lo.
+                if (this._timeOnlyMask && this.isOpen) return '';
                 var shown = _drpFormatWithMask(this.selectedDate, this._displayMask);
                 if (this._shown !== shown) return '';
+                if (this._timeOnlyMask) return _drpFormatWithMask(this.selectedDate, this._timeOnlyMask);
                 return this._weekdays[this.selectedDate.getDay()] + ', ' + shown;
             },
 

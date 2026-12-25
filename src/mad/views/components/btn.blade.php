@@ -1,4 +1,4 @@
-@props(['name' => '', 'variant' => 'secondary', 'size' => '', 'icon' => '', 'iconEnd' => '', 'href' => '', 'target' => '', 'type' => 'button', 'disabled' => false, 'loading' => false, 'block' => false, 'attrs' => '', 'class' => '', 'label' => '', 'confirm' => '', 'confirmVariant' => '', 'confirmFocus' => '', 'color' => '', 'title' => '', 'ariaLabel' => '', 'id' => '', 'ariaPressed' => '', 'ariaExpanded' => '', 'ariaControls' => '', 'ariaHaspopup' => '', 'ariaDescribedby' => '', 'permAction' => '', 'permClass' => '', 'position' => '', 'disabledHint' => '', 'denyCondition' => '', 'validate' => false, 'whenServer' => false, 'hintIcon' => false])
+@props(['name' => '', 'variant' => 'secondary', 'size' => '', 'icon' => '', 'iconEnd' => '', 'href' => '', 'target' => '', 'type' => 'button', 'disabled' => false, 'loading' => false, 'block' => false, 'attrs' => '', 'class' => '', 'label' => '', 'confirm' => '', 'confirmVariant' => '', 'confirmFocus' => '', 'color' => '', 'bg' => '', 'title' => '', 'ariaLabel' => '', 'id' => '', 'ariaPressed' => '', 'ariaExpanded' => '', 'ariaControls' => '', 'ariaHaspopup' => '', 'ariaDescribedby' => '', 'permAction' => '', 'permClass' => '', 'position' => '', 'disabledHint' => '', 'denyCondition' => '', 'validate' => false, 'whenServer' => false, 'hintIcon' => false])
 @php
     $disabled = !empty($disabled);
     $loading  = !empty($loading);
@@ -243,6 +243,22 @@
     // Link desabilitado soma a opacidade ao style do autor (um atributo só).
     $_hasAttrStyle = (bool) preg_match('/(^|\s)style\s*=/i', $attrs);
     $_styleOut = $_hasAttrStyle ? '' : $_userStyle;
+    // `bg` (fórum #636): cor livre do botão, no lugar da cor da variante (que
+    // segue valendo para o resto, como o Confirmar vermelho do `danger`). O
+    // valor não vai para a página: o ButtonFill o lê como cor e devolve hex
+    // calculado, com a tinta legível; o que não é cor some. Com `style=` em
+    // `attrs=""`, as declarações entram nele (atributo repetido é ignorado).
+    $fillClass = '';
+    $_fill     = \Mad\Support\ButtonFill::style($bg);
+    if ($_fill !== '') {
+        $_fillOk = 1;
+        if ($_hasAttrStyle) {
+            $attrs = (string) preg_replace('/((?:^|\s)style\s*=\s*["\'])/i', '${1}' . $_fill, $attrs, 1, $_fillOk);
+        } else {
+            $_styleOut = $_fill . $_styleOut;
+        }
+        $fillClass = $_fillOk ? ' mad-btn-fill' : '';
+    }
     if ($href && $disabled) {
         $_styleOut = ($_styleOut !== '' ? rtrim($_styleOut, "; \t") . ';' : '') . 'opacity:.45;pointer-events:none;';
     }
@@ -323,7 +339,7 @@
 @if($_hintHtml !== '')<span class="mad-btn-hinted{{ $block ? ' mad-btn-hinted-block' : '' }}{{ $posClass }}{{ $hiddenClass }}">@endif
 @if($href)
 <a href="{{ $href }}"
-   class="mad-btn {{ $variantClass }}{{ $sizeClass }}{{ $blockClass }}{{ $hiddenClass }}{{ $posClass }} {{ $class }}"
+   class="mad-btn {{ $variantClass }}{{ $sizeClass }}{{ $blockClass }}{{ $hiddenClass }}{{ $posClass }}{{ $fillClass }} {{ $class }}"
    @if($_btnKey !== '') data-mad-btn="{{ $_btnKey }}" @endif
    @if($disabled) aria-disabled="true" tabindex="-1" @endif
    @if($_styleOut !== '') style="{!! htmlspecialchars($_styleOut, ENT_QUOTES, 'UTF-8', false) !!}" @endif
@@ -337,7 +353,7 @@
 </a>
 @else
 <button type="{{ $type }}"
-        class="mad-btn {{ $variantClass }}{{ $sizeClass }}{{ $blockClass }}{{ $hiddenClass }}{{ $posClass }} {{ $class }}"
+        class="mad-btn {{ $variantClass }}{{ $sizeClass }}{{ $blockClass }}{{ $hiddenClass }}{{ $posClass }}{{ $fillClass }} {{ $class }}"
         @if($_btnKey !== '') data-mad-btn="{{ $_btnKey }}" @endif
         @if($disabled) disabled @endif
         @if($_styleOut !== '') style="{!! htmlspecialchars($_styleOut, ENT_QUOTES, 'UTF-8', false) !!}" @endif

@@ -17,6 +17,10 @@
     // #293): `short` → "Ter, 24/03/2026", `long` → "Terça-feira, 24/03/2026".
     // Vazio = como sempre. A digitação e o valor gravado não mudam.
     'weekday' => '',
+    // "Mostrar só a hora" (fórum #631): fora da edição o campo mostra "14:30"
+    // em vez de "24/03/2026 14:30". Ao clicar para editar aparecem a data e a
+    // hora; a digitação e o valor gravado não mudam. Vence o `weekday`.
+    'displayTimeOnly' => false,
     // "Esconder o formato quando vazio" (fórum #421): o campo editável e vazio
     // fica em branco; o formato (dd/mm/aaaa) aparece ao focar e ao digitar.
     // Sem a opção, o HTML é o de sempre.
@@ -80,10 +84,19 @@
         'long', 'full', 'extenso'    => 'long',
         default                      => '',
     });
-    // Texto da leitura (formulário em modo leitura): "Ter, 24/03/2026".
+    // `display-time-only`: a hora na máscara do campo (`hh:ii` ou `hh:ii:ss`);
+    // '' = desligado, ou máscara sem hora. Só a hora: o dia da semana não entra.
+    $timeOnlyMask = filter_var($displayTimeOnly ?? ($display_time_only ?? false), FILTER_VALIDATE_BOOLEAN)
+        ? \Mad\Support\DateMask::timePart($display_mask)
+        : '';
+    if ($timeOnlyMask !== '') $weekdayLabels = [];
+    // Uma camada por cima do input mostra o texto de fora da edição.
+    $hasDisplayLayer = $weekdayLabels || $timeOnlyMask !== '';
+    // Texto da leitura (formulário em modo leitura): "Ter, 24/03/2026" ou "14:30".
     $displayText = ($weekdayLabels && $value !== '' && !empty($dt))
         ? $weekdayLabels[(int) $dt->format('w')] . ', ' . $value
         : $value;
+    if ($timeOnlyMask !== '' && $value !== '' && !empty($dt)) $displayText = $dt->format($maskToPhp($timeOnlyMask));
     $hasError = !empty($error);
     // `hint-icon`: a ajuda vai para um ⓘ ao lado do rótulo (sai de baixo do campo).
     [$__hintTip, $hint] = \Mad\Support\FieldHint::split($hintIcon ?? false, $hint ?? '', $label ?? '');
@@ -103,7 +116,8 @@
         'initialValue' => $rawDbValue,
         'min'          => $min ?: '',
         'max'          => $max ?: '',
-    ] + ($weekdayLabels ? ['weekdays' => $weekdayLabels] : []), JSON_UNESCAPED_UNICODE);
+    ] + ($weekdayLabels ? ['weekdays' => $weekdayLabels] : [])
+      + ($timeOnlyMask !== '' ? ['timeOnlyMask' => $timeOnlyMask] : []), JSON_UNESCAPED_UNICODE);
 
     \Mad\Form\MadFormRegistry::register($name, 'datetime', [
         'label'         => strip_tags($label),
@@ -135,7 +149,7 @@
             name="{{ $name }}"
             type="text"
             class="mad-input mad-date-input{{ $hideEmptyFormat ? ' mad-date-input--hide-empty-format' : '' }}{{ \Mad\Support\CssUnits::alignClass($align ?? '') }}{{ $hasError ? ' mad-input-error' : '' }}"
-            @if($weekdayLabels) :class="{ 'mad-date-input--weekday': weekdayText }" @endif
+            @if($hasDisplayLayer) :class="{ 'mad-date-input--weekday': weekdayText }" @endif
             value="{{ $value }}"
             placeholder="{{ $placeholder }}"
             autocomplete="off"
@@ -151,9 +165,9 @@
             <i data-lucide="calendar-clock" style="width:14px;height:14px;"></i>
         </button>
 
-        @if($weekdayLabels)
-            {{-- Fora da edição a data aparece com o dia da semana por cima do
-                 campo; com o foco volta o texto digitável de sempre. --}}
+        @if($hasDisplayLayer)
+            {{-- Fora da edição a data aparece com o dia da semana, ou só a hora,
+                 por cima do campo; ao editar volta o texto digitável de sempre. --}}
             <span class="mad-date-weekday" x-ref="weekday" x-show="weekdayText" x-cloak aria-hidden="true"
                   x-effect="weekdayText && $nextTick(() => syncWeekdayBox())"><span x-text="weekdayText"></span></span>
         @endif

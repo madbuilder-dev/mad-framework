@@ -1382,6 +1382,22 @@ a.mad-btn-outline-warning:hover { color: var(--mad-warning, #f59e0b); }
 a.mad-btn-outline-primary:hover,
 a.mad-btn-link:hover { color: var(--mad-primary-ink, var(--mad-primary)); }
 
+/* Cor livre do botão (fórum #636: `color` da ação em lote e `bg` do <mad-btn>).
+   As três cores vêm prontas do servidor (ButtonFill), iguais nos dois temas. O
+   `:not(#_)` vale sempre (nada tem esse id): só dá peso para vencer as
+   variantes dos layouts e o a:hover do tema, sem !important. Opacidade e
+   cursor do desabilitado continuam os do .mad-btn. */
+.mad-btn.mad-btn-fill:not(#_) {
+  background: var(--mad-btn-fill);
+  border-color: var(--mad-btn-fill);
+  color: var(--mad-btn-fill-ink);
+}
+.mad-btn.mad-btn-fill:not(#_):hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--mad-btn-fill-hover);
+  border-color: var(--mad-btn-fill-hover);
+  opacity: 1;
+}
+
 /* Tamanhos */
 .mad-btn-sm {
   min-height: 30px;
@@ -5026,6 +5042,11 @@ input[type="checkbox"].mad-checkbox::before { display: none; content: none; }
 .mad-btn-secondary.mad-btn-loading-active::after {
   border-color: rgba(0, 0, 0, 0.18);
   border-top-color: rgba(0, 0, 0, 0.65);
+}
+/* Cor livre: o spinner segue a tinta calculada, clara ou escura. */
+.mad-btn.mad-btn-fill.mad-btn-loading-active::after {
+  border-color: color-mix(in srgb, var(--mad-btn-fill-ink) 35%, transparent);
+  border-top-color: var(--mad-btn-fill-ink);
 }
 
 /* Botão sem .mad-btn (ação da linha da grade, ícone) enquanto a ação dele roda
@@ -11531,6 +11552,21 @@ textarea.mad-dg-inline-input {
   padding-top: 12px;
   border-top: 1px solid var(--mad-border);
 }
+/* Cancelar com borda, à direita (`cancel-outline`, fórum #634): só na janela do
+   item (modal e cortina). Sem espaço para os dois na mesma linha (celular, textos
+   compridos), o Cancelar desce, ainda à direita; botão maior que a janela quebra o
+   texto em vez de sair da tela. */
+.mad-df-form-actions--split {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.mad-df-form-actions--split > .mad-btn {
+  max-width: 100%;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.mad-df-form-actions--split > .mad-btn-outline { margin-left: auto; }
 
 /* + Adicionar na linha dos campos (`add-position="inline"`, fórum #546): botão à
    direita do último campo, na base dos inputs e sem a linha divisória. Em tela

@@ -82,6 +82,25 @@ class MadServiceProvider extends ServiceProvider
         // vendor). Nível raiz apenas; skip quando config:cache — ver o arquivo.
         $this->mergeConfigFrom(__DIR__ . '/../../config/mad-defaults.php', 'mad');
 
+        // Endereço MCP: aceita pedido de qualquer origem, com o token obrigatório de
+        // sempre. O `*` do laravel/mcp não basta: com ele, `null` e origem que não
+        // é http(s), como `vscode-file://`, ainda são recusados. Se o app escreveu a
+        // lista do pacote no `config/mcp.php`, mesmo vazia, vale a regra do pacote.
+        $this->app->bind(\Laravel\Mcp\Server\Middleware\ValidateOrigin::class, static fn () => new class {
+            public function handle(\Illuminate\Http\Request $request, \Closure $next): mixed
+            {
+                return config('mcp.allowed_origins') === null
+                    ? $next($request)
+                    : (new \Laravel\Mcp\Server\Middleware\ValidateOrigin())->handle($request, $next);
+            }
+        });
+
+        // Discos do app: o arquivo gravado com nome fora de UTF-8 continua abrindo,
+        // aparecendo na lista e podendo ser excluído. Gerente do próprio app fica.
+        $this->app->extend('filesystem', static fn ($manager, $app) => $manager::class === \Illuminate\Filesystem\FilesystemManager::class
+            ? \Mad\Support\MadFilesystemManager::from($manager, $app)
+            : $manager);
+
         // Cache de rotas mais velho que as rotas do app/framework: apaga antes de
         // o Laravel decidir entre carregar o cache ou as rotas (fórum #270).
         // Depois dos defaults acima: a configuração entra na conferência.
@@ -232,6 +251,7 @@ class MadServiceProvider extends ServiceProvider
         $this->bootBlade();
         $this->bootDatabase();
         $this->bootTransactionCorrelation();
+        $this->bootAiTurnUsage();
         $this->bootTranslators();
         $this->bootRoutes();
         $this->bootSitePostLimiter();
@@ -1098,6 +1118,12 @@ class MadServiceProvider extends ServiceProvider
         };
         Event::listen(TransactionCommitted::class, $pop);
         Event::listen(TransactionRolledBack::class, $pop);
+    }
+
+    /** Consumo por passo do chat de IA: um ouvinte só, a soma é por turno. */
+    private function bootAiTurnUsage(): void
+    {
+        Event::listen(\Laravel\Ai\Events\StepCompleted::class, static fn (\Laravel\Ai\Events\StepCompleted $e) => \Mad\Ai\AiTurnUsage::add($e));
     }
 
     /**

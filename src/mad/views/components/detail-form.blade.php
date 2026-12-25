@@ -26,6 +26,20 @@
     $foreignKey   = $foreignKey   ?? '';         // coluna FK no model filho (habilita auto-save/load)
     $database     = $database     ?? '';         // conexão do banco (default: MAIN_DATABASE)
     $width      = trim((string)($width ?? ''));   // largura do overlay (modal/drawer)
+    // Janela do item (fórum #634): as mesmas opções do <mad-modal>/<mad-drawer>.
+    // `confirm-close` (modal e cortina) pergunta antes de fechar com algo digitado
+    // e ainda não adicionado; `draggable` (só modal) move a janela pelo cabeçalho.
+    // `cancel-outline` (modal e cortina): o Cancelar ganha borda (.mad-btn-outline)
+    // e vai para a direita do rodapé; o Adicionar/Atualizar continua à esquerda.
+    // Desligadas, o HTML sai como antes, byte a byte.
+    $_dfConfirm = in_array($mode, ['modal', 'drawer'], true)
+        && filter_var($confirmClose ?? false, FILTER_VALIDATE_BOOL);
+    $_dfDrag    = $mode === 'modal' && isset($draggable)
+        && ($draggable === '' || filter_var($draggable, FILTER_VALIDATE_BOOL));
+    $_dfCancelOut = in_array($mode, ['modal', 'drawer'], true)
+        && filter_var($cancelOutline ?? false, FILTER_VALIDATE_BOOL);
+    $_dfActionsCls = 'mad-df-form-actions' . ($_dfCancelOut ? ' mad-df-form-actions--split' : '');
+    $_dfCancelCls  = $_dfCancelOut ? 'mad-btn-outline' : 'mad-btn-ghost';
     $perPage    = (int)($perPage ?? 0);
     $sticky     = !empty($sticky);
     // Altura da lista de itens (fórum #565): a caixa da tabela ganha altura
@@ -556,6 +570,8 @@
     // lidos pelo compilador. Sem nenhum, a config sai como antes.
     $_dfKeep = array_values(array_filter(array_map('strval', (array) ($keepFields ?? [])), fn ($f) => $f !== ''));
     if ($_dfKeep) $alpineCfg['keepFields'] = $_dfKeep;
+    // `confirm-close` (fórum #634): o X e o Esc limpam o editor como o Cancelar.
+    if ($_dfConfirm) $alpineCfg['confirmClose'] = true;
     // "Permitir marcar vários" (fórum #593): na linha nova, o combo `multi-add`
     // do editor vira a lista com caixas de marcar ($_dfMultiPanel, que o
     // madDetailForm põe no lugar do combo). Sem o atributo, nada muda.
@@ -773,15 +789,15 @@
 
     {{-- Formulário do item: clique fora não fecha (perdia o que foi digitado);
          fecha no X, no Esc, em Cancelar e ao adicionar/atualizar. --}}
-    <x-modal :name="$dfOverlayName" :title="$formTitle ?: 'Detalhe'" :size="$dfModalSize" :close-on-backdrop="false">
+    <x-modal :name="$dfOverlayName" :title="$formTitle ?: 'Detalhe'" :size="$dfModalSize" :close-on-backdrop="false" :confirm-close="$_dfConfirm" :draggable="$_dfDrag">
         <div data-df-fields data-df-name="{{ $name }}" @keydown.enter.prevent="addOrUpdate()">
             {!! $formHtml !!}{!! $_dfMultiPanel !!}
         </div>
-        <div class="mad-df-form-actions">
+        <div class="{{ $_dfActionsCls }}">
             <button type="button" class="mad-btn mad-btn-primary" @click="addOrUpdate()">
                 <span x-text="(typeof editIndex!=='undefined' && editIndex >= 0) ? '{{ addslashes(mad_t('mad.ui.update')) }}' : {!! \Mad\View\PhpLiteral::jsInAttr((string) $addLabel) !!}"></span>
             </button>
-            <button type="button" class="mad-btn mad-btn-ghost" @click="cancelEdit()">{!! __('mad.cancel') !!}</button>
+            <button type="button" class="mad-btn {{ $_dfCancelCls }}" @click="{{ $_dfConfirm ? 'askCancel()' : 'cancelEdit()' }}">{!! __('mad.cancel') !!}</button>
         </div>
     </x-modal>
 
@@ -799,15 +815,15 @@
     </div>
 
     {{-- Idem modal: clique fora não fecha a cortina do item. --}}
-    <x-drawer :name="$dfOverlayName" :title="$formTitle ?: 'Detalhe'" :size="$dfDrawerSize" :close-on-backdrop="false">
+    <x-drawer :name="$dfOverlayName" :title="$formTitle ?: 'Detalhe'" :size="$dfDrawerSize" :close-on-backdrop="false" :confirm-close="$_dfConfirm">
         <div data-df-fields data-df-name="{{ $name }}" @keydown.enter.prevent="addOrUpdate()">
             {!! $formHtml !!}{!! $_dfMultiPanel !!}
         </div>
-        <div class="mad-df-form-actions">
+        <div class="{{ $_dfActionsCls }}">
             <button type="button" class="mad-btn mad-btn-primary" @click="addOrUpdate()">
                 <span x-text="(typeof editIndex!=='undefined' && editIndex >= 0) ? '{{ addslashes(mad_t('mad.ui.update')) }}' : {!! \Mad\View\PhpLiteral::jsInAttr((string) $addLabel) !!}"></span>
             </button>
-            <button type="button" class="mad-btn mad-btn-ghost" @click="cancelEdit()">{!! __('mad.cancel') !!}</button>
+            <button type="button" class="mad-btn {{ $_dfCancelCls }}" @click="{{ $_dfConfirm ? 'askCancel()' : 'cancelEdit()' }}">{!! __('mad.cancel') !!}</button>
         </div>
     </x-drawer>
 

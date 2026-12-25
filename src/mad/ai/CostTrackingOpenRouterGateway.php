@@ -53,7 +53,7 @@ final class CostTrackingOpenRouterGateway extends OpenRouterGateway
     public static function withClaudePromptCache(array $body): array
     {
         if (preg_match('#^~?anthropic/#', (string) ($body['model'] ?? '')) !== 1) {
-            return $body;
+            return self::withoutPromptCache($body);
         }
 
         foreach ($body['messages'] ?? [] as $i => $message) {
@@ -65,6 +65,25 @@ final class CostTrackingOpenRouterGateway extends OpenRouterGateway
             }
         }
         $body['cache_control'] ??= ['type' => 'ephemeral'];
+
+        return $body;
+    }
+
+    /**
+     * Os outros modelos cacheiam sozinhos. O laravel/ai 1.7 passou a pedir o
+     * cache do #[CacheInstructions] tambem aqui, para qualquer modelo, e a
+     * instrucao virava bloco com `cache_control`: volta a ser texto puro.
+     *
+     * @param array<string, mixed> $body
+     * @return array<string, mixed>
+     */
+    private static function withoutPromptCache(array $body): array
+    {
+        $content = $body['messages'][0]['content'] ?? null;
+        if (($body['messages'][0]['role'] ?? '') === 'system' && is_array($content) && count($content) === 1
+            && isset($content[0]['cache_control']) && is_string($content[0]['text'] ?? null)) {
+            $body['messages'][0]['content'] = $content[0]['text'];
+        }
 
         return $body;
     }

@@ -292,7 +292,7 @@ final class MadRecordFiles
         }
         foreach (array_diff($paths, $cited) as $path) {
             try {
-                MadUploadStorage::delete($path);
+                MadUploadStorage::delete($path) || throw new \RuntimeException('o disco não apagou o arquivo');
             } catch (\Throwable $e) {
                 // O banco já confirmou: o que sobra é um arquivo sem dono, no log.
                 self::logKept($row, $columns, $e);

@@ -40,6 +40,15 @@ final class DateMask
         ]);
     }
 
+    /**
+     * Só a parte da hora de uma máscara de data e hora: `dd/mm/yyyy hh:ii` →
+     * `hh:ii`, com segundos → `hh:ii:ss`. Máscara sem hora → '' (fórum #631).
+     */
+    public static function timePart(string $mask): string
+    {
+        return preg_match('/[hH]{2}(?:.*(?:ii|MM|ss|SS))?/', $mask, $m) === 1 ? $m[0] : '';
+    }
+
     /** O idioma escreve o mês antes do dia? (só o inglês, entre os do framework). */
     public static function monthFirst(?string $locale = null): bool
     {

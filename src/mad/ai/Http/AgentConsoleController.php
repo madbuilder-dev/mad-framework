@@ -5,6 +5,7 @@ namespace Mad\Ai\Http;
 use Illuminate\Http\Request;
 use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\UserMessage;
+use Mad\Ai\AgentResult;
 use Mad\Ai\AgentRunner;
 use Mad\Ai\ChatStorage;
 use Mad\Ai\ConfirmCoordinator;
@@ -151,10 +152,7 @@ final class AgentConsoleController
                 $system  = AgentConsolePromptAssembler::assemble($registry);
                 $history = self::toMessages($messages);
 
-                $result    = (new AgentRunner($sink))->run($system, $history, $tools, $message);
-                $finalText = $result->text;
-
-                UsageLog::record($result->usage, [
+                $logUsage = static fn (AgentResult $result) => UsageLog::record($result->usage, [
                     'userId'      => $usageUserId,
                     'tokenId'     => $usageTokenId,
                     'tokenPrefix' => $usageTokenPrefix,
@@ -163,9 +161,13 @@ final class AgentConsoleController
                     'provider'    => MadAi::provider(),
                     'model'       => $result->model ?: MadAi::model(), // o que respondeu; sem ele, o configurado (#577)
                     'requestId'   => $sessionKey,
-                    'status'      => $result->aborted ? 'aborted' : ($result->usage ? 'ok' : 'no_usage'),
+                    'status'      => $result->status(),
                     'metadata'    => ['aborted' => $result->aborted],
                 ], $db);
+                $result    = (new AgentRunner($sink, $logUsage))->run($system, $history, $tools, $message);
+                $finalText = $result->text;
+
+                $logUsage($result);
 
                 if ($result->usage !== null && ! $sink->aborted()) {
                     $sink->usage([

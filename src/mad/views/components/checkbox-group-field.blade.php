@@ -112,7 +112,7 @@
     @else
         {!! \Mad\Support\FieldHint::iconLine($__hintTip, $reqStar) !!}
     @endif
-    <div class="{{ $wrapClass }}" data-mad-model="{{ $name }}"@if($breakOn) data-mad-break="{{ $breakOn }}"@endif>
+    <div class="{{ $wrapClass }}" data-mad-model="{{ $name }}"@if($breakOn) data-mad-break="{{ $breakOn }}"@endif{!! $required ? ' data-mad-required="1"' : '' !!}>
         @foreach($options as $optKey => $optLabel)
             @php
                 $chkId     = $name . '_' . $optKey;
