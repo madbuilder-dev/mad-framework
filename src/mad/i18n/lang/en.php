@@ -570,6 +570,18 @@ return [
             'copy_row_unique'  => 'The copy could not be created: a value that must be unique already exists.',
             'copy_row_denied'  => 'This record cannot be duplicated: :reason',
             'copy_form_unsaved' => 'Save the record before duplicating it.',
+            // <mad-row-select>: which rows can be selected (forum #683).
+            'select_rule_row' => 'This row cannot be selected.',
+            'select_rule_out_one' => '1 selected row was left out: it cannot be selected.',
+            'select_rule_out_many' => ':count selected rows were left out: they cannot be selected.',
+            'select_rule_none' => 'None of the selected rows can take part in this action: nothing was done.',
+            'select_rule_page' => 'Everything that can be selected on this page is selected (:count).',
+            'select_rule_all' => 'Select all rows in the filter that can be selected',
+            'select_rule_all_done' => 'Everything that can be selected in the filter is selected (:count).',
+            'select_rule_all_capped' => ':count rows in the filter that can be selected are selected. The filter has more rows than the limit.',
+            'select_rule_max' => 'The filter has more selectable rows than the selection holds: the first :count were selected.',
+            'select_rule_scan' => 'The first :scan rows in the filter were checked, and :count were selected. Use a narrower filter to reach the others.',
+            'select_rule_empty' => 'No row in this filter can be selected.',
         ],
 
         'kanban' => [

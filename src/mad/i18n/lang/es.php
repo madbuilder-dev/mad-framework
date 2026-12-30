@@ -563,6 +563,18 @@ return [
             'copy_row_unique'  => 'No se pudo crear la copia: ya existe un valor que no puede repetirse.',
             'copy_row_denied'  => 'Este registro no se puede duplicar: :reason',
             'copy_form_unsaved' => 'Guarde el registro antes de duplicarlo.',
+            // <mad-row-select>: qué filas se pueden marcar (foro #683).
+            'select_rule_row' => 'Esta fila no se puede marcar.',
+            'select_rule_out_one' => '1 seleccionado quedó fuera: la fila no se puede marcar.',
+            'select_rule_out_many' => ':count seleccionados quedaron fuera: las filas no se pueden marcar.',
+            'select_rule_none' => 'Ninguno de los seleccionados puede entrar en esta acción: no se hizo nada.',
+            'select_rule_page' => 'Todo lo que se puede marcar en esta página está marcado (:count).',
+            'select_rule_all' => 'Marcar todas las del filtro que se pueden marcar',
+            'select_rule_all_done' => 'Todo lo que se puede marcar en el filtro está marcado (:count).',
+            'select_rule_all_capped' => 'Marcadas :count filas del filtro que se pueden marcar. El filtro tiene más filas que el límite.',
+            'select_rule_max' => 'El filtro tiene más filas que se pueden marcar de las que caben en la selección: se marcaron las primeras :count.',
+            'select_rule_scan' => 'Se revisaron las primeras :scan filas del filtro y se marcaron :count. Use un filtro menor para llegar a las demás.',
+            'select_rule_empty' => 'Ninguna fila de este filtro se puede marcar.',
         ],
 
         'kanban' => [

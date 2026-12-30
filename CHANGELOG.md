@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.438.0] — 2026-12-30
+
+### Novidades
+
+- **Listagem com ação em lote:** dá para dizer quais linhas podem ser marcadas (fórum #683). A tag `<mad-row-select>`, dentro da `<mad-grid>`, usa as mesmas condições das ações da linha, e você escolhe se a caixa da linha que não pode some ou fica desabilitada. Vale também para marcar a página, marcar todas do filtro, linhas agrupadas e cartões.
+- **Ação em lote:** com essa condição, o servidor confere de novo quando a ação roda. Quem não atende mais fica de fora, a pessoa é avisada de quantos, e a ação não roda se não sobrar nenhum. Listagem sem a condição continua igual.
+
 ## [5.437.0] — 2026-12-25
 
 ### Correções

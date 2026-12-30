@@ -148,6 +148,13 @@
             $selPageIds[] = (string) ($_sRow[$rowIdField] ?? $_sRow['id'] ?? $_sIdx);
         }
     }
+    // <mad-row-select>: [id => ['ok', 'mode', 'reason']] das linhas da página;
+    // null = sem regra. "Marcar a página" conta só as que podem ser marcadas.
+    $gridSelectMarks = $selectable && is_array($gridSelectMarks ?? null) ? $gridSelectMarks : null;
+    $selPageRows     = count($selPageIds);
+    if ($gridSelectMarks !== null) {
+        $selPageIds = array_values(array_filter($selPageIds, fn ($id) => $gridSelectMarks[$id]['ok'] ?? false));
+    }
     // "Marcar as N que batem com o filtro" (selTotal = total do filtro; 0 = não
     // oferece) e o estado "todas do filtro marcadas" (MadDataGrid::_selectAllState).
     $selTotal     = $selectable ? (int) ($selTotal ?? 0) : 0;
@@ -255,7 +262,7 @@
         : '';
 @endphp
 <div class="mad-dg-wrap" data-grid-key="{{ $storageKey }}"@if($selectable) x-on:mad-grid-bulk="onBulkEvent($event.detail)"@endif{{ $rowClick ? ' data-row-click' : '' }}{!! $_autoRefreshAttrs !!}{!! $_groupPageAttr !!}{!! $_lookAttrs !!}@if(isset($focusRowId) && $focusRowId !== null && $focusRowId !== '') data-mad-focus-row="{{ $_rowPrefix }}{{ $focusRowId }}"@endif
-     x-data="madDataGrid({ sticky: {{ $sticky ?? false ? 'true' : 'false' }}, storageKey: {!! \Mad\View\PhpLiteral::jsInAttr((string) $storageKey) !!}, cols: {{ $colsConfigJson }}, colCount: {{ $colCount }}, search: '{{ addslashes($searchValue ?? '') }}'{{ $cardView ? ', cardView: true' : '' }}{{ $cardDefault ? ', cardDefault: true' : '' }}{{ $cardBelow > 0 ? ', cardBelow: ' . $cardBelow : '' }}{{ $rowClick ? ', rowClick: true' : '' }}{{ $_editTextJson !== '' ? ', editText: ' . $_editTextJson : '' }}@if(!empty($gridViews)), gvText: {{ json_encode(['nameInvalid' => mad_t('mad.gridview.name_invalid')]) }}@if(is_array($gridViews['client'] ?? null)), viewClient: {{ json_encode($gridViews['client']) }}@endif @endif @if($reorderActive ?? false), reorder: true, rowPrefix: {{ json_encode($_rowPrefix) }}, reorderText: {{ json_encode(['drag' => mad_t('mad.grid.drag_row'), 'failed' => mad_t('mad.grid.reorder_failed')]) }}@endif @if($selectable), selectable: true, selected: {{ json_encode($selected) }}, pageIds: {{ json_encode($selPageIds) }}, bulk: {{ json_encode(array_map(fn($b) => (!empty($b['hidden']) || !empty($b['deny'])) ? null : ['m' => (string) ($b['method'] ?? ''), 'c' => (string) ($b['confirm'] ?? ''), 'min' => (int) ($b['min'] ?? 1)] + (($b['preset'] ?? '') === 'export' ? ['x' => 1] : []) + (!empty($b['labels']) ? ['l' => (object) $b['labels']] : []), $bulkActions)) }}, selText: {{ json_encode(['none' => __('grid.selected_none'), 'one' => __('grid.selected_one'), 'many' => __('grid.selected_many'), 'off' => __('grid.selected_off_page'), 'offAsk' => __('grid.bulk_off_page_ask'), 'more' => __('grid.bulk_more')]) }}, selTotal: {{ $selTotal }}, selAll: {{ $selAll ? 'true' : 'false' }}, bulkText: {{ json_encode(['stop' => __('grid.bulk_stop'), 'stopping' => __('grid.bulk_stopping'), 'failed' => __('grid.bulk_job_failed')]) }}@endif })"
+     x-data="madDataGrid({ sticky: {{ $sticky ?? false ? 'true' : 'false' }}, storageKey: {!! \Mad\View\PhpLiteral::jsInAttr((string) $storageKey) !!}, cols: {{ $colsConfigJson }}, colCount: {{ $colCount }}, search: '{{ addslashes($searchValue ?? '') }}'{{ $cardView ? ', cardView: true' : '' }}{{ $cardDefault ? ', cardDefault: true' : '' }}{{ $cardBelow > 0 ? ', cardBelow: ' . $cardBelow : '' }}{{ $rowClick ? ', rowClick: true' : '' }}{{ $_editTextJson !== '' ? ', editText: ' . $_editTextJson : '' }}@if(!empty($gridViews)), gvText: {{ json_encode(['nameInvalid' => mad_t('mad.gridview.name_invalid')]) }}@if(is_array($gridViews['client'] ?? null)), viewClient: {{ json_encode($gridViews['client']) }}@endif @endif @if($reorderActive ?? false), reorder: true, rowPrefix: {{ json_encode($_rowPrefix) }}, reorderText: {{ json_encode(['drag' => mad_t('mad.grid.drag_row'), 'failed' => mad_t('mad.grid.reorder_failed')]) }}@endif @if($selectable), selectable: true, selected: {{ json_encode($selected) }}, pageIds: {{ json_encode($selPageIds) }}, bulk: {{ json_encode(array_map(fn($b) => (!empty($b['hidden']) || !empty($b['deny'])) ? null : ['m' => (string) ($b['method'] ?? ''), 'c' => (string) ($b['confirm'] ?? ''), 'min' => (int) ($b['min'] ?? 1)] + (($b['preset'] ?? '') === 'export' ? ['x' => 1] : []) + (!empty($b['labels']) ? ['l' => (object) $b['labels']] : []), $bulkActions)) }}, selText: {{ json_encode(['none' => __('grid.selected_none'), 'one' => __('grid.selected_one'), 'many' => __('grid.selected_many'), 'off' => __('grid.selected_off_page'), 'offAsk' => __('grid.bulk_off_page_ask'), 'more' => __('grid.bulk_more')]) }}, selTotal: {{ $selTotal }}@if($gridSelectMarks !== null), selRows: {{ $selPageRows }}@endif, selAll: {{ $selAll ? 'true' : 'false' }}, bulkText: {{ json_encode(['stop' => __('grid.bulk_stop'), 'stopping' => __('grid.bulk_stopping'), 'failed' => __('grid.bulk_job_failed')]) }}@endif })"
      x-init="init($el)"
      @mad-dg-page="handlePage($event)"
      @mad-dg-call="handleCall($event)"
@@ -491,12 +498,12 @@
     {{-- "Marcar as N que batem com o filtro": a página inteira marcada e o
          filtro com mais linhas. O servidor monta a seleção pela consulta com
          os filtros (onBulkSelectAll), até o teto da seleção. --}}
-    @if($selTotal > count($selPageIds) || $selAll)
+    @if($selTotal > $selPageRows || $selAll)
     <div class="mad-dg-selall" x-show="_selAll || selAllOffer()" @if(!$selAll) style="display:none;"@endif>
         <i data-lucide="list-checks" style="width:14px;height:14px;" aria-hidden="true"></i>
-        <span x-show="!_selAll" @if($selAll) style="display:none;"@endif>{{ trans_choice('grid.select_all_page', count($selPageIds), ['count' => $_selNum(count($selPageIds))]) }}</span>
-        <button type="button" class="mad-dg-selall-link" x-show="!_selAll" @if($selAll) style="display:none;"@endif @click="selectAllFiltered()">{{ $selTotal > \Mad\Grid\MadGridSelection::MAX ? __('grid.select_all_filter_capped', ['count' => $_selNum(\Mad\Grid\MadGridSelection::MAX), 'total' => $_selNum($selTotal)]) : __('grid.select_all_filter', ['count' => $_selNum($selTotal)]) }}</button>
-        <span x-show="_selAll" @if(!$selAll) style="display:none;"@endif>{{ $selAllCapped ? __('grid.select_all_capped', ['count' => $_selNum($selAllCount)]) : __('grid.select_all_done', ['count' => $_selNum($selAllCount)]) }}</span>
+        <span x-show="!_selAll" @if($selAll) style="display:none;"@endif>{{ $gridSelectMarks !== null ? mad_t('mad.grid.select_rule_page', ['count' => $_selNum(count($selPageIds))]) : trans_choice('grid.select_all_page', count($selPageIds), ['count' => $_selNum(count($selPageIds))]) }}</span>
+        <button type="button" class="mad-dg-selall-link" x-show="!_selAll" @if($selAll) style="display:none;"@endif @click="selectAllFiltered()">{{ $gridSelectMarks !== null ? mad_t('mad.grid.select_rule_all') : ($selTotal > \Mad\Grid\MadGridSelection::MAX ? __('grid.select_all_filter_capped', ['count' => $_selNum(\Mad\Grid\MadGridSelection::MAX), 'total' => $_selNum($selTotal)]) : __('grid.select_all_filter', ['count' => $_selNum($selTotal)])) }}</button>
+        <span x-show="_selAll" @if(!$selAll) style="display:none;"@endif>{{ $gridSelectMarks !== null ? mad_t($selAllCapped ? 'mad.grid.select_rule_all_capped' : 'mad.grid.select_rule_all_done', ['count' => $_selNum($selAllCount)]) : ($selAllCapped ? __('grid.select_all_capped', ['count' => $_selNum($selAllCount)]) : __('grid.select_all_done', ['count' => $_selNum($selAllCount)])) }}</span>
         <button type="button" class="mad-dg-selall-link" x-show="_selAll" @if(!$selAll) style="display:none;"@endif @click="clearSelection()">{{ __('grid.select_all_clear') }}</button>
     </div>
     @endif
@@ -1615,7 +1622,15 @@
             @foreach($rows as $rowIdx => $row)
             @php $rowId = $row[$rowIdField] ?? $row['id'] ?? $rowIdx; $rowIdJs = \Mad\Grid\MadDataGrid::rowIdJs($rowId); $_hl = \Mad\Grid\MadDataGrid::rowHighlightFor($rowHighlightRules, $row); $_hlStyle = \Mad\Grid\MadDataGrid::rowHighlightStyle($_hl); @endphp
             <div class="mad-dg-card{{ \Mad\Grid\MadDataGrid::rowHighlightClass($_hl) }}" data-card-id="{{ $_rowPrefix }}{{ $rowId }}"@if($_hlStyle !== '') style="{{ $_hlStyle }}"@endif @if($selectable) :class="{ 'mad-dg-card-selected': isSelected({{ json_encode((string) $rowId) }}) }"@endif>
-                @if($selectable)
+                @if($gridSelectMarks !== null && !($gridSelectMarks[(string) $rowId]['ok'] ?? false))
+                {{-- <mad-row-select>: a linha que não pode ser marcada --}}
+                @if(($gridSelectMarks[(string) $rowId]['mode'] ?? '') === 'disable')
+                <label class="mad-dg-card-select" @click.stop>
+                    <input type="checkbox" class="mad-dg-select" aria-label="{{ __('grid.select_row') }}" aria-disabled="true" data-mad-deny
+                           title="{{ $gridSelectMarks[(string) $rowId]['reason'] !== '' ? $gridSelectMarks[(string) $rowId]['reason'] : mad_t('mad.grid.select_rule_row') }}">
+                </label>
+                @endif
+                @elseif($selectable)
                 <label class="mad-dg-card-select" @click.stop>
                     <input type="checkbox" class="mad-dg-select" aria-label="{{ __('grid.select_row') }}"
                            :checked="isSelected({{ json_encode((string) $rowId) }})"

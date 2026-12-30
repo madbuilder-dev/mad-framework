@@ -8318,6 +8318,9 @@ input[type="checkbox"].mad-checkbox::before { display: none; content: none; }
 }
 .mad-dg-select::before { display: none !important; }
 .mad-dg-select:disabled { cursor: default; opacity: .4; }
+/* <mad-row-select otherwise="disable">: continua recebendo mouse e foco para a
+   dica aparecer; o mad-ui.js barra a marca. */
+.mad-dg-select[data-mad-deny][aria-disabled="true"] { cursor: not-allowed; opacity: .4; }
 .mad-dg-row.mad-dg-row-selected td {
   background: color-mix(in srgb, var(--mad-primary) 9%, transparent);
 }

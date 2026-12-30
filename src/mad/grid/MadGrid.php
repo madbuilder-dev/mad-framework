@@ -83,6 +83,8 @@ class MadGrid extends MadDataGrid
             $this->bulkActions = static::_normalizeBulkActions($cfg['bulkActions']);
         }
         if (array_key_exists('keepSelection', $cfg)) $this->keepSelection = (bool) $cfg['keepSelection'];
+        // <mad-row-select>: selada no estado aqui, como as ações em lote.
+        $this->_applyRowSelectConfig($cfg);
         // order-by/:filters declarativos do Blade (props públicas do MadDataGrid;
         // mapeados ANTES do parent::mount() → o loadData() já roda com eles).
         if (!empty($cfg['orderBy'])) $this->baseOrder = (string) $cfg['orderBy'];

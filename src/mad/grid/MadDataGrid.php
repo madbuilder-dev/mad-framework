@@ -59,6 +59,8 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
     // Visões salvas da listagem (<mad-grid saved-views>).
     use MadGridSavedViews;
     use MadGridWindow;
+    // Quais linhas podem ser marcadas (<mad-row-select>).
+    use MadGridRowSelect;
 
     // ── Props de estado (serializadas e criptografadas) ───────────────────
 
@@ -1396,6 +1398,10 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         if ($off) {
             $state['_gridOffView'] = true;
         }
+        // Sem <mad-row-select> o estado sai como sempre saiu.
+        if ($this->gridSelectRule === []) {
+            unset($state['gridSelectRule']);
+        }
 
         return $state;
     }
@@ -1688,7 +1694,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             return (new \Mad\Http\MadResponse())->toast($perm['title'] !== '' ? $perm['title'] : __('grid.bulk_unavailable'), 'warning');
         }
 
-        $ids = $this->selectedIds();
+        $ids = $this->_selRuleSelected();
         $min = (int) ($cfg['min'] ?? 1);
         if (count($ids) < $min) {
             return (new \Mad\Http\MadResponse())->toast(trans_choice('grid.bulk_min', $min, ['count' => $min]), 'warning');
@@ -1764,7 +1770,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             return $resp->toast($perm['title'] !== '' ? $perm['title'] : __('grid.bulk_unavailable'), 'warning');
         }
 
-        $ids = $this->selectedIds();
+        $ids = $this->_selRuleSelected();
         $min = max(1, (int) ($cfg['min'] ?? 1));
         if (count($ids) < $min) {
             $this->skipFullRender();
@@ -1882,6 +1888,8 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
     {
         $ids     = array_values(array_map('strval', $ids));
         $records = $this->_bulkRecords($ids);
+        // <mad-row-select>: quem não pode ser marcado agora não entra.
+        $ids     = $this->_selRuleRecords($ids, $records);
 
         return match ((string) ($cfg['preset'] ?? '')) {
             'delete'    => $this->_bulkDeleteRun($records, $ids, $confirmedAlong),
@@ -2561,6 +2569,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             'value'     => $value,
             'confirmed' => $confirmed,
         ];
+        $job = $this->_selRuleIntoJob($job);
         $this->_bulkJobPut($job);
         $this->skipFullRender();
 
@@ -2603,6 +2612,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         $state['done']  = (int) $state['done'] + (int) $out['done'];
         $state['fail']  = $state['fail'] + $out['fail'];
         $state['along'] = $state['along'] + $out['along'];
+        $state          = $this->_selRuleIntoJob($state);
 
         // Quem deu certo sai da seleção já (o navegador também tira, pelo evento).
         $ok  = array_values(array_filter($chunk, fn ($id) => !isset($out['fail'][$id]) && !isset($out['along'][$id])));
@@ -2639,6 +2649,9 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             false,
             !$stopped
         );
+        if (($state['ruled'] ?? 0) > 0) {
+            $this->_selRuleToast($resp, (int) $state['ruled']);
+        }
         if ($stopped && $left > 0) {
             $resp->toast(trans_choice('grid.bulk_stopped', $left, ['count' => $left]), 'info');
         }
@@ -2725,6 +2738,9 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             $this->skipFullRender();
 
             return $resp->toast(__('grid.bulk_unavailable'), 'warning');
+        }
+        if ($this->_selRuleOn()) {
+            return $this->_selRuleSelectAll();
         }
         $ids    = $this->_filteredIds(MadGridSelection::MAX + 1);
         $capped = count($ids) > MadGridSelection::MAX;
@@ -3594,6 +3610,9 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         if (!is_array($cfg) || !$this->selectable || $this->_bulkDecision($cfg)['mode'] !== 'allow') {
             return [$data, 0, null];
         }
+        if ($this->_selRuleOn()) {
+            return $this->_selRuleScope($method, $data, $cfg);
+        }
 
         $sel    = $this->selectedIds();
         $posted = !in_array($method, ['onBulkOpen', 'onBulkRun'], true) && is_array($data[0] ?? null)
@@ -3618,10 +3637,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         } else {
             $left = array_intersect_key($sel, $kept);
         }
-        \Illuminate\Support\Facades\Log::info(
-            'MadDataGrid: ' . static::class . '::' . static::_logSafe($method) . ' — ' . (count($all) - count($kept))
-            . ' id(s) marcados fora da listagem ficaram de fora (fw#658, usuario ' . static::_logUser() . ').'
-        );
+        $this->_logBulkDropped($method, count($all) - count($kept));
 
         $min = (int) ($cfg['min'] ?? 1);
         if (($cfg['preset'] ?? '') !== '') {
@@ -3632,6 +3648,15 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         }
 
         return [$data, $gone, null];
+    }
+
+    /** Registro dos marcados que a listagem não mostra e saíram da ação em lote (fw#658). */
+    private function _logBulkDropped(string $method, int $count): void
+    {
+        \Illuminate\Support\Facades\Log::info(
+            'MadDataGrid: ' . static::class . '::' . static::_logSafe($method) . ' — ' . $count
+            . ' id(s) marcados fora da listagem ficaram de fora (fw#658, usuario ' . static::_logUser() . ').'
+        );
     }
 
     /**
@@ -3730,6 +3755,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         }
         $this->_syncSelection();
         $this->_selectionFollowView();
+        $marks = $this->_selRuleMarks();
 
         // Ação em lote barrada pelo perfil — mesma regra das ações de linha e
         // dos <mad-btn>, pela preferência "Ações sem permissão": some da barra
@@ -3795,7 +3821,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             'selAll'         => $selAll['all'],
             'selAllCapped'   => $selAll['capped'],
             'selAllCount'    => $selAll['n'],
-        ];
+        ] + ($marks !== null ? ['gridSelectMarks' => $marks] : []);
     }
 
     /**
@@ -4006,7 +4032,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
      */
     protected function _isModelAssignable(string $prop): bool
     {
-        if (in_array(strtolower($prop), ['selectable', 'selection', 'bulkactions', 'keepselection', 'selectionview'], true)) {
+        if (in_array(strtolower($prop), ['selectable', 'selection', 'bulkactions', 'keepselection', 'selectionview', 'gridselectrule'], true)) {
             return false;
         }
         // Idem a trava de carga: `require-filter` e `no-auto-load` vêm do Blade
@@ -4579,7 +4605,8 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             }
         }
 
-        $quiet = $this->_quietActionProbe($method);
+        // Marcado que saiu pela regra de seleção: a tela é redesenhada sem ele.
+        $quiet = $this->_selRuleOut > 0 ? null : $this->_quietActionProbe($method);
         try {
             $result = parent::_resolveAndCall($method, $data);
         } finally {
@@ -4591,6 +4618,9 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         if ($bulkGone > 0 && ($result === null || $result instanceof \Mad\Http\MadResponse)) {
             $result = ($result ?? new \Mad\Http\MadResponse())
                 ->toast(trans_choice('grid.bulk_dropped', $bulkGone, ['count' => $bulkGone]), 'warning');
+        }
+        if ($this->_selRuleOut > 0) {
+            $result = $this->_selRuleNotice($result);
         }
 
         // O mount() da tela acabou e o render ainda não começou: o período
@@ -8076,6 +8106,7 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             $this->bulkActions = static::_normalizeBulkActions($config['bulkActions']);
         }
         if (array_key_exists('keepSelection', $config)) $this->keepSelection = (bool) $config['keepSelection'];
+        $this->_applyRowSelectConfig($config);
 
         // Filtro avançado (<mad-custom-filters>): as defs são a allowlist do que
         // o usuário final filtra, e só nascem aqui (config compilado = confiável).
@@ -13103,6 +13134,9 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         // <mad-row-expand>: a linha redesenhada mantém a célula do chevron.
         $rowExpand = $grid->_countedRowExpand([$row]);
 
+        // <mad-row-select>: a caixa da linha redesenhada segue a regra.
+        $selectMark = !empty($cfg['selectable']) || $grid->selectable ? $grid->_selRuleRowMark((array) $cfg, $row) : null;
+
         $rowHtml = static::_buildRowHtml(
             $row, $rowId, $_rowPrefix,
             $visibleColumns, $actions, $actionGroups, $hasActions, $grid->actionSide,
@@ -13116,14 +13150,15 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
             $grid->_rowLookViewData()['gridActionsInline'],
             // card-columns e row-click: o cartão do celular da linha redesenhada (fw#495).
             $grid->_rowLookViewData()['gridCardColumns'],
-            !empty($cfg['rowClick']) || $grid->rowClick
+            !empty($cfg['rowClick']) || $grid->rowClick,
+            $selectMark
         );
 
         // Se card view está habilitado, gera card HTML também
         $cardHtml = '';
         if (!empty($cfg['cardView'])) {
             $cardHtml = static::_buildCardHtml($row, $rowId, $_rowPrefix, $visibleColumns, $actions, $actionGroups,
-                !empty($cfg['selectable']) || $grid->selectable, $rowHighlight, $rowExpand);
+                !empty($cfg['selectable']) || $grid->selectable, $rowHighlight, $rowExpand, $selectMark);
         }
 
         // Forma das colunas pela própria linha (a <tr> já a calculou; de novo
@@ -13185,7 +13220,8 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         array $actionGroups,
         bool $selectable = false,
         ?array $rowHighlight = null,
-        ?GridAction $rowExpand = null
+        ?GridAction $rowExpand = null,
+        ?array $selectMark = null
     ): string {
         $rid   = htmlspecialchars($_rowPrefix . $rowId, ENT_QUOTES);
         $roles = static::_assignCardRoles($visibleColumns);
@@ -13195,7 +13231,14 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         $html = '<div class="mad-dg-card' . static::rowHighlightClass($rowHighlight) . '" data-card-id="' . $rid . '"'
               . ($hlStyle !== '' ? ' style="' . htmlspecialchars($hlStyle, ENT_QUOTES) . '"' : '') . '>';
         // <mad-grid selectable>: mesmo checkbox do card do primeiro render.
-        if ($selectable) {
+        if ($selectable && $selectMark !== null && !$selectMark['ok']) {
+            // <mad-row-select>: a linha que não pode ser marcada.
+            if ($selectMark['mode'] === 'disable') {
+                $html .= '<label class="mad-dg-card-select" @click.stop><input type="checkbox" class="mad-dg-select"'
+                       . ' aria-label="' . htmlspecialchars((string) __('grid.select_row'), ENT_QUOTES) . '" aria-disabled="true" data-mad-deny'
+                       . ' title="' . htmlspecialchars($selectMark['reason'] !== '' ? $selectMark['reason'] : mad_t('mad.grid.select_rule_row'), ENT_QUOTES) . '"></label>';
+            }
+        } elseif ($selectable) {
             $sid   = htmlspecialchars(json_encode((string) $rowId, JSON_UNESCAPED_UNICODE), ENT_QUOTES);
             $html .= '<label class="mad-dg-card-select" @click.stop><input type="checkbox" class="mad-dg-select"'
                    . ' aria-label="' . htmlspecialchars((string) __('grid.select_row'), ENT_QUOTES) . '"'
@@ -13762,7 +13805,8 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
         ?GridAction $rowExpand = null,
         int|string $actionsInline = 0,
         array $cardColumns = [],
-        bool $rowClick = false
+        bool $rowClick = false,
+        ?array $selectMark = null
     ): string {
         // Reusa o partial Blade da row (mesmo render do primeiro paint)
         // — assim o manage_row tem os mesmos editores inline / click / dblclick.
@@ -13788,6 +13832,8 @@ abstract class MadDataGrid extends MadComponent implements MadFilterable
                 'gridActionsInline'   => $actionsInline,
                 'gridCardColumns'     => $cardColumns,
                 'rowClick'            => $rowClick,
+                'gridSelectMarks'     => $selectMark !== null ? [(string) $rowId => $selectMark] : null,
+                'gridSelectLive'      => true,
             ]);
         } catch (\Throwable $e) {
             // Fallback minimo — texto cru sem editores. Nao deveria acontecer em

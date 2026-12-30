@@ -343,6 +343,25 @@ use Mad\View\MadBlade;
  * │  <mad-row-expand target="PedidoList" :params="['cliente_id' => '{id}']"      │
  * │                  forward-params="cliente_id" label="Pedidos" />             │
  * │                                                                              │
+ * │  <mad-row-select> — Quais linhas podem ser marcadas (<mad-grid selectable>)  │
+ * │  ──────────────────────────────────────────────────────────────────────────  │
+ * │  display-condition="podeMarcar" / when-field + when-value… / disabled-* /   │
+ * │                           deny-condition: as condições do <mad-act>. A caixa │
+ * │                           só aceita marca nas linhas que passam             │
+ * │  otherwise="hide"         A linha que não pode: hide (a caixa some, padrão) │
+ * │                           | disable (a caixa fica apagada, com a dica;      │
+ * │                           deny-condition dá o texto dela). disabled-* e     │
+ * │                           deny-condition sempre deixam a caixa apagada      │
+ * │  Vale na linha, em "marcar a página", em "marcar todas do filtro", nos      │
+ * │  grupos e nos cartões. As ações em lote prontas (preset) e as de método      │
+ * │  (method) conferem de novo no servidor: quem não atende naquele momento fica │
+ * │  de fora, com aviso; se não sobra ninguém, a ação não roda. Condição que     │
+ * │  falha = a linha não pode ser marcada. A tela aberta por uma ação com target │
+ * │  recebe a lista como entrada da pessoa e chama a mesma condição de novo antes│
+ * │  de agir. Botão comum que lê selectedIds() sem ser <mad-bulk-action> também  │
+ * │  não passa pela conferência.                                                 │
+ * │  Uma por grid.                                                               │
+ * │                                                                              │
  * │  <mad-act> — Ação no grid (chama método PHP do grid via AJAX/MadWire)       │
  * │  ──────────────────────────────────────────────────────────────────────────  │
  * │  Chama um método público do controller do grid. O grid re-renderiza após.   │
@@ -990,6 +1009,22 @@ class MadGridCompiler
         }
         $rowExpandCfg = $rowExpandAttrs !== [] ? static::buildRowExpandConfig($rowExpandAttrs[0]) : null;
 
+        // Quais linhas podem ser marcadas (<mad-row-select>, fórum #683): uma
+        // por grid, como a linha expansível.
+        $rowSelectAttrs = [];
+        $inner = preg_replace_callback(
+            '/<mad-row-select(?![\w-])(' . self::ATTR_RUN_SC . ')' . static::pairOrSelfClose('mad-row-select') . '/s',
+            function (array $m) use (&$rowSelectAttrs): string {
+                $rowSelectAttrs[] = static::parseAttrs($m[1]);
+                return '';
+            },
+            $inner
+        );
+        if (count($rowSelectAttrs) > 1) {
+            static::$_actionNotes[] = '<mad-grid> com mais de um <mad-row-select> — só o primeiro vale.';
+        }
+        $rowSelectCfg = $rowSelectAttrs !== [] ? static::buildRowSelectConfig($rowSelectAttrs[0]) : null;
+
         // Pré-processa <mad-col attrs>...</mad-col> ou <mad-column attrs>...</mad-column>
         // → extrai <mad-col-filter> e <mad-col-edit> do corpo e converte em atributos
         // Regex: atributos permitem '>' dentro de aspas (ex: field="{rel->campo}")
@@ -1271,6 +1306,10 @@ class MadGridCompiler
 
         if ($rowExpandCfg !== null) {
             $configParts[] = "'rowExpand' => {$rowExpandCfg}";
+        }
+
+        if ($rowSelectCfg !== null) {
+            $configParts[] = "'rowSelect' => {$rowSelectCfg}";
         }
 
         // Tela DONA do grid — quem manda nas permissões das ações dele.
@@ -3754,6 +3793,44 @@ class MadGridCompiler
             $c[] = "'showCount' => true";
         }
         array_push($c, ...static::actConditionParts($a));
+
+        return '[' . implode(', ', $c) . ']';
+    }
+
+    /** O que acontece com a caixa da linha que não pode ser marcada (`otherwise`). */
+    public const ROW_SELECT_OTHERWISE = ['hide', 'disable'];
+
+    /**
+     * `<mad-row-select>` → config `rowSelect`: as condições das ações da linha
+     * ({@see actConditionParts()}) e o `otherwise`. null = sem condição
+     * nenhuma: toda linha pode ser marcada, como sem a tag.
+     */
+    protected static function buildRowSelectConfig(array $a): ?string
+    {
+        if (isset($a['visible-groups']) || isset($a['visible-users'])) {
+            static::$_actionNotes[] = '<mad-row-select> não aceita visible-groups/visible-users — ignorados.'
+                . ' Use display-condition para decidir por usuário.';
+            unset($a['visible-groups'], $a['visible-users']);
+        }
+        // Atributo vazio (o painel limpo) não é condição.
+        foreach (['display-condition', 'deny-condition'] as $k) {
+            if (isset($a[$k]) && trim(static::str($a, $k)) === '') {
+                unset($a[$k]);
+            }
+        }
+        $c = static::actConditionParts($a);
+        if ($c === []) {
+            static::$_actionNotes[] = '<mad-row-select> sem condição — ignorado: toda linha pode ser marcada.'
+                . ' Use display-condition, when-field, disabled-field ou deny-condition.';
+            return null;
+        }
+
+        $otherwise = strtolower(trim(static::str($a, 'otherwise'))) ?: 'hide';
+        if (!in_array($otherwise, self::ROW_SELECT_OTHERWISE, true)) {
+            static::$_actionNotes[] = '<mad-row-select otherwise="' . $otherwise . '"> desconhecido — vale "hide". Use hide ou disable.';
+            $otherwise = 'hide';
+        }
+        $c[] = static::kv('otherwise', static::qs($otherwise));
 
         return '[' . implode(', ', $c) . ']';
     }

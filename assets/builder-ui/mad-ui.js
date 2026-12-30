@@ -12796,6 +12796,16 @@ document.addEventListener('alpine:init', () => {
             if (want !== has) this._selAll = false;
         },
 
+        // <mad-row-select>: a linha redesenhada (manageRow) diz se agora pode
+        // ser marcada. A que não pode sai da página marcável e da seleção.
+        markable(id, ok) {
+            const key = String(id);
+            const has = this._pageIds.indexOf(key) !== -1;
+            if (ok && !has) this._pageIds = this._pageIds.concat([key]);
+            else if (!ok && has) this._pageIds = this._pageIds.filter(v => v !== key);
+            if (!ok) this.toggleRow(key, false);
+        },
+
         // Checkbox do cabeçalho: marca/desmarca as linhas DESTA página e
         // preserva o que foi marcado nas outras.
         togglePage(on) {
@@ -12825,7 +12835,9 @@ document.addEventListener('alpine:init', () => {
         // Faixa "Marcar as N que batem com o filtro": a página inteira marcada
         // e o filtro com mais linhas do que a página (cfg.selTotal).
         selAllOffer() {
-            return !this._selAll && (this._cfg.selTotal || 0) > this._pageIds.length && this.pageAllSelected();
+            // selRows: linhas da página, contando as que não podem ser marcadas
+            // (<mad-row-select>); sem a regra são as de _pageIds.
+            return !this._selAll && (this._cfg.selTotal || 0) > (this._cfg.selRows || this._pageIds.length) && this.pageAllSelected();
         },
 
         // O servidor monta a seleção pela consulta com os filtros e redesenha.

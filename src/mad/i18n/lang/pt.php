@@ -564,6 +564,18 @@ return [
             'copy_row_unique'  => 'Não foi possível criar a cópia: um valor que não pode repetir já existe.',
             'copy_row_denied'  => 'Não foi possível duplicar este registro: :reason',
             'copy_form_unsaved' => 'Salve o registro antes de duplicar.',
+            // <mad-row-select>: quais linhas podem ser marcadas (fórum #683).
+            'select_rule_row' => 'Esta linha não pode ser marcada.',
+            'select_rule_out_one' => '1 marcado ficou de fora: a linha não pode ser marcada.',
+            'select_rule_out_many' => ':count marcados ficaram de fora: as linhas não podem ser marcadas.',
+            'select_rule_none' => 'Nenhum dos marcados pode entrar nesta ação: nada foi feito.',
+            'select_rule_page' => 'Tudo o que pode ser marcado nesta página está marcado (:count).',
+            'select_rule_all' => 'Marcar todas do filtro que podem ser marcadas',
+            'select_rule_all_done' => 'Tudo o que pode ser marcado no filtro está marcado (:count).',
+            'select_rule_all_capped' => 'Marcadas :count linhas do filtro que podem ser marcadas. O filtro tem mais linhas do que o limite.',
+            'select_rule_max' => 'O filtro tem mais linhas que podem ser marcadas do que cabem na seleção: foram marcadas as primeiras :count.',
+            'select_rule_scan' => 'Foram conferidas as primeiras :scan linhas do filtro, e :count foram marcadas. Use um filtro menor para alcançar as outras.',
+            'select_rule_empty' => 'Nenhuma linha deste filtro pode ser marcada.',
         ],
 
         'kanban' => [
