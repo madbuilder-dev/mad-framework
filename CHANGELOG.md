@@ -12,6 +12,13 @@ Atenção — e cada item em uma linha: `- **Área:** o que mudou para você.`
 Detalhe técnico fica no commit e no PR; o histórico antigo, técnico, está
 congelado em `docs/changelog-tecnico.md`.
 
+## [5.438.1] — 2027-01-01
+
+### Correções
+
+- **Instalador:** quando o banco recusava uma ligação entre tabelas, a instalação parava com "Um dos itens escolhidos não existe mais. Atualize a tela e tente de novo.". Agora a tela diz a tabela, a coluna, o motivo (tipos diferentes ou registro que aponta para outro que não existe) e o que corrigir antes de instalar de novo.
+- **Instalador:** instalação que termina com avisos agora mostra a lista na tela final, com o que fazer em cada um. Sem aviso, a tela é a mesma de antes.
+
 ## [5.438.0] — 2026-12-30
 
 ### Novidades
